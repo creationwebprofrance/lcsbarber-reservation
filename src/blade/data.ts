@@ -98,6 +98,36 @@ function loadAccount(userId: string): Promise<Account> {
 /** Re-read the signed-in provider account everywhere (after registration, link save, admin change). */
 export function refreshAccount() { accountCache.clear(); window.dispatchEvent(new Event('blade-account-changed')); }
 
+// Un compte créé depuis l'espace pro doit finir sur « Devenir prestataire », même si le lien de
+// confirmation ou la connexion suivante passe par une autre page (accueil, connexion client).
+// L'intention est gardée dans les métadonnées du compte (inscription par e-mail) ou, pour Google,
+// sur l'appareil pendant 1 heure. Elle ne sert qu'à l'aiguillage : les droits pro restent décidés par le serveur.
+const PRO_INTENT_KEY = 'blade-pro-intent';
+const PRO_INTENT_TTL = 3600 * 1000;
+export function markProIntent() { try { localStorage.setItem(PRO_INTENT_KEY, String(Date.now())); } catch { /* stockage indisponible */ } }
+export function clearProIntent() { try { localStorage.removeItem(PRO_INTENT_KEY); } catch { /* stockage indisponible */ } }
+function hasProIntent(s: Session | null) {
+  if (!s) return false;
+  if (s.user.user_metadata?.blade_space === 'pro') return true;
+  try {
+    const at = Number(localStorage.getItem(PRO_INTENT_KEY));
+    if (at && Date.now() - at < PRO_INTENT_TTL) return true;
+    clearProIntent(); return false;
+  } catch { return false; }
+}
+/** « Continuer comme client » : abandonne l'inscription prestataire (appareil et compte). */
+export async function dropProIntent() {
+  clearProIntent();
+  await supabase.auth.updateUser({ data: { blade_space: null } }).catch(() => undefined);
+}
+
+/** Déconnexion, partout la même : fin de session puis retour à l'accueil BLADE (rechargement complet, caches vidés). */
+export async function signOutToHome() {
+  clearProIntent();
+  await supabase.auth.signOut().catch(() => undefined);
+  window.location.replace('/blade');
+}
+
 export function useSession() {
   const [session, setSession] = useState<Session | null>(null);
   const [isAdmin, setIsAdmin] = useState(false);
@@ -117,7 +147,7 @@ export function useSession() {
       setReady(true);
     };
     const onChange = () => { void apply(current); };
-    const { data: { subscription } } = supabase.auth.onAuthStateChange((_e, s) => { setTimeout(() => apply(s), 0); });
+    const { data: { subscription } } = supabase.auth.onAuthStateChange((e, s) => { if (e === 'SIGNED_OUT') clearProIntent(); setTimeout(() => apply(s), 0); });
     supabase.auth.getSession().then(({ data }) => apply(data.session));
     window.addEventListener('blade-account-changed', onChange);
     return () => { subscription.unsubscribe(); window.removeEventListener('blade-account-changed', onChange); };
@@ -129,7 +159,9 @@ export function useSession() {
   const isSuperadmin = account.is_superadmin;
   /** Account belongs to the professional space (LCS admin, superadmin or any registered provider). */
   const isPro = isAdmin || isSuperadmin || !!provider;
-  return { session, isAdmin, isSuperadmin, isPro, provider, ready, firstName, email: session?.user.email ?? '' };
+  /** Compte pas encore prestataire mais créé pour l'espace pro : on le mène vers « Devenir prestataire ». */
+  const wantsPro = !isPro && hasProIntent(session);
+  return { session, isAdmin, isSuperadmin, isPro, wantsPro, provider, ready, firstName, email: session?.user.email ?? '' };
 }
 
 export const useServices = () => useRead(async () => unwrap<Service[]>(await supabase.from('services').select('id,name,description,price,duration_minutes').eq('is_active', true).order('price')));
@@ -224,6 +256,7 @@ export type ProviderSignup = { displayName: string; firstName: string; lastName:
 export async function registerProvider(v: ProviderSignup) {
   const handle = (x: string) => x.trim().replace(/^@+/, '') || null;
   await rpc('blade_register_provider', { p_display_name: v.displayName.trim(), p_first_name: v.firstName.trim(), p_last_name: v.lastName.trim(), p_phone: v.phone.trim(), p_instagram: handle(v.instagram), p_snapchat: handle(v.snapchat), p_tiktok: handle(v.tiktok) });
+  clearProIntent();
   await notifyBlade({ event: 'provider_registered' });
   refreshAccount();
 }

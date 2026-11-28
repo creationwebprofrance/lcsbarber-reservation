@@ -2,9 +2,8 @@ import { useEffect, useId, useRef, useState, type ReactNode } from 'react';
 import { Link, NavLink, Navigate, Outlet, useLocation } from 'react-router-dom';
 import { ShoppingBag, Search, CalendarDays, MessageSquare, UserRound, House, UsersRound, ChartNoAxesColumnIncreasing, MapPin, Car, Bell, Scissors, Coins, CreditCard, MoreHorizontal, ChevronDown, ChevronRight, ArrowRight, X, Plus, SlidersHorizontal, ArrowLeft, LoaderCircle, CircleAlert, Check, Menu, Image, Calculator, Settings, Gift, Palette, type LucideIcon } from 'lucide-react';
 import { Button, type ButtonProps } from '@/components/ui/button';
-import { useSession } from './data';
+import { signOutToHome, useSession } from './data';
 import { proAccess } from './provider-admin-model';
-import { supabase } from '@/integrations/supabase/client';
 import { clientLinks, proNav, proSecondaryLinks, type ProNavItem, monthCells, validateLocalValue } from './model';
 import { OpenMap } from './OpenMap';
 import { PreferenceControls, useBladePreferences } from './preferences';
@@ -26,14 +25,16 @@ export function AccountHeader({ pro = false }: { pro?: boolean }) {
   useEffect(() => { setOpen(false); }, [location.pathname]);
   useEffect(() => { const close = (e: MouseEvent) => { if (holder.current && !holder.current.contains(e.target as Node)) setOpen(false); }; document.addEventListener('click', close); return () => document.removeEventListener('click', close); }, []);
   const name = firstName;
-  return <header className={`blade-header ${pro ? 'blade-header-pro' : ''}`}><div className="blade-header-inner"><div className="blade-brand"><BladeLogo /><span>Espace {pro ? 'professionnel' : 'client'}</span></div>{!pro && <nav className="blade-client-top" aria-label="Navigation client">{clientLinks.map(l => <NavLink end to={l.path} key={l.path}>{l.label}</NavLink>)}</nav>}<PreferenceControls/><div className="blade-account" ref={holder}><BladeButton className="blade-account-trigger" onClick={() => setOpen(!open)} aria-expanded={open} aria-label="Menu du compte" onKeyDown={e => { if (e.key === 'Escape') setOpen(false); }}><span className="blade-greeting" title={name}>{accountState === 'visitor' ? t('login') : accountState === 'missing' ? t('account') : <><span>{t('greeting')}</span><strong>{name}</strong></>}</span><span className="blade-avatar"><UserRound size={18} /></span><ChevronDown size={14} /></BladeButton>{open && <div className="blade-account-menu" onKeyDown={e => { if (e.key === 'Escape') setOpen(false); }}><Link to={pro ? '/blade/pro/profil' : '/blade/client/profil'}><UserRound size={18} />{t('myProfile')}</Link><div className="blade-menu-divider" />{session ? <button type="button" className="blade-menu-button" onClick={() => supabase.auth.signOut()}><ArrowLeft size={18} />{t('logout')}</button> : <Link to={`/blade/connexion?espace=${pro ? 'pro' : 'client'}`}><UserRound size={18} />{t('login')}</Link>}</div>}</div></div></header>;
+  return <header className={`blade-header ${pro ? 'blade-header-pro' : ''}`}><div className="blade-header-inner"><div className="blade-brand"><BladeLogo /><span>Espace {pro ? 'professionnel' : 'client'}</span></div>{!pro && <nav className="blade-client-top" aria-label="Navigation client">{clientLinks.map(l => <NavLink end to={l.path} key={l.path}>{l.label}</NavLink>)}</nav>}<PreferenceControls/><div className="blade-account" ref={holder}><BladeButton className="blade-account-trigger" onClick={() => setOpen(!open)} aria-expanded={open} aria-label="Menu du compte" onKeyDown={e => { if (e.key === 'Escape') setOpen(false); }}><span className="blade-greeting" title={name}>{accountState === 'visitor' ? t('login') : accountState === 'missing' ? t('account') : <><span>{t('greeting')}</span><strong>{name}</strong></>}</span><span className="blade-avatar"><UserRound size={18} /></span><ChevronDown size={14} /></BladeButton>{open && <div className="blade-account-menu" onKeyDown={e => { if (e.key === 'Escape') setOpen(false); }}><Link to={pro ? '/blade/pro/profil' : '/blade/client/profil'}><UserRound size={18} />{t('myProfile')}</Link><div className="blade-menu-divider" />{session ? <button type="button" className="blade-menu-button" onClick={() => { void signOutToHome(); }}><ArrowLeft size={18} />{t('logout')}</button> : <Link to={`/blade/connexion?espace=${pro ? 'pro' : 'client'}`}><UserRound size={18} />{t('login')}</Link>}</div>}</div></div></header>;
 }
 function NavItem({ item }: { item: { path: string; label: string; icon: string } }) { const {t}=useBladePreferences();return <NavLink to={item.path} end><Icon name={item.icon} /><span>{navKeys[item.label]?t(navKeys[item.label]):item.label}</span></NavLink>; }
 
 // One account = one space: providers (admin role) cannot use the client space and clients cannot use the pro space.
 function SpaceGuard({ pro, children }: { pro: boolean; children: ReactNode }) {
-  const { session, isPro, ready } = useSession();
+  const { session, isPro, wantsPro, ready } = useSession();
   if (!ready) return null;
+  // Compte créé pour l'espace pro, inscription prestataire pas encore remplie.
+  if (session && wantsPro) return <Navigate to="/blade/devenir-pro" replace />;
   if (!session || isPro === pro) return <>{children}</>;
   // Connecté dans l'autre espace : on mène directement le compte vers le sien.
   return <Navigate to={isPro ? '/blade/pro' : '/blade/client'} replace />;
@@ -84,7 +85,7 @@ export function StatePreview() { const [state,setState] = useState(''); useEffec
 export { ChevronRight, ArrowRight, Plus, SlidersHorizontal, CalendarDays, CreditCard, MessageSquare, Search, Scissors, MapPin, Check };
 
 function ProviderStatusScreen({ status }: { status: 'pending' | 'suspended' | 'none' }) {
-  if (status === 'pending') return <EmptyState icon="user" title="Compte en attente de validation" description="LCS Barber doit valider ton compte prestataire. Tu recevras un email dès qu’il sera activé." action={<BladeButton onClick={() => supabase.auth.signOut()}>Se déconnecter</BladeButton>} />;
-  if (status === 'suspended') return <EmptyState icon="user" title="Compte suspendu" description="Ton compte prestataire a été suspendu par LCS Barber. Tu ne peux plus rien modifier et ton profil n’apparaît plus dans la recherche." action={<BladeButton onClick={() => supabase.auth.signOut()}>Se déconnecter</BladeButton>} />;
+  if (status === 'pending') return <EmptyState icon="user" title="Compte en attente de validation" description="LCS Barber doit valider ton compte prestataire. Tu recevras un email dès qu’il sera activé." action={<BladeButton onClick={() => { void signOutToHome(); }}>Se déconnecter</BladeButton>} />;
+  if (status === 'suspended') return <EmptyState icon="user" title="Compte suspendu" description="Ton compte prestataire a été suspendu par LCS Barber. Tu ne peux plus rien modifier et ton profil n’apparaît plus dans la recherche." action={<BladeButton onClick={() => { void signOutToHome(); }}>Se déconnecter</BladeButton>} />;
   return <EmptyState icon="user" title="Aucun compte prestataire" action={<BladeButton variant="default" asChild><Link to="/blade/devenir-pro">Devenir prestataire</Link></BladeButton>} />;
 }

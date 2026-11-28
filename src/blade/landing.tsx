@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { supabase } from '@/integrations/supabase/client';
-import { useReviews, useSession } from './data';
+import { clearProIntent, markProIntent, useReviews, useSession } from './data';
 import { ArrowRight, Pause, Play, Home, MapPin, Check, Star, BadgeCheck, Car } from 'lucide-react';
 import { HowItWorks, TripShowcase, IdfBand, ProBand, Faq, useScrollReveal } from './landing-sections';
 import { BladeIntro } from './intro';
@@ -115,7 +115,7 @@ export function DemoLogin() {
   const signup = params.get('mode') === 'inscription';
   const target = pro ? '/blade/pro' : '/blade/client';
   const navigate = useNavigate();
-  const { session, isPro, ready } = useSession();
+  const { session, isPro, wantsPro, ready } = useSession();
   const [email, setEmail] = useState(''); const [password, setPassword] = useState('');
   const [busy, setBusy] = useState(false); const [msg, setMsg] = useState('');
   // Un compte = un espace : chacun arrive dans le sien, quelle que soit la page de connexion utilisée.
@@ -123,13 +123,14 @@ export function DemoLogin() {
   useEffect(() => {
     if (!ready || !session) return;
     // « next » n'est suivi que pour cette seule valeur fixe (jamais de redirection vers une adresse libre).
-    const becomePro = pro && (signup || params.get('next') === '/blade/devenir-pro');
+    const becomePro = wantsPro || (pro && (signup || params.get('next') === '/blade/devenir-pro'));
     navigate(isPro ? '/blade/pro' : becomePro ? '/blade/devenir-pro' : '/blade/client', { replace: true });
-  }, [ready, session, isPro, pro, signup, params, navigate]);
+  }, [ready, session, isPro, wantsPro, pro, signup, params, navigate]);
   const title = signup ? (pro ? 'Créer un compte professionnel' : 'Créer un compte') : (pro ? 'Connexion professionnelle' : 'Connexion client');
-  const google = async () => { setBusy(true); setMsg(''); const { error } = await supabase.auth.signInWithOAuth({ provider: 'google', options: { redirectTo: `${window.location.origin}/blade/connexion?espace=${pro ? 'pro' : 'client'}${signup ? '&mode=inscription' : ''}` } }); if (error) { setMsg(error.message); setBusy(false); } };
+  const google = async () => { setBusy(true); setMsg(''); if (pro && signup) markProIntent(); const { error } = await supabase.auth.signInWithOAuth({ provider: 'google', options: { redirectTo: `${window.location.origin}/blade/connexion?espace=${pro ? 'pro' : 'client'}${signup ? '&mode=inscription' : ''}` } }); if (error) { clearProIntent(); setMsg(error.message); setBusy(false); } };
   const submit = async (e: React.FormEvent) => { e.preventDefault(); setBusy(true); setMsg('');
-    const { data, error } = signup ? await supabase.auth.signUp({ email, password, options: { emailRedirectTo: pro ? `${window.location.origin}/blade/connexion?espace=pro&mode=inscription` : `${window.location.origin}${target}` } }) : await supabase.auth.signInWithPassword({ email, password });
+    // Inscription par e-mail : l'intention pro voyage dans les métadonnées du compte (aucun drapeau sur l'appareil).
+    const { data, error } = signup ? await supabase.auth.signUp({ email, password, options: { ...(pro ? { data: { blade_space: 'pro' } } : {}), emailRedirectTo: pro ? `${window.location.origin}/blade/connexion?espace=pro&mode=inscription` : `${window.location.origin}${target}` } }) : await supabase.auth.signInWithPassword({ email, password });
     setBusy(false); if (error) setMsg(error.message); else if (signup && !data.session) setMsg('Vérifiez vos e-mails pour confirmer votre compte.'); };
   return <div className="bl-landing blade-app">
     <header className="bl-header"><Link to="/blade" className="bl-logo" aria-label="BLADE Hairstyle — accueil"><span className="blade-lockup"><img src="/blade/logo-black.png" alt="BLADE" width="1920" height="402" /><span className="blade-hairstyle" aria-hidden="true">Hairstyle</span><span className="blade-tagline" aria-hidden="true">For men &amp; women</span></span></Link></header>

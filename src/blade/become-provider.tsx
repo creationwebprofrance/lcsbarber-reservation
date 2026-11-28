@@ -1,8 +1,8 @@
 // Provider sign-up: creates a pending provider account that the superadmin must validate.
 import { useState, type FormEvent } from 'react';
-import { Link, Navigate } from 'react-router-dom';
+import { Link, Navigate, useNavigate } from 'react-router-dom';
 import { BladeButton, BladeLogo, EmptyState } from './common';
-import { registerProvider, useSession, type ProviderSignup } from './data';
+import { dropProIntent, registerProvider, useSession, type ProviderSignup } from './data';
 
 const PHONE = /^\+?[0-9][0-9 .-]{6,18}[0-9]$/;
 const HANDLE = /^@?[A-Za-z0-9._]{1,30}$/;
@@ -12,6 +12,8 @@ export function BecomeProvider() {
   const [form, setForm] = useState<ProviderSignup>({ displayName: '', firstName: '', lastName: '', phone: '', instagram: '', snapchat: '', tiktok: '' });
   const set = (k: keyof ProviderSignup) => (e: React.ChangeEvent<HTMLInputElement>) => setForm(f => ({ ...f, [k]: e.target.value }));
   const [busy, setBusy] = useState(false); const [error, setError] = useState('');
+  const navigate = useNavigate();
+  const asClient = async () => { setBusy(true); await dropProIntent(); navigate('/blade/client', { replace: true }); };
   if (!ready) return null;
   if (provider || isAdmin) return <Navigate to="/blade/pro" replace/>;
   async function submit(e: FormEvent) {
@@ -47,6 +49,7 @@ export function BecomeProvider() {
           <p className="blade-note">Ton prénom, ton nom, ton téléphone et tes réseaux sont traités par Lucas Chipan, éditeur de BLADE, pour étudier ta demande d’inscription et te contacter (mesures précontractuelles). Seuls toi et l’équipe BLADE les voient : ils n’apparaissent pas sur ta page publique. Ils sont conservés tant que ton compte prestataire existe ; si ta demande est refusée, tu peux en obtenir la suppression sur simple demande. Tes droits : <a className="blade-text-link" href="/politique-de-confidentialite">politique de confidentialité</a>.</p>
           {error && <p className="blade-form-error" role="alert">{error}</p>}
           <BladeButton type="submit" variant="default" disabled={busy}>{busy ? 'Envoi…' : 'Créer mon compte prestataire'}</BladeButton>
+          <BladeButton type="button" variant="ghost" disabled={busy} onClick={() => { void asClient(); }}>Continuer comme client</BladeButton>
         </form>}
   </main></div>;
 }
