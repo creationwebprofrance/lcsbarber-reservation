@@ -1,6 +1,7 @@
 import { serve } from "https://deno.land/std@0.190.0/http/server.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2.57.4";
 import { BLADE_SITE, detailRows, esc, frDate, layout, sendEmail } from "../_shared/blade-email.ts";
+import { addDaysIso, parisInstant } from "../_shared/blade-booking-rules.ts";
 
 const supabaseUrl = Deno.env.get("SUPABASE_URL")!;
 const supabaseServiceKey = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!;
@@ -108,18 +109,23 @@ serve(async (req: Request): Promise<Response> => {
     // Filtrer les rendez-vous qui nécessitent un rappel
     bookings?.forEach((booking: Booking) => {
       if (booking.provider_id && freeProviders.has(booking.provider_id)) return;
-      const appointmentDateTime = new Date(`${booking.appointment_date}T${booking.appointment_time}`);
-      
-      // Rappel la veille (entre 18h et 20h la veille)
-      const oneDayBefore = new Date(appointmentDateTime);
-      oneDayBefore.setDate(oneDayBefore.getDate() - 1);
-      oneDayBefore.setHours(19, 0, 0, 0); // 19h la veille
-      
-      const isTimeTomorrowReminder = Math.abs(now.getTime() - oneDayBefore.getTime()) < 60 * 60 * 1000; // Dans l'heure
-      
-      // Rappel 2h avant
-      const twoHoursBefore = new Date(appointmentDateTime.getTime() - 2 * 60 * 60 * 1000);
-      const isTime2HoursReminder = Math.abs(now.getTime() - twoHoursBefore.getTime()) < 30 * 60 * 1000; // Dans les 30 min
+      // Les heures de rendez-vous sont en heure de Paris ; le serveur tourne en UTC.
+      let appointmentDateTime: Date, oneDayBefore: Date;
+      try {
+        appointmentDateTime = parisInstant(booking.appointment_date, String(booking.appointment_time));
+        oneDayBefore = parisInstant(addDaysIso(booking.appointment_date, -1), '19:00'); // la veille à 19h
+      } catch {
+        console.warn(`Invalid date/time for booking ${booking.id}, skipped`);
+        return;
+      }
+      const twoHoursBefore = appointmentDateTime.getTime() - 2 * 60 * 60 * 1000;
+
+      // Fenêtres décalées vers l'après : le premier passage du cron (toutes les 30 min) à partir
+      // de l'heure cible envoie le rappel, jamais avant (5 min de marge pour l'horloge).
+      const sinceDay = now.getTime() - oneDayBefore.getTime();
+      const since2h = now.getTime() - twoHoursBefore;
+      const isTimeTomorrowReminder = sinceDay >= -5 * 60 * 1000 && sinceDay < 60 * 60 * 1000;
+      const isTime2HoursReminder = since2h >= -5 * 60 * 1000 && since2h < 30 * 60 * 1000;
 
       if (isTimeTomorrowReminder && !booking.reminder_day_sent_at) {
         remindersToSend.push({ booking, type: 'tomorrow' });

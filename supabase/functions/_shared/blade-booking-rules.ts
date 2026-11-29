@@ -31,6 +31,26 @@ const toTime = (m: number) => `${String(Math.floor(m / 60) % 24).padStart(2, '0'
 /** Weekday (0 = Sunday) of an ISO date, independent of the runtime timezone. */
 export const weekday = (iso: string) => new Date(`${iso}T12:00:00Z`).getUTCDay();
 
+/** Minutes Europe/Paris is ahead of UTC at a given instant (60 in winter, 120 in summer). */
+function parisOffsetMinutes(at: Date): number {
+  const parts = new Intl.DateTimeFormat('en-US', { timeZone: 'Europe/Paris', hourCycle: 'h23', year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit' })
+    .formatToParts(at).reduce<Record<string, string>>((acc, p) => { acc[p.type] = p.value; return acc; }, {});
+  const wall = Date.UTC(+parts.year, +parts.month - 1, +parts.day, +parts.hour, +parts.minute);
+  return Math.round((wall - Math.floor(at.getTime() / 60000) * 60000) / 60000);
+}
+
+/** Exact instant of a Paris wall-clock date and time (appointments are stored in Paris time), whatever the runtime timezone. */
+export function parisInstant(iso: string, time: string): Date {
+  const [y, mo, d] = iso.split('-').map(Number);
+  const [h, mi] = time.slice(0, 5).split(':').map(Number);
+  const asUtc = Date.UTC(y, mo - 1, d, h, mi);
+  const first = asUtc - parisOffsetMinutes(new Date(asUtc)) * 60000;
+  return new Date(asUtc - parisOffsetMinutes(new Date(first)) * 60000);
+}
+
+/** ISO date shifted by a number of days. */
+export const addDaysIso = (iso: string, days: number) => new Date(Date.parse(`${iso}T12:00:00Z`) + days * 86400000).toISOString().slice(0, 10);
+
 /** 30-minute start times open on a date for a mode. Same semantics as the LCSBARBER slot picker:
  * a closed override without hours blocks the day; timed overrides replace the weekly rules; "00:00" end = midnight. */
 export function slotsForDate(rules: Rule[], overrides: Override[], mode: Mode, iso: string): string[] {
