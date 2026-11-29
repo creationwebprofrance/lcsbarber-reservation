@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'bun:test';
 import { stepsFor, allowedModes, checkAnswers, quote, DEFAULT_PRICING as P } from '../../supabase/functions/_shared/blade-booking-rules.ts';
-import { brandVars, readableOn, nextReward, pointsForAmount, codeFromScan, moveItem, toggleSection, parseOptions, layoutOf, layoutAllowed, LAYOUT_KEYS } from './customization-model.ts';
+import { brandVars, readableOn, nextReward, pointsForAmount, codeFromScan, moveItem, toggleSection, parseOptions, layoutOf, layoutAllowed, LAYOUT_KEYS, availableRewards, lastUndoable, matchClients, isCardPath, fill, UNDO_WINDOW_MS } from './customization-model.ts';
 
 describe('Provider booking page settings', () => {
   test('step order follows the provider choice, e.g. date before the prestation', () => {
@@ -124,4 +124,35 @@ test('modèles Vitrine et Salon réservés au plan Premium', () => {
   expect(layoutAllowed('salon', 'free')).toBe(false);
   expect(layoutAllowed('salon', undefined)).toBe(false);
   expect(layoutAllowed('vitrine', 'premium')).toBe(true);
+});
+
+describe('Ergonomie de la carte de fidélité', () => {
+  const rewards = [{ id: 'a', label: 'Shampoing', points: 5 }, { id: 'b', label: 'Coupe offerte', points: 10 }, { id: 'c', label: 'Soin', points: 20 }];
+  test('les récompenses disponibles sont celles que le solde couvre, la plus chère en premier', () => {
+    expect(availableRewards(4, rewards)).toEqual([]);
+    expect(availableRewards(12, rewards).map(r => r.id)).toEqual(['b', 'a']);
+    expect(availableRewards(20, rewards).map(r => r.id)).toEqual(['c', 'b', 'a']);
+  });
+  test('seule la dernière opération récente peut être annulée, et une seule fois', () => {
+    const now = Date.parse('2026-11-30T12:00:00Z');
+    const at = (min) => new Date(now - min * 60_000).toISOString();
+    expect(lastUndoable([{ kind: 'visit', delta: 1, label: 'Visite', created_at: at(2) }], now)).toEqual({ label: 'Visite', delta: 1 });
+    expect(lastUndoable([{ kind: 'reward', delta: -10, label: 'Récompense : Coupe', created_at: at(1) }], now)).toEqual({ label: 'Récompense : Coupe', delta: -10 });
+    expect(lastUndoable([{ kind: 'visit', delta: 1, label: 'Visite', created_at: at(UNDO_WINDOW_MS / 60_000 + 1) }], now)).toBeNull();
+    expect(lastUndoable([{ kind: 'manual', delta: -1, label: 'Annulation : Visite', created_at: at(1) }], now)).toBeNull();
+    expect(lastUndoable([], now)).toBeNull();
+  });
+  test('la recherche de client ignore accents et casse, et exige tous les mots', () => {
+    const clients = [{ name: 'Éloïse Martin', email: 'eloise@example.com' }, { name: 'Marc Durand', email: 'marc@example.com' }];
+    expect(matchClients('eloise', clients).map(c => c.name)).toEqual(['Éloïse Martin']);
+    expect(matchClients('MAR', clients).length).toBe(2);
+    expect(matchClients('marc dur', clients).map(c => c.name)).toEqual(['Marc Durand']);
+    expect(matchClients('  ', clients)).toEqual([]);
+  });
+  test('la page carte est reconnue pour garder l’icône d’écran d’accueil sur la carte', () => {
+    expect(isCardPath('/blade/fidelite/abc')).toBe(true);
+    expect(isCardPath('/blade/client/fidelite')).toBe(false);
+    expect(isCardPath('/blade/pro/fidelite')).toBe(false);
+    expect(fill('Encore {n} pour « {r} »', { n: '3 points', r: 'Coupe' })).toBe('Encore 3 points pour « Coupe »');
+  });
 });

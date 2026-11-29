@@ -1,3 +1,4 @@
+import { isCardPath } from './customization-model';
 // Référencement : villes d'Île-de-France couvertes et titres / descriptions par page.
 
 export type City = { slug: string; name: string; dept: string; deptName: string };
@@ -76,7 +77,10 @@ export function applyMeta(pathname: string) {
   set('meta[property="og:image"]', 'property', 'og:image', image);
   set('meta[name="twitter:image"]', 'name', 'twitter:image', image);
   set('link[rel="canonical"]', 'rel', 'canonical', url);
-  set('link[rel="manifest"]', 'rel', 'manifest', '/blade/manifest.webmanifest');
+  // Sur la page d'une carte de fidélité, pas de manifeste : l'icône ajoutée à l'écran d'accueil
+  // rouvre alors cette carte, au lieu du start_url /blade/ du manifeste.
+  if (isCardPath(pathname)) document.head.querySelector('link[rel="manifest"]')?.remove();
+  else set('link[rel="manifest"]', 'rel', 'manifest', '/blade/manifest.webmanifest');
   set('meta[name="theme-color"]', 'name', 'theme-color', '#2e1f16');
   set('link[rel="apple-touch-icon"]', 'rel', 'apple-touch-icon', '/blade/icon-192.png');
   set('meta[name="apple-mobile-web-app-title"]', 'name', 'apple-mobile-web-app-title', 'BLADE');

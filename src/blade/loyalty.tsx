@@ -1,16 +1,18 @@
 // Digital loyalty cards: provider program + cards, client cards, public card link.
-import { useEffect, useRef, useState, type FormEvent } from 'react';
+import { Fragment, useEffect, useRef, useState, type FormEvent } from 'react';
 import { Link, useParams, useSearchParams } from 'react-router-dom';
 import { QRCodeSVG } from 'qrcode.react';
 import { BladeButton, EmptyState, Modal, PageHeading, Section, Plus } from './common';
 import { Field, ProviderPage, Status } from './provider';
 import { getMyLoyaltyUsage, useSession, type ProviderClient } from './data';
-import { codeFromScan, earnRule, nextReward, pointsForAmount, shortId, type Reward } from './customization-model';
-import { addPoints, cardLink, findCard, issueCard, loyaltyOverview, myCards, publicCard, redeemReward, saveProgram, scanLink, sendCardEmail, useAsync, useMediaUrls, type LoyaltyCard, type LoyaltyProgram } from './customization-data';
+import { availableRewards, codeFromScan, fill, lastUndoable, matchClients, nextReward, pointsForAmount, shortId, UNDO_PREFIX, type Reward } from './customization-model';
+import { addPoints, cardLink, findCard, issueCard, loyaltyOverview, myCards, publicCard, redeemReward, saveProgram, scanLink, sendCardEmail, useAsync, useMediaUrls, type CardRow, type LoyaltyCard, type LoyaltyEvent, type LoyaltyProgram } from './customization-data';
 import { BrandLogo, BrandScope } from './brand';
-import { Nfc } from 'lucide-react';
+import { Nfc, RotateCcw } from 'lucide-react';
 import { nfcErrorText, nfcSupported, readNfcUrl, writeNfcUrl } from './nfc';
 import { PlanGate } from './plan';
+import { PreferenceControls, useBladePreferences } from './preferences';
+import type { TextKey } from './translations';
 
 /** Cartes utilisées et limite du plan (50 en Pro, null en Premium) ; le serveur refuse la 51e carte en Pro. */
 function LoyaltyQuota({ refresh }: { refresh: number }) {
@@ -21,18 +23,40 @@ function LoyaltyQuota({ refresh }: { refresh: number }) {
   return <p className="blade-note" role="status"><strong>{u.used} carte{u.used > 1 ? 's' : ''} sur {u.limit}</strong> avec le plan Pro.{full ? ' Limite atteinte : tes clients actuels gardent leur carte.' : ''} Cartes illimitées avec le plan <Link className="blade-text-link" to="/blade/pro/abonnement?plan=premium">Premium</Link>.</p>;
 }
 
-const when = (iso: string) => new Date(iso).toLocaleDateString('fr-FR', { day: 'numeric', month: 'short', year: 'numeric' });
+const when = (iso: string, lang = 'fr') => new Date(iso).toLocaleDateString(lang === 'fr' ? 'fr-FR' : lang, { day: 'numeric', month: 'short', year: 'numeric' });
 const errText = (e: unknown) => e instanceof Error ? e.message : 'Action impossible. Réessaie.';
 // iPhone / iPad (y compris iPad en mode « ordinateur ») : Safari n'a pas de Web NFC.
 const isIos = () => typeof navigator !== 'undefined' && (/iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1));
+const ptsFr = (n: number) => `${n} point${Math.abs(n) > 1 ? 's' : ''}`;
+
+/** Textes de la carte côté client, dans la langue choisie. */
+function useCardText() {
+  const { t, language } = useBladePreferences();
+  const pts = (n: number) => `${n} ${(language === 'fr' ? Math.abs(n) > 1 : Math.abs(n) !== 1) ? t('loyPoints') : t('loyPoint')}`;
+  const tf = (key: TextKey, vars: Record<string, string | number>) => fill(t(key), vars);
+  // Libellés écrits en français par le serveur (Visite, Dépense de…, Récompense : …) : traduits à l'affichage.
+  const event = (e: LoyaltyEvent) => {
+    const label = e.label ?? e.kind;
+    if (e.kind === 'visit') return t('loyEvVisit');
+    if (label.startsWith('Dépense de ')) return `${t('loyEvAmount')} ${label.slice(11)}`;
+    if (label.startsWith('Récompense : ')) return `${t('loyEvReward')} ${label.slice(13)}`;
+    if (label.startsWith(UNDO_PREFIX)) return `${t('loyEvUndo')} ${label.slice(UNDO_PREFIX.length)}`;
+    return label;
+  };
+  return { t, tf, pts, event, language };
+}
+
+/** Texte traduit avec **gras**. */
+const rich = (s: string) => s.split('**').map((part, i) => i % 2 ? <strong key={i}>{part}</strong> : <Fragment key={i}>{part}</Fragment>);
 
 /** Garder la carte sur l'écran d'accueil : remplace une carte physique, sans appli ni NFC. */
-function KeepOnPhone() {
+function KeepOnPhone({ open = false }: { open?: boolean }) {
+  const { t } = useBladePreferences();
   const ios = isIos();
-  return <details className="blade-loyalty-details"><summary>Garder ma carte sur mon téléphone</summary>
-    <p className="blade-note">Ajoute cette page à ton écran d’accueil : ta carte s’ouvre en un geste, comme une appli, et tu n’as plus qu’à montrer le QR code à chaque passage.</p>
-    {ios ? <ol className="blade-note"><li>Dans Safari, touche le bouton <strong>Partager</strong> (le carré avec une flèche vers le haut).</li><li>Choisis <strong>Sur l’écran d’accueil</strong>, puis <strong>Ajouter</strong>.</li></ol>
-      : <ol className="blade-note"><li>Ouvre le menu du navigateur (⋮ en haut à droite).</li><li>Choisis <strong>Ajouter à l’écran d’accueil</strong>.</li></ol>}
+  return <details className="blade-loyalty-details" open={open}><summary>{t('loyKeepTitle')}</summary>
+    <p className="blade-note">{t('loyKeepText')}</p>
+    {ios ? <ol className="blade-note"><li>{rich(t('loyIos1'))}</li><li>{rich(t('loyIos2'))}</li></ol>
+      : <ol className="blade-note"><li>{rich(t('loyAndroid1'))}</li><li>{rich(t('loyAndroid2'))}</li></ol>}
   </details>;
 }
 
@@ -55,46 +79,54 @@ function NfcWithoutChrome({ link }: { link: string }) {
 
 /** The card as the client sees it (client space and public link). */
 export function LoyaltyCardView({ card, showQr = true }: { card: LoyaltyCard; showQr?: boolean }) {
+  const { t, tf, pts, event, language } = useCardText();
   const urls = useMediaUrls([card.logo_path]);
   const rewards = card.program.rewards ?? [];
   const next = nextReward(card.points, rewards);
+  const ready = card.program.active ? availableRewards(card.points, rewards) : [];
+  const perEuro = Number(card.program.points_per_euro);
+  const earn = card.program.kind === 'visits' ? tf('loyEarnVisit', { n: pts(card.program.points_per_visit) })
+    : tf('loyEarnEuro', { n: `${perEuro.toLocaleString(language)} ${perEuro > 1 ? t('loyPoints') : t('loyPoint')}` });
   return <BrandScope accent={card.accent_color} font={card.font_key}>
-    <article className="blade-loyalty-card" aria-label={`Carte fidélité ${card.provider_name}`}>
+    <article className="blade-loyalty-card" aria-label={tf('loyCardOf', { name: card.provider_name })}>
       <div className="blade-loyalty-head"><BrandLogo url={card.logo_path ? urls[card.logo_path] : undefined} name={card.provider_name}/><div><h3>{card.provider_name}</h3><small>{card.program.name} · {card.client_name}</small></div></div>
-      <p><span className="blade-loyalty-points">{card.points}</span> point{card.points > 1 ? 's' : ''}</p>
-      {!card.program.active && <p>Programme mis en pause par le professionnel.</p>}
-      {next ? <><div className="blade-loyalty-progress" aria-hidden="true"><span style={{ width: `${next.pct}%` }}/></div><small>Encore {next.missing} point{next.missing > 1 ? 's' : ''} pour « {next.reward.label} »</small></>
-        : rewards.length ? <small>Toutes les récompenses sont disponibles 🎉</small> : null}
-      {rewards.length > 0 && <ul className="blade-loyalty-rewards">{rewards.map(r => <li key={r.id}><span>{r.label}</span><strong>{r.points} pts{card.points >= r.points ? ' · disponible' : ''}</strong></li>)}</ul>}
-      <small>Tu gagnes {earnRule(card.program)}.</small>
-      {showQr && <><div className="blade-loyalty-qr"><QRCodeSVG value={scanLink(card.code)} size={168} marginSize={1} title="QR code de ta carte"/></div><small className="blade-center">Montre ce QR code à {card.provider_name} à chaque passage.</small></>}
+      <p><span className="blade-loyalty-points">{card.points}</span> {card.points > 1 || (language !== 'fr' && card.points !== 1) ? t('loyPoints') : t('loyPoint')}</p>
+      {!card.program.active && <p>{t('loyPaused')}</p>}
+      {ready.length > 0 && <p className="blade-loyalty-ready" role="status"><strong>{tf('loyCanGet', { reward: ready.map(r => r.label).join(', '), name: card.provider_name })}</strong></p>}
+      {next && <><div className="blade-loyalty-progress" aria-hidden="true"><span style={{ width: `${next.pct}%` }}/></div><small>{tf('loyMissing', { n: pts(next.missing), reward: next.reward.label })}</small></>}
+      {rewards.length > 0 && <ul className="blade-loyalty-rewards">{rewards.map(r => <li key={r.id}><span>{r.label}</span><strong>{r.points} {t('loyPts')}{card.points >= r.points ? ` · ${t('loyAvailable')}` : ''}</strong></li>)}</ul>}
+      <small>{earn}</small>
+      {showQr && <><div className="blade-loyalty-qr"><QRCodeSVG value={scanLink(card.code)} size={168} marginSize={1} title={t('loyQrTitle')}/></div><small className="blade-center">{tf('loyShowQr', { name: card.provider_name })}</small></>}
     </article>
-    {card.events.length > 0 && <details className="blade-loyalty-details"><summary>Historique des points</summary><ul className="blade-loyalty-history">{card.events.map((e, i) => <li key={i}><span>{e.label ?? e.kind}<small>{when(e.created_at)}</small></span><strong>{e.delta > 0 ? `+${e.delta}` : e.delta}</strong></li>)}</ul></details>}
+    {card.events.length > 0 && <details className="blade-loyalty-details"><summary>{t('loyHistory')}</summary><ul className="blade-loyalty-history">{card.events.map((e, i) => <li key={i}><span>{event(e)}<small>{when(e.created_at, language)}</small></span><strong>{e.delta > 0 ? `+${e.delta}` : e.delta}</strong></li>)}</ul></details>}
   </BrandScope>;
 }
 
 export function ClientLoyalty() {
+  const { t } = useBladePreferences();
   const { session, ready } = useSession();
   const state = useAsync(() => session ? myCards() : Promise.resolve([] as LoyaltyCard[]), [session?.user.id]);
-  return <><PageHeading title="Mes cartes de fidélité" description="Tes points chez chaque professionnel."/>
-    {!ready || state.loading ? <p role="status">Chargement…</p> : !session ? <EmptyState icon="user" title="Connecte-toi pour voir tes cartes" action={<BladeButton asChild variant="default"><Link to="/blade/connexion?espace=client">Se connecter</Link></BladeButton>}/>
-      : state.error ? <Status error={state.error}/> : !state.data?.length ? <EmptyState icon="gift" title="Aucune carte de fidélité" description="Ton professionnel peut t’en offrir une : elle apparaîtra ici si elle est liée à ton adresse email."/>
-      : <div className="blade-loyalty-grid">{state.data.map(c => <LoyaltyCardView key={c.id} card={c}/>)}</div>}</>;
+  return <><PageHeading title={t('loyMyCards')} description={t('loyMyCardsLead')}/>
+    {!ready || state.loading ? <p role="status">{t('loading')}</p> : !session ? <EmptyState icon="user" title={t('loySignInTitle')} action={<BladeButton asChild variant="default"><Link to="/blade/connexion?espace=client">{t('loySignIn')}</Link></BladeButton>}/>
+      : state.error ? <Status error={state.error}/> : !state.data?.length ? <EmptyState icon="gift" title={t('loyNone')} description={t('loyNoneText')}/>
+      : <div className="blade-loyalty-grid">{state.data.map(c => <div key={c.id} className="blade-loyalty-item"><LoyaltyCardView card={c}/><Link className="blade-text-link" to={`/blade/fidelite/${c.code}`}>{t('loyOpenAlone')}</Link></div>)}</div>}</>;
 }
 
 export function PublicLoyaltyCard() {
+  const { t } = useBladePreferences();
   const { code } = useParams();
   const { isPro } = useSession();
   const clean = codeFromScan(code ?? '');
   const state = useAsync(() => publicCard(codeFromScan(code ?? '') ?? ''), [code]);
+  const standalone = typeof window !== 'undefined' && window.matchMedia?.('(display-mode: standalone)').matches;
   return <div className="blade-app"><main className="blade-main">
-    <BladeButton asChild><Link to="/blade">BLADE</Link></BladeButton>
-    <PageHeading title="Ma carte de fidélité"/>
-    {state.loading ? <p role="status">Chargement…</p> : !state.data ? <EmptyState icon="gift" title="Carte introuvable" description="Ce lien n’est plus valide ou le professionnel n’est plus actif."/>
+    <div className="blade-loyalty-top"><BladeButton asChild><Link to="/blade">BLADE</Link></BladeButton><PreferenceControls/></div>
+    <PageHeading title={t('loyMyCard')}/>
+    {state.loading ? <p role="status">{t('loading')}</p> : !state.data ? <EmptyState icon="gift" title={t('loyNotFound')} description={t('loyNotFoundText')}/>
       : <div className="blade-loyalty-grid"><LoyaltyCardView card={state.data}/></div>}
-    {state.data && isPro && clean && <p className="blade-note">Tu es le professionnel ? <BladeButton asChild variant="default"><Link to={`/blade/pro/fidelite?carte=${clean}`}>Ajouter des points à cette carte</Link></BladeButton></p>}
-    {state.data && <KeepOnPhone/>}
-    {state.data && <p className="blade-note">Pour retrouver cette carte dans ton espace BLADE, connecte-toi avec l’adresse email à laquelle tu l’as reçue. <Link className="blade-text-link" to="/blade/connexion?espace=client">Se connecter</Link></p>}
+    {state.data && isPro && clean && <p className="blade-note">{t('loyProHint')} <BladeButton asChild variant="default"><Link to={`/blade/pro/fidelite?carte=${clean}`}>{t('loyProAdd')}</Link></BladeButton></p>}
+    {state.data && !standalone && <KeepOnPhone open/>}
+    {state.data && <p className="blade-note">{t('loyFindLater')} <Link className="blade-text-link" to="/blade/connexion?espace=client">{t('loySignIn')}</Link></p>}
   </main></div>;
 }
 
@@ -108,25 +140,30 @@ function LoyaltyBody({ clients }: { clients: ProviderClient[] }) {
   const [selected, setSelected] = useState<LoyaltyCard | null>(null);
   const [findError, setFindError] = useState('');
   const [q, setQ] = useState('');
-  const open = async (code: string) => { setFindError(''); try { setSelected(await findCard(code)); window.scrollTo({ top: 0, behavior: 'smooth' }); } catch (e) { setFindError(errText(e)); } };
+  const cardRef = useRef<HTMLDivElement>(null);
+  const open = async (code: string) => { setFindError(''); try { setSelected(await findCard(code)); } catch (e) { setFindError(errText(e)); } };
   useEffect(() => { const c = codeFromScan(params.get('carte') ?? ''); if (c) void open(c); }, [params]);
+  // Une carte vient de s'ouvrir (scan, liste ou création) : on l'amène à l'écran.
+  useEffect(() => { if (selected) cardRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' }); }, [selected?.id]);
   if (ov.loading && !ov.data) return <p role="status">Chargement…</p>;
   if (ov.error) return <Status error={ov.error}/>;
   const program = ov.data?.program ?? null;
-  const cards = (ov.data?.cards ?? []).filter(c => `${c.client_name} ${c.client_email}`.toLowerCase().includes(q.toLowerCase()));
+  const allCards = ov.data?.cards ?? [];
+  const cards = allCards.filter(c => `${c.client_name} ${c.client_email}`.toLowerCase().includes(q.toLowerCase()));
+  const firstReward = Math.min(...(program?.rewards ?? []).map(r => r.points).filter(p => p > 0));
   const programForm = <Section key="program" title="Ma carte fidélité"><ProgramForm program={program} onSaved={() => setRefresh(n => n + 1)}/></Section>;
   const updated = (c: LoyaltyCard) => { setSelected(c); setRefresh(n => n + 1); };
   return <>
     {!program?.active && programForm}
-    {selected && <Section title={`Carte de ${selected.client_name}`} action={<BladeButton onClick={() => { setSelected(null); setParams({}); }}>Fermer</BladeButton>}><CardActions card={selected} onChange={updated}/></Section>}
+    {selected && <div ref={cardRef} className="blade-scroll-anchor"><Section title={`Carte de ${selected.client_name}`} action={<BladeButton onClick={() => { setSelected(null); setParams({}); }}>Fermer</BladeButton>}><CardActions card={selected} onChange={updated}/></Section></div>}
     {program?.active && <>
       <div className="blade-two-columns">
         <Section title="Scanner une carte"><ScanPanel onCode={open}/><Status error={findError}/></Section>
-        <Section title="Offrir une carte"><LoyaltyQuota refresh={refresh}/><IssueForm clients={clients} onIssued={c => updated(c)}/></Section>
+        <Section title="Offrir une carte"><LoyaltyQuota refresh={refresh}/><IssueForm clients={clients} cards={allCards} onIssued={c => updated(c)} onOpen={open}/></Section>
       </div>
-      <Section title={`Cartes offertes (${ov.data?.cards.length ?? 0})`}>
+      <Section title={`Cartes offertes (${allCards.length})`}>
         <label className="blade-search"><input type="search" aria-label="Rechercher une carte" placeholder="Rechercher un client" value={q} onChange={e => setQ(e.target.value)}/></label>
-        {cards.length ? <div className="blade-provider-list">{cards.map(c => <article key={c.id}><div><h3>{c.client_name}</h3><p>{c.client_email}</p><small>{c.sent_at ? `Email envoyé le ${when(c.sent_at)}` : 'Email non envoyé'}</small></div><strong>{c.points} pts</strong><BladeButton onClick={() => open(c.code)}>Ouvrir</BladeButton></article>)}</div>
+        {cards.length ? <div className="blade-provider-list">{cards.map(c => <article key={c.id}><div><h3>{c.client_name}</h3><p>{c.client_email}</p><small>{c.sent_at ? `Email envoyé le ${when(c.sent_at)}` : 'Email non envoyé'}</small>{c.points >= firstReward && <small className="blade-reward-badge">Récompense disponible</small>}</div><strong>{c.points} pts</strong><BladeButton onClick={() => open(c.code)}>Ouvrir</BladeButton></article>)}</div>
           : <EmptyState icon="gift" title="Aucune carte" description="Offre ta première carte à un client." compact/>}
       </Section>
       {programForm}
@@ -171,12 +208,23 @@ function ProgramForm({ program, onSaved }: { program: LoyaltyProgram | null; onS
   </form>;
 }
 
-function IssueForm({ clients, onIssued }: { clients: ProviderClient[]; onIssued: (c: LoyaltyCard) => void }) {
+function IssueForm({ clients, cards, onIssued, onOpen }: { clients: ProviderClient[]; cards: CardRow[]; onIssued: (c: LoyaltyCard) => void; onOpen: (code: string) => void }) {
   const [name, setName] = useState(''); const [email, setEmail] = useState(''); const [send, setSend] = useState(true);
+  const [search, setSearch] = useState('');
   const [busy, setBusy] = useState(false); const [error, setError] = useState(''); const [message, setMessage] = useState('');
-  const pick = (id: string) => { const c = clients.find(x => x.id === id); if (c) { setName(c.name); setEmail(c.email); } };
+  const cardOf = (mail: string) => cards.find(c => (c.client_email ?? '').toLowerCase() === mail.trim().toLowerCase());
+  const matches = matchClients(search, clients);
+  const pick = (c: ProviderClient) => {
+    setSearch(''); setError('');
+    const existing = cardOf(c.email);
+    if (existing) { setMessage(`${existing.client_name} a déjà une carte (${ptsFr(existing.points)}) : elle est ouverte.`); onOpen(existing.code); return; }
+    setName(c.name); setEmail(c.email); setMessage('');
+  };
   async function submit(e: FormEvent) {
-    e.preventDefault(); setBusy(true); setError(''); setMessage('');
+    e.preventDefault(); setError(''); setMessage('');
+    const existing = cardOf(email);
+    if (existing) { setMessage(`${existing.client_name} a déjà une carte (${ptsFr(existing.points)}) : elle est ouverte.`); setName(''); setEmail(''); onOpen(existing.code); return; }
+    setBusy(true);
     try {
       const card = await issueCard(email, name);
       let note = 'Carte prête.';
@@ -185,7 +233,11 @@ function IssueForm({ clients, onIssued }: { clients: ProviderClient[]; onIssued:
     } catch (err) { setError(errText(err)); } finally { setBusy(false); }
   }
   return <form className="blade-local-form" onSubmit={submit}>
-    {clients.length > 0 && <label className="blade-field"><span>Choisir un client existant</span><select value="" onChange={e => pick(e.target.value)}><option value="">—</option>{clients.slice(0, 500).map(c => <option key={c.id} value={c.id}>{c.name} · {c.email}</option>)}</select></label>}
+    {clients.length > 0 && <div className="blade-client-search">
+      <label className="blade-field"><span>Chercher un client existant</span><input type="search" value={search} onChange={e => setSearch(e.target.value)} placeholder="Nom ou email" autoComplete="off"/></label>
+      {search.trim() && (matches.length ? <ul className="blade-client-picks">{matches.map(c => { const has = cardOf(c.email); return <li key={c.id}><button type="button" onClick={() => pick(c)}><strong>{c.name}</strong><small>{c.email}{has ? ` · déjà une carte (${has.points} pts) : l’ouvrir` : ''}</small></button></li>; })}</ul>
+        : <p className="blade-note">Aucun client trouvé : remplis le nom et l’email ci-dessous.</p>)}
+    </div>}
     <div className="blade-fields"><Field label="Nom du client" value={name} onChange={setName} required/><Field label="Email du client" type="email" value={email} onChange={setEmail} required/></div>
     <label className="blade-checkbox"><input type="checkbox" checked={send} onChange={e => setSend(e.target.checked)}/>Envoyer la carte par email (même sans compte BLADE)</label>
     <Status error={error} message={message}/>
@@ -197,23 +249,41 @@ function CardActions({ card, onChange }: { card: LoyaltyCard; onChange: (c: Loya
   const p = card.program;
   const [amount, setAmount] = useState(''); const [adjust, setAdjust] = useState(''); const [reason, setReason] = useState('');
   const [busy, setBusy] = useState(false); const [error, setError] = useState(''); const [message, setMessage] = useState('');
+  const [, tick] = useState(0);
+  // Le bouton « Annuler » disparaît tout seul à la fin du délai.
+  useEffect(() => { const id = window.setInterval(() => tick(n => n + 1), 30_000); return () => clearInterval(id); }, []);
   const run = async (fn: () => Promise<LoyaltyCard>, ok: (c: LoyaltyCard) => string) => {
     setBusy(true); setError(''); setMessage('');
     try { const c = await fn(); onChange(c); setMessage(ok(c)); } catch (e) { setError(errText(e)); } finally { setBusy(false); }
   };
   const value = Number(amount.replace(',', '.'));
   const preview = pointsForAmount(value, Number(p.points_per_euro));
+  const rewards = p.rewards ?? [];
+  const ready = availableRewards(card.points, rewards);
+  const later = [...rewards].filter(r => !ready.includes(r)).sort((a, b) => a.points - b.points);
+  const undo = lastUndoable(card.events);
+  const redeem = (r: Reward) => { if (confirm(`Utiliser « ${r.label} » (−${r.points} points) ?`)) void run(() => redeemReward(card.id, r.id), c => `« ${r.label} » utilisée. Reste ${ptsFr(c.points)}.`); };
+  const cancel = () => {
+    if (!undo) return;
+    const after = card.points - undo.delta;
+    if (after < 0) { setError('Annulation impossible : le solde deviendrait négatif.'); return; }
+    if (confirm(`Annuler « ${undo.label} » (${undo.delta > 0 ? '−' : '+'}${Math.abs(undo.delta)}) ? Le solde passera à ${ptsFr(after)}.`))
+      void run(() => addPoints(card.id, 'manual', { points: -undo.delta, label: `${UNDO_PREFIX}${undo.label}`.slice(0, 80) }), c => `« ${undo.label} » annulée : ${ptsFr(c.points)}.`);
+  };
   const copy = async () => { try { await navigator.clipboard.writeText(cardLink(card.code)); setMessage('Lien de la carte copié.'); } catch { setMessage(cardLink(card.code)); } };
   return <div className="blade-card-actions">
     <p><span className="blade-loyalty-points">{card.points}</span> points · {card.client_email}</p>
+    <Status error={error} message={message}/>
+    {ready.length > 0 && <div className="blade-reward-ready"><strong>Récompense disponible</strong><div className="blade-inline">{ready.map(r => <BladeButton key={r.id} variant="default" disabled={busy} onClick={() => redeem(r)}>Utiliser : {r.label} (−{r.points})</BladeButton>)}</div></div>}
     <div className="blade-inline">
-      {p.kind === 'visits' ? <BladeButton variant="default" disabled={busy} onClick={() => run(() => addPoints(card.id, 'visit'), c => `Visite ajoutée : ${c.points} points.`)}><Plus size={16}/>Ajouter une visite (+{p.points_per_visit})</BladeButton>
-        : <form className="blade-inline" onSubmit={e => { e.preventDefault(); void run(() => addPoints(card.id, 'amount', { amount: value }), c => `Dépense ajoutée : ${c.points} points.`); setAmount(''); }}>
+      {p.kind === 'visits' ? <BladeButton variant={ready.length ? 'outline' : 'default'} disabled={busy} onClick={() => run(() => addPoints(card.id, 'visit'), c => `Visite ajoutée : ${ptsFr(c.points)}.`)}><Plus size={16}/>Ajouter une visite (+{p.points_per_visit})</BladeButton>
+        : <form className="blade-inline" onSubmit={e => { e.preventDefault(); void run(() => addPoints(card.id, 'amount', { amount: value }), c => `Dépense ajoutée : ${ptsFr(c.points)}.`); setAmount(''); }}>
           <Field label="Montant payé (€)" type="number" value={amount} onChange={setAmount} required/>
-          <BladeButton type="submit" variant="default" disabled={busy || !(value > 0)}><Plus size={16}/>Ajouter {preview > 0 ? `(+${preview})` : ''}</BladeButton></form>}
+          <BladeButton type="submit" variant={ready.length ? 'outline' : 'default'} disabled={busy || !(value > 0)}><Plus size={16}/>Ajouter {preview > 0 ? `(+${preview})` : ''}</BladeButton></form>}
+      {undo && <BladeButton disabled={busy} onClick={cancel}><RotateCcw size={16}/>Annuler « {undo.label} »</BladeButton>}
     </div>
-    {(p.rewards ?? []).length > 0 && <><h3>Utiliser une récompense</h3><div className="blade-inline">{p.rewards.map(r => <BladeButton key={r.id} disabled={busy || card.points < r.points} onClick={() => { if (confirm(`Utiliser « ${r.label} » (−${r.points} points) ?`)) void run(() => redeemReward(card.id, r.id), c => `Récompense utilisée. Reste ${c.points} points.`); }}>{r.label} · {r.points} pts</BladeButton>)}</div></>}
-    <details><summary>Corriger le solde</summary><form className="blade-inline" onSubmit={e => { e.preventDefault(); void run(() => addPoints(card.id, 'manual', { points: Math.trunc(Number(adjust)), label: reason }), c => `Solde corrigé : ${c.points} points.`); setAdjust(''); setReason(''); }}>
+    {later.length > 0 && <><h3>Prochaines récompenses</h3><ul className="blade-loyalty-history">{later.map(r => <li key={r.id}><span>{r.label}</span><strong>encore {r.points - card.points} pts</strong></li>)}</ul></>}
+    <details><summary>Corriger le solde</summary><form className="blade-inline" onSubmit={e => { e.preventDefault(); void run(() => addPoints(card.id, 'manual', { points: Math.trunc(Number(adjust)), label: reason }), c => `Solde corrigé : ${ptsFr(c.points)}.`); setAdjust(''); setReason(''); }}>
       <label className="blade-field"><span>Points (négatif pour retirer)</span><input type="number" step="1" value={adjust} onChange={e => setAdjust(e.target.value)} required/></label>
       <Field label="Raison" value={reason} onChange={setReason}/>
       <BladeButton type="submit" disabled={busy || !Number(adjust)}>Appliquer</BladeButton></form></details>
@@ -223,17 +293,16 @@ function CardActions({ card, onChange }: { card: LoyaltyCard; onChange: (c: Loya
       {nfcSupported() && <BladeButton disabled={busy} onClick={async () => { setBusy(true); setError(''); setMessage('Approche la carte NFC du dos du téléphone…'); try { await writeNfcUrl(cardLink(card.code)); setMessage('Carte NFC prête : le client n’a qu’à approcher son téléphone pour voir ses points.'); } catch (e) { setMessage(''); setError(nfcErrorText(e)); } finally { setBusy(false); } }}><Nfc size={16}/>Écrire sur une carte NFC</BladeButton>}
     </div>
     {!nfcSupported() && <NfcWithoutChrome link={cardLink(card.code)}/>}
-    <Status error={error} message={message}/>
     {card.events.length > 0 && <><h3>Historique</h3><ul className="blade-loyalty-history">{card.events.map((e, i) => <li key={i}><span>{e.label ?? e.kind}<small>{when(e.created_at)}</small></span><strong>{e.delta > 0 ? `+${e.delta}` : e.delta}</strong></li>)}</ul></>}
   </div>;
 }
 
-type Detector = { detect: (s: HTMLVideoElement) => Promise<{ rawValue: string }[]> };
+const cameraAvailable = () => typeof navigator !== 'undefined' && !!navigator.mediaDevices?.getUserMedia;
 function ScanPanel({ onCode }: { onCode: (code: string) => void }) {
   const [text, setText] = useState(''); const [scan, setScan] = useState(false); const [error, setError] = useState('');
   const [nfc, setNfc] = useState<AbortController | null>(null);
   useEffect(() => () => nfc?.abort(), [nfc]);
-  const supported = typeof window !== 'undefined' && 'BarcodeDetector' in window;
+  const camera = cameraAvailable();
   const readNfc = async () => {
     const ctrl = new AbortController(); setNfc(ctrl); setError('');
     try { const url = await readNfcUrl(ctrl.signal); const c = codeFromScan(url); if (c) onCode(c); else setError('Cette carte NFC ne contient pas de carte de fidélité BLADE.'); }
@@ -241,10 +310,10 @@ function ScanPanel({ onCode }: { onCode: (code: string) => void }) {
     finally { ctrl.abort(); setNfc(null); }
   };
   return <>
-    <p className="blade-note">{supported ? 'Scanne le QR code de la carte du client.' : 'Vise le QR code du client avec l’appareil photo de ton téléphone, ou approche sa carte NFC du haut de ton iPhone : la carte s’ouvre directement, puis touche « Ajouter des points ».'}</p>
+    <p className="blade-note">{camera ? 'Scanne le QR code sur le téléphone du client : sa carte s’ouvre ici, prête pour ajouter des points.' : 'Vise le QR code du client avec l’appareil photo de ton téléphone, ou approche sa carte NFC du haut de ton iPhone : la carte s’ouvre directement, puis touche « Ajouter des points ».'}</p>
     <div className="blade-inline">
-      {supported && <BladeButton variant="default" onClick={() => setScan(true)}>Scanner un QR code</BladeButton>}
-      {nfcSupported() && (nfc ? <BladeButton onClick={() => nfc.abort()}><Nfc size={16}/>Approche la carte… (annuler)</BladeButton> : <BladeButton variant={supported ? 'outline' : 'default'} onClick={() => void readNfc()}><Nfc size={16}/>Lire une carte NFC</BladeButton>)}
+      {camera && <BladeButton variant="default" onClick={() => setScan(true)}>Scanner un QR code</BladeButton>}
+      {nfcSupported() && (nfc ? <BladeButton onClick={() => nfc.abort()}><Nfc size={16}/>Approche la carte… (annuler)</BladeButton> : <BladeButton variant={camera ? 'outline' : 'default'} onClick={() => void readNfc()}><Nfc size={16}/>Lire une carte NFC</BladeButton>)}
     </div>
     <form className="blade-inline" onSubmit={e => { e.preventDefault(); const c = codeFromScan(text); if (c) { onCode(c); setText(''); setError(''); } else setError('Code ou lien de carte invalide.'); }}>
       <Field label="Ou colle le lien / code de la carte" value={text} onChange={setText}/><BladeButton type="submit">Ouvrir</BladeButton>
@@ -253,19 +322,43 @@ function ScanPanel({ onCode }: { onCode: (code: string) => void }) {
     {scan && <Modal title="Scanner une carte" onClose={() => setScan(false)}><Scanner onCode={c => { setScan(false); onCode(c); }}/></Modal>}
   </>;
 }
-function Scanner({ onCode }: { onCode: (code: string) => void }) {
-  const video = useRef<HTMLVideoElement>(null); const [error, setError] = useState(''); const cb = useRef(onCode); cb.current = onCode;
-  useEffect(() => {
-    let stream: MediaStream | null = null; let timer = 0; let stopped = false;
+
+type Detector = { detect: (s: HTMLVideoElement) => Promise<{ rawValue: string }[]> };
+type JsQr = (data: Uint8ClampedArray, w: number, h: number, o?: { inversionAttempts?: 'dontInvert' | 'onlyInvert' | 'attemptBoth' | 'invertFirst' }) => { data: string } | null;
+/** Lecture d'un QR dans le flux caméra : BarcodeDetector quand il existe (Chrome Android), sinon jsQR chargé à la demande (iPhone, Firefox, ordinateur). */
+async function makeDecoder(): Promise<(v: HTMLVideoElement) => Promise<string[]>> {
+  if ('BarcodeDetector' in window) {
     const Ctor = (window as unknown as { BarcodeDetector: new (o: { formats: string[] }) => Detector }).BarcodeDetector;
     const detector = new Ctor({ formats: ['qr_code'] });
-    navigator.mediaDevices.getUserMedia({ video: { facingMode: 'environment' } }).then(s => {
+    return async v => (await detector.detect(v)).map(f => f.rawValue);
+  }
+  const jsQR = (await import('jsqr')).default as unknown as JsQr;
+  const canvas = document.createElement('canvas'); const ctx = canvas.getContext('2d', { willReadFrequently: true });
+  return async v => {
+    if (!ctx || v.readyState < 2 || !v.videoWidth) return [];
+    const scale = Math.min(1, 640 / Math.max(v.videoWidth, v.videoHeight));
+    canvas.width = Math.round(v.videoWidth * scale); canvas.height = Math.round(v.videoHeight * scale);
+    ctx.drawImage(v, 0, 0, canvas.width, canvas.height);
+    const img = ctx.getImageData(0, 0, canvas.width, canvas.height);
+    const found = jsQR(img.data, img.width, img.height, { inversionAttempts: 'dontInvert' });
+    return found ? [found.data] : [];
+  };
+}
+function Scanner({ onCode }: { onCode: (code: string) => void }) {
+  const video = useRef<HTMLVideoElement>(null); const [error, setError] = useState(''); const [hint, setHint] = useState(''); const cb = useRef(onCode); cb.current = onCode;
+  useEffect(() => {
+    let stream: MediaStream | null = null; let timer = 0; let stopped = false;
+    Promise.all([navigator.mediaDevices.getUserMedia({ video: { facingMode: 'environment' } }), makeDecoder()]).then(([s, decode]) => {
       stream = s; if (stopped) { s.getTracks().forEach(t => t.stop()); return; }
       if (video.current) { video.current.srcObject = s; void video.current.play(); }
-      const tick = async () => { if (stopped || !video.current) return; try { const found = await detector.detect(video.current); const code = found.map(f => codeFromScan(f.rawValue)).find(Boolean); if (code) { cb.current(code); return; } } catch { /* frame not ready */ } timer = window.setTimeout(tick, 350); };
+      const tick = async () => {
+        if (stopped || !video.current) return;
+        try { const raw = await decode(video.current); if (raw.length && !raw.some(r => codeFromScan(r))) setHint('Ce QR code n’est pas une carte de fidélité BLADE.'); const code = raw.map(r => codeFromScan(r)).find(Boolean); if (code) { cb.current(code); return; } } catch { /* frame not ready */ }
+        timer = window.setTimeout(tick, 250);
+      };
       void tick();
     }).catch(() => setError('Caméra indisponible. Autorise l’accès à la caméra ou colle le lien de la carte.'));
     return () => { stopped = true; clearTimeout(timer); stream?.getTracks().forEach(t => t.stop()); };
   }, []);
-  return <>{error ? <Status error={error}/> : <video ref={video} className="blade-scan-video" muted playsInline/>}</>;
+  return <>{error ? <Status error={error}/> : <><video ref={video} className="blade-scan-video" muted playsInline autoPlay/><p className="blade-note blade-center">{hint || 'Vise le QR code de la carte du client.'}</p></>}</>;
 }

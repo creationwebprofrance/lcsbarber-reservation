@@ -81,7 +81,36 @@ export function codeFromScan(text: string): string | null {
   const m = /([0-9a-f]{64})/i.exec(text ?? '');
   return m ? m[1].toLowerCase() : null;
 }
-export const earnRule = (p: { kind: 'visits' | 'euros'; points_per_visit: number; points_per_euro: number }) =>
+/** Récompenses que le solde permet d'utiliser, de la plus chère à la moins chère. */
+export const availableRewards = (points: number, rewards: Reward[]) =>
+  [...rewards].filter(r => r.points > 0 && points >= r.points).sort((a, b) => b.points - a.points);
+
+export const UNDO_WINDOW_MS = 15 * 60 * 1000;
+export const UNDO_PREFIX = 'Annulation : ';
+/** Dernière opération annulable (moins de 15 min, pas déjà une annulation). Les événements arrivent du plus récent au plus ancien. */
+export function lastUndoable(events: { kind: string; delta: number; label: string | null; created_at: string }[], now = Date.now()) {
+  const e = events[0];
+  if (!e || !e.delta || (e.label ?? '').startsWith(UNDO_PREFIX)) return null;
+  const age = now - new Date(e.created_at).getTime();
+  if (!(age >= -60_000 && age <= UNDO_WINDOW_MS)) return null;
+  return { label: e.label ?? e.kind, delta: e.delta };
+}
+
+/** Recherche de client par nom ou email, sans tenir compte des accents ni de la casse. */
+const fold = (s: string) => s.normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase();
+export function matchClients<T extends { name: string; email: string }>(q: string, clients: T[], limit = 6): T[] {
+  const words = fold(q).trim().split(/\s+/).filter(Boolean);
+  if (!words.length) return [];
+  return clients.filter(c => { const hay = fold(`${c.name} ${c.email}`); return words.every(w => hay.includes(w)); }).slice(0, limit);
+}
+
+/** Page publique d'une carte (lien au porteur) : l'icône d'écran d'accueil doit rouvrir cette carte. */
+export const isCardPath = (pathname: string) => /^\/blade\/fidelite\/[^/]+/.test(pathname);
+
+/** Remplace {cle} dans un texte traduit. */
+export const fill = (s: string, vars: Record<string, string | number>) => s.replace(/\{(\w+)\}/g, (m, k) => k in vars ? String(vars[k]) : m);
+
+export const earnRule =(p: { kind: 'visits' | 'euros'; points_per_visit: number; points_per_euro: number }) =>
   p.kind === 'visits' ? `${p.points_per_visit} point${p.points_per_visit > 1 ? 's' : ''} par visite` : `${Number(p.points_per_euro).toLocaleString('fr-FR')} point${Number(p.points_per_euro) > 1 ? 's' : ''} par euro dépensé`;
 
 // ---- Modèle de page de profil ----
