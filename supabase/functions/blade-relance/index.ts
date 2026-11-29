@@ -77,6 +77,11 @@ Deno.serve(async req => {
     const proName = provider.display_name?.trim() || salon?.name || 'Ton professionnel';
     const replyTo = provider.email || user.email || undefined;
 
+    // Clients désinscrits des relances de ce prestataire (lien en bas de chaque relance) : jamais relancés.
+    const { data: optouts, error: optoutError } = await db.from('blade_relance_optouts').select('client_id').eq('provider_id', provider.id).in('client_id', ids);
+    if (optoutError) { console.error('blade-relance optouts', optoutError.message); return res({ error: 'Service indisponible' }, 503); }
+    const optoutSet = new Set((optouts ?? []).map(o => o.client_id));
+
     const skipped: { id: string; name: string; reason: string }[] = [];
     let sent = 0;
     const byId = new Map((clients ?? []).map(c => [c.id, c]));
@@ -86,6 +91,7 @@ Deno.serve(async req => {
       const email = (c.email ?? '').trim();
       if (c.is_blacklisted) { skipped.push({ id, name: c.name, reason: 'Client bloqué' }); continue; }
       if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) { skipped.push({ id, name: c.name, reason: 'Pas d’email valide' }); continue; }
+      if (optoutSet.has(id)) { skipped.push({ id, name: c.name, reason: 'Client désinscrit des relances' }); continue; }
       if (recentSet.has(id)) { skipped.push({ id, name: c.name, reason: `Déjà relancé il y a moins de ${COOLDOWN_DAYS} jours` }); continue; }
       if (sent >= monthlyLeft) { skipped.push({ id, name: c.name, reason: `Limite de ${PRO_MONTHLY_LIMIT} relances par mois atteinte (plan Pro)` }); continue; }
       const { data: allowed } = await db.rpc('blade_community_limit', { p_actor: `relance:${provider.id}`, p_scope: 'relance', p_limit: DAILY_LIMIT, p_seconds: 86400 });
@@ -94,11 +100,18 @@ Deno.serve(async req => {
       const subject = fill(input.subject, c.name);
       const body = esc(fill(input.message, c.name)).replace(/\r?\n/g, '<br>');
       const contact = replyTo ? `<p style="margin-top:20px;color:#525252;font-size:14px">Pour répondre à ${esc(proName)}, écris à <a href="mailto:${esc(replyTo)}">${esc(replyTo)}</a>.</p>` : '';
-      const html = layout(`Un message de ${proName}`, `<p>${body}</p>${contact}`, { label: 'Réserver mon prochain rendez-vous', url: bookUrl });
-      const ok = await sendEmail([email], subject, html, `relance-${provider.id}-${id}-${new Date().toISOString().slice(0, 10)}`, replyTo);
-      if (!ok) { skipped.push({ id, name: c.name, reason: 'Envoi refusé par le service email' }); continue; }
-      const { error: logError } = await db.from('blade_client_relances').insert({ provider_id: provider.id, client_id: id, subject });
-      if (logError) console.error('blade-relance log', logError.message);
+      const token = crypto.randomUUID();
+      const unsubUrl = `${BLADE_SITE}/desinscription?t=${token}`;
+      const html = layout(`Un message de ${proName}`, `<p>${body}</p>${contact}`, { label: 'Réserver mon prochain rendez-vous', url: bookUrl }, unsubUrl);
+      // Le jeton est enregistré avant l'envoi : aucun email ne part avec un lien de désinscription mort.
+      const { data: logRow, error: logError } = await db.from('blade_client_relances').insert({ provider_id: provider.id, client_id: id, subject, unsub_token: token }).select('id').single();
+      if (logError || !logRow) { console.error('blade-relance log', logError?.message); skipped.push({ id, name: c.name, reason: 'Service indisponible' }); continue; }
+      const ok = await sendEmail([email], subject, html, `relance-${provider.id}-${id}-${new Date().toISOString().slice(0, 10)}`, replyTo, { 'List-Unsubscribe': `<${unsubUrl}>` });
+      if (!ok) {
+        // Email non parti : on retire la trace créée juste au-dessus pour ne pas bloquer une nouvelle relance.
+        await db.from('blade_client_relances').delete().eq('id', logRow.id);
+        skipped.push({ id, name: c.name, reason: 'Envoi refusé par le service email' }); continue;
+      }
       sent++;
     }
     return res({ sent, skipped });

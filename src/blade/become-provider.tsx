@@ -6,6 +6,7 @@ import { dropProIntent, registerProvider, useSession, type ProviderSignup } from
 
 const PHONE = /^\+?[0-9][0-9 .-]{6,18}[0-9]$/;
 const HANDLE = /^@?[A-Za-z0-9._]{1,30}$/;
+const SNAP_HANDLE = /^@?[A-Za-z0-9._-]{1,30}$/; // Snapchat accepte aussi le tiret
 
 export function BecomeProvider() {
   const { ready, session, provider, isAdmin, firstName } = useSession();
@@ -24,7 +25,7 @@ export function BecomeProvider() {
     if (!form.firstName.trim() || !form.lastName.trim()) { setError('Indique ton prénom et ton nom.'); return; }
     if (!PHONE.test(form.phone.trim()) || form.phone.replace(/\D/g, '').length < 8 || form.phone.replace(/\D/g, '').length > 15) { setError('Indique un numéro de téléphone valide.'); return; }
     for (const [k, label] of [['instagram', 'Instagram'], ['snapchat', 'Snapchat'], ['tiktok', 'TikTok']] as const) {
-      const h = form[k].trim(); if (h && !HANDLE.test(h)) { setError(`Pseudo ${label} invalide : lettres, chiffres, point ou tiret bas (30 caractères au plus).`); return; }
+      const h = form[k].trim(); const snap = k === 'snapchat'; if (h && !(snap ? SNAP_HANDLE : HANDLE).test(h)) { setError(`Pseudo ${label} invalide : lettres, chiffres, point${snap ? ', tiret' : ''} ou tiret bas (30 caractères au plus).`); return; }
     }
     setBusy(true); setError('');
     try { await registerProvider(form); } catch (err) { setError(err instanceof Error ? err.message : 'Inscription impossible'); } finally { setBusy(false); }

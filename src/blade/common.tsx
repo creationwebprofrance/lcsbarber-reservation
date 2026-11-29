@@ -8,7 +8,7 @@ import { clientLinks, proNav, proSecondaryLinks, type ProNavItem, monthCells, va
 import { OpenMap } from './OpenMap';
 import { PreferenceControls, useBladePreferences } from './preferences';
 import type { TextKey } from './translations';
-const navKeys:Record<string,TextKey>={'Recherche':'search','Rendez-vous':'appointments','Messages':'messages','Profil':'myProfile','Dashboard':'dashboard','Prix':'prices','Clients':'clients','Emails':'emails','Prestations':'services','Mon véhicule':'vehicle','Chat coiffeurs':'offers'};
+const navKeys:Record<string,TextKey>={'Recherche':'search','Rendez-vous':'appointments','Messages':'messages','Profil':'myProfile','Dashboard':'dashboard','Agenda':'agenda','Prix':'prices','Clients':'clients','Emails':'emails','Prestations':'services','Mon véhicule':'vehicle','Chat coiffeurs':'offers'};
 
 const icons: Record<string, LucideIcon> = { search: Search, calendar: CalendarDays, message: MessageSquare, user: UserRound, home: House, users: UsersRound, chart: ChartNoAxesColumnIncreasing, pin: MapPin, car: Car, bell: Bell, scissors: Scissors, coins: Coins, card: CreditCard, more: MoreHorizontal, image: Image, calculator: Calculator, settings: Settings, gift: Gift, palette: Palette, shop: ShoppingBag };
 export function Icon({ name, ...props }: { name: string; size?: number; className?: string }) { const Component = icons[name] || CircleAlert; return <Component size={20} aria-hidden="true" {...props} />; }

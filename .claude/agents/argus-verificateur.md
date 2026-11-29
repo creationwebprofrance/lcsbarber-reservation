@@ -30,7 +30,8 @@ L'ancien domaine lcsbarber.com est abandonné : ne le contrôle pas et ne le sig
 
 1. **Pages** : /blade, /blade/tarifs et chaque lien du menu et du pied de page, puis /auth,
    /mot-de-passe-oublie, /cgv, /cgv-abonnement, /mentions-legales, /politique-de-confidentialite,
-   /droit-de-retractation. Les anciennes adresses LCS Barber (/lcsbarber, /reservation,
+   /droit-de-retractation, puis /blade/desinscription?t=00000000-0000-4000-8000-000000000000
+   (doit proposer « Me désinscrire » sans rien envoyer tant qu'on ne clique pas ; ne clique jamais). Les anciennes adresses LCS Barber (/lcsbarber, /reservation,
    /mes-rendez-vous, /dashboard, /admin) doivent rediriger vers BLADE (liste : `LEGACY_REDIRECTS`
    dans `src/App.tsx`). Pour chacune : code HTTP, rafraîchissement direct sans 403 ni 404,
    erreurs dans la console, requêtes en échec, images cassées. Contrôle la console dans un

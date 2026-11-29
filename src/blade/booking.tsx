@@ -19,7 +19,8 @@ export function Reserve() {
   const pro = params.get('pro');
   const page = usePublicPage(pro && /^[0-9a-f-]{36}$/i.test(pro) ? pro : null);
   if (!ready) return <p role="status">Chargement…</p>;
-  if (!session) return <><PageHeading title="Réserver" description="Choisis ta prestation et ton créneau."/><EmptyState title="Connexion requise" description="Connecte-toi pour réserver un rendez-vous." action={<BladeButton asChild variant="default"><Link to="/blade/connexion?espace=client">Se connecter</Link></BladeButton>}/></>;
+  if (!pro) return <><PageHeading title="Réserver"/><EmptyState icon="search" title="Choisis d’abord un professionnel" description="Trouve un professionnel près de chez toi, puis réserve depuis sa page." action={<BladeButton asChild variant="default"><Link to="/blade/client">Trouver un professionnel</Link></BladeButton>}/></>;
+  if (!session) return <><PageHeading title="Réserver" description="Choisis ta prestation et ton créneau."/><EmptyState title="Connexion requise" description="Connecte-toi pour réserver un rendez-vous." action={<BladeButton asChild variant="default"><Link to={`/blade/connexion?espace=client&next=${encodeURIComponent(`/blade/client/reserver?pro=${pro}${params.get('prestation') ? `&prestation=${params.get('prestation')}` : ''}`)}`}>Se connecter</Link></BladeButton>}/></>;
   if (page.loading) return <p role="status">Chargement…</p>;
   if (!page.data) return <><PageHeading title="Réserver"/><EmptyState icon="user" title="Professionnel introuvable" description="Ce professionnel ne prend pas de rendez-vous en ligne pour le moment." action={<BladeButton asChild><Link to="/blade/client">Rechercher un professionnel</Link></BladeButton>}/></>;
   return <BookingFlow data={page.data} initialService={params.get('prestation')}/>;

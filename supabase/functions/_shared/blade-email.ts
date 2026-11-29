@@ -11,7 +11,8 @@ export function frDate(iso: string) {
   return new Date(`${iso}T12:00:00Z`).toLocaleDateString('fr-FR', { weekday: 'long', day: 'numeric', month: 'long', timeZone: 'Europe/Paris' });
 }
 
-export function layout(title: string, bodyHtml: string, cta?: { label: string; url: string }) {
+export function layout(title: string, bodyHtml: string, cta?: { label: string; url: string }, unsubscribeUrl?: string) {
+  const unsub = unsubscribeUrl ? ` <a href="${esc(unsubscribeUrl)}" style="color:#737373">Ne plus recevoir ces emails</a>` : '';
   const button = cta ? `<p style="margin:28px 0 8px"><a href="${esc(cta.url)}" style="background:#0a0a0a;color:#ffffff;text-decoration:none;padding:12px 22px;border-radius:10px;font-weight:600;display:inline-block">${esc(cta.label)}</a></p>` : '';
   return `<!doctype html><html><body style="margin:0;background:#f4f4f4;padding:24px 12px;font-family:Arial,Helvetica,sans-serif;color:#171717">
 <table role="presentation" width="100%" cellspacing="0" cellpadding="0"><tr><td align="center">
@@ -21,7 +22,7 @@ export function layout(title: string, bodyHtml: string, cta?: { label: string; u
 <h1 style="margin:0 0 16px;font-size:22px;line-height:1.3">${esc(title)}</h1>
 <div style="font-size:15px;line-height:1.6;color:#262626">${bodyHtml}</div>${button}
 </td></tr>
-<tr><td style="padding:18px 28px;border-top:1px solid #e5e5e5;font-size:12px;color:#737373">Email automatique envoyé par BLADE. Merci de ne pas répondre directement.</td></tr>
+<tr><td style="padding:18px 28px;border-top:1px solid #e5e5e5;font-size:12px;color:#737373">Email automatique envoyé par BLADE. Merci de ne pas répondre directement.${unsub}</td></tr>
 </table></td></tr></table></body></html>`;
 }
 
@@ -42,7 +43,7 @@ export function htmlToText(html: string) {
     .split('\n').map(l => l.replace(/[ \t]+/g, ' ').trim()).filter((l, i, a) => l || (i > 0 && a[i - 1])).join('\n').trim();
 }
 
-export async function sendEmail(to: string[], subject: string, html: string, idempotencyKey?: string, replyTo?: string): Promise<boolean> {
+export async function sendEmail(to: string[], subject: string, html: string, idempotencyKey?: string, replyTo?: string, extraHeaders?: Record<string, string>): Promise<boolean> {
   const key = Deno.env.get('RESEND_API_KEY');
   const recipients = [...new Set(to.filter(Boolean).map(e => e.toLowerCase()))];
   if (!key || !recipients.length) return false;
@@ -50,7 +51,7 @@ export async function sendEmail(to: string[], subject: string, html: string, ide
   if (idempotencyKey) headers['Idempotency-Key'] = idempotencyKey.slice(0, 256);
   const r = await fetch('https://api.resend.com/emails', {
     method: 'POST', headers,
-    body: JSON.stringify({ from: BLADE_SENDER, to: recipients, subject: subject.slice(0, 150), html, text: htmlToText(html), ...(replyTo ? { reply_to: replyTo } : {}),
+    body: JSON.stringify({ from: BLADE_SENDER, to: recipients, subject: subject.slice(0, 150), html, text: htmlToText(html), ...(replyTo ? { reply_to: replyTo } : {}), ...(extraHeaders ? { headers: extraHeaders } : {}),
       ...(html.includes(`cid:${BLADE_LOGO_CID}`) ? { attachments: [{ filename: 'blade-logo.png', content: BLADE_LOGO_PNG_BASE64, content_id: BLADE_LOGO_CID }] } : {}) }),
   }).catch(() => null);
   if (!r?.ok) { console.error('Resend failed', r?.status, await r?.text().catch(() => '')); return false; }

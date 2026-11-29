@@ -9,11 +9,11 @@ import { isInactive, providerStatusLabel } from './provider-admin-model';
 function ProviderContact({ p }: { p: AdminProvider }) {
   const name = [p.first_name, p.last_name].filter(Boolean).join(' ');
   // Défense en profondeur : on revérifie le format avant de construire un lien.
-  const ok = (h?: string | null): h is string => !!h && /^[A-Za-z0-9._]{1,30}$/.test(h);
+  const ok = (h?: string | null, snap = false): h is string => !!h && (snap ? /^[A-Za-z0-9._-]{1,30}$/ : /^[A-Za-z0-9._]{1,30}$/).test(h);
   const tel = p.phone?.replace(/[ .-]/g, '') ?? '';
   const socials = [
     ok(p.instagram) && { label: 'Instagram', href: `https://www.instagram.com/${p.instagram}/`, handle: p.instagram },
-    ok(p.snapchat) && { label: 'Snapchat', href: `https://www.snapchat.com/add/${p.snapchat}`, handle: p.snapchat },
+    ok(p.snapchat, true) && { label: 'Snapchat', href: `https://www.snapchat.com/add/${p.snapchat}`, handle: p.snapchat },
     ok(p.tiktok) && { label: 'TikTok', href: `https://www.tiktok.com/@${p.tiktok}`, handle: p.tiktok },
   ].filter(Boolean) as { label: string; href: string; handle: string }[];
   if (!name && !p.phone && !socials.length) return null;

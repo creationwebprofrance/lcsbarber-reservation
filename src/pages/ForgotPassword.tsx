@@ -1,5 +1,4 @@
 import { useState } from "react";
-import { Link } from "react-router-dom";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
@@ -34,9 +33,9 @@ export default function ForgotPassword() {
     <div className="min-h-screen flex items-center justify-center bg-background p-4">
       <div className="w-full max-w-md space-y-6">
         <div className="flex items-center justify-between">
-          <Link to="/auth" className="inline-flex items-center gap-2 text-sm text-muted-foreground hover:text-foreground transition-colors">
+          <a href="/blade/connexion?espace=client" className="inline-flex items-center gap-2 text-sm text-muted-foreground hover:text-foreground transition-colors">
             <ArrowLeft className="h-4 w-4" /> Connexion
-          </Link>
+          </a>
           <img src="/blade/logo-white.png" alt="BLADE" className="h-9" />
         </div>
 
@@ -61,7 +60,7 @@ export default function ForgotPassword() {
                   Renvoyer un lien
                 </Button>
                 <Button asChild className="w-full">
-                  <Link to="/auth">Retour à la connexion</Link>
+                  <a href="/blade/connexion?espace=client">Retour à la connexion</a>
                 </Button>
               </div>
             ) : (
