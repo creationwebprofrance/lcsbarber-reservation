@@ -9,7 +9,8 @@ import { DEFAULT_PRICING, DOMICILE_ADDRESS, DOMICILE_OFFERS, PHONE_OK, allowedMo
 
 // Public Mapbox token already shipped to browsers (domain-restricted).
 const MAPBOX = 'pk.eyJ1IjoibGNoaXBhbiIsImEiOiJjbWZtOHc1dG4wZDdzMmlzN3hmeDRldnhzIn0.lK1A8wh63mIkudWk8h7f6Q';
-const LCS_ORIGIN = [2.6336, 49.0425];
+// Point de départ des trajets de LCS Barber : le salon (Imp. des Hirondelles, 95380 Puiseux-en-France).
+const LCS_ORIGIN: [number, number] = [2.493276, 49.054706];
 
 const Iso = z.string().regex(/^\d{4}-\d{2}-\d{2}$/);
 const Time = z.string().regex(/^\d{2}:\d{2}$/);
@@ -36,11 +37,20 @@ function parisNow() {
 }
 function addDays(iso: string, n: number) { const d = new Date(`${iso}T12:00:00Z`); d.setUTCDate(d.getUTCDate() + n); return d.toISOString().slice(0, 10); }
 
-async function travelMinutes(address: string): Promise<number | null> {
+async function geocode(query: string): Promise<[number, number] | null> {
   try {
-    const g = await fetch(`https://api.mapbox.com/geocoding/v5/mapbox.places/${encodeURIComponent(address)}.json?access_token=${MAPBOX}&country=FR&limit=1`).then(r => r.json());
-    const c = g?.features?.[0]?.center; if (!c) return null;
-    const d = await fetch(`https://api.mapbox.com/directions/v5/mapbox/driving/${LCS_ORIGIN[0]},${LCS_ORIGIN[1]};${c[0]},${c[1]}?access_token=${MAPBOX}`).then(r => r.json());
+    const g = await fetch(`https://api.mapbox.com/geocoding/v5/mapbox.places/${encodeURIComponent(query)}.json?access_token=${MAPBOX}&country=FR&limit=1`).then(r => r.json());
+    const c = g?.features?.[0]?.center; const lng = Number(c?.[0]), lat = Number(c?.[1]);
+    return Number.isFinite(lng) && Number.isFinite(lat) ? [lng, lat] : null;
+  } catch { return null; }
+}
+// Point de départ géocodé gardé en mémoire du worker (1 h) : évite de refaire l'appel à chaque devis.
+const originCache = new Map<string, { at: number; origin: [number, number] | null }>();
+
+async function travelMinutes(origin: [number, number], address: string): Promise<number | null> {
+  try {
+    const c = await geocode(address); if (!c) return null;
+    const d = await fetch(`https://api.mapbox.com/directions/v5/mapbox/driving/${origin[0]},${origin[1]};${c[0]},${c[1]}?access_token=${MAPBOX}`).then(r => r.json());
     const s = d?.routes?.[0]?.duration; return typeof s === 'number' ? Math.ceil(s / 60) : null;
   } catch { return null; }
 }
@@ -73,7 +83,7 @@ Deno.serve(async req => {
     const { data: provider } = await db.from('blade_providers').select('id,user_id,status,display_name,email,opt_auto_emails,opt_payment_links,revolut_url,stripe_link_url').eq('id', providerId).maybeSingle();
     if (!provider || provider.status !== 'active') return res({ error: 'Ce professionnel ne prend pas de rendez-vous pour le moment' }, 409);
     // Provider booking page settings: offered places, questions, conditions, "sur place" address.
-    const { data: page } = await db.from('blade_provider_pages').select('booking_modes,custom_questions,booking_rules,salon_address').eq('provider_id', provider.id).maybeSingle();
+    const { data: page } = await db.from('blade_provider_pages').select('booking_modes,custom_questions,booking_rules,salon_address,city').eq('provider_id', provider.id).maybeSingle();
     if (!allowedModes(page?.booking_modes as BookingModes | undefined).includes(mode)) return res({ error: 'Ce lieu n’est pas proposé par ce professionnel' }, 400);
     const proName = provider.display_name ?? 'Le professionnel';
     // LCS Barber (superadmin) keeps its historic calendar (calendar_settings + date_overrides, no provider column);
@@ -127,9 +137,26 @@ Deno.serve(async req => {
     let minutesAway = 0;
     if (mode === 'deplacement') {
       if (address.length < 8) return res({ error: 'Indique ton adresse complète' }, 400);
-      const m = await travelMinutes(address);
-      if (m === null) return res({ error: 'Adresse introuvable. Vérifie-la (numéro, rue, ville).' }, 400);
-      minutesAway = m;
+      // Départ : le salon de LCS Barber, sinon la position du professionnel (salon géolocalisé,
+      // adresse « sur place », puis ville de sa page). Sans aucun point connu, pas de frais de trajet.
+      let origin: [number, number] | null = hasCalendar ? LCS_ORIGIN : null;
+      const cached = originCache.get(provider.id);
+      if (!origin && cached && Date.now() - cached.at < 3600e3) origin = cached.origin;
+      else if (!origin) {
+        const { data: salon } = await db.from('blade_salons').select('lat,lng').eq('provider_id', provider.id).maybeSingle();
+        if (salon?.lat != null && salon?.lng != null) origin = [Number(salon.lng), Number(salon.lat)];
+      }
+      if (!origin && page?.salon_address) origin = await geocode(page.salon_address);
+      if (!origin && page?.city) origin = await geocode(page.city);
+      if (!hasCalendar && !(cached && Date.now() - cached.at < 3600e3)) originCache.set(provider.id, { at: Date.now(), origin });
+      if (origin) {
+        const m = await travelMinutes(origin, address);
+        if (m === null) return res({ error: 'Adresse introuvable. Vérifie-la (numéro, rue, ville).' }, 400);
+        minutesAway = m;
+      } else {
+        if (!(await geocode(address))) return res({ error: 'Adresse introuvable. Vérifie-la (numéro, rue, ville).' }, 400);
+        console.warn('blade-booking: aucun point de départ pour le professionnel', provider.id);
+      }
     }
     const q = quote(service, mode, input.date, input.time, today, pricing, minutesAway, hasCalendar ? DOMICILE_OFFERS : null);
     if (!q) return res({ error: 'Cette prestation n’est pas proposée pour ce lieu' }, 400);
