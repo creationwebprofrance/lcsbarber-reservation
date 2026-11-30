@@ -119,6 +119,12 @@ export function PublicLoyaltyCard() {
   const clean = codeFromScan(code ?? '');
   const state = useAsync(() => publicCard(codeFromScan(code ?? '') ?? ''), [code]);
   const standalone = typeof window !== 'undefined' && window.matchMedia?.('(display-mode: standalone)').matches;
+  // Titre d'onglet court au nom du pro : c'est aussi le nom proposé pour l'icône d'écran d'accueil.
+  const provider = state.data?.provider_name;
+  useEffect(() => {
+    if (state.loading) return;
+    document.title = provider ? `${fill(t('loyCardOf'), { name: provider })} | BLADE` : `${t('loyNotFound')} | BLADE`;
+  }, [state.loading, provider, t]);
   return <div className="blade-app"><main className="blade-main">
     <div className="blade-loyalty-top"><BladeButton asChild><Link to="/blade">BLADE</Link></BladeButton><PreferenceControls/></div>
     <PageHeading title={t('loyMyCard')}/>

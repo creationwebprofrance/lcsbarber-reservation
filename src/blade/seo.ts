@@ -44,6 +44,8 @@ export function metaFor(pathname: string): PageMeta {
       description: `Réserve un barber à domicile ou près de chez toi à ${c.name} (${c.deptName}). Profils, réalisations et créneaux disponibles en ligne sur BLADE.`,
     };
   }
+  // Page carte : titre générique tant que la carte charge, puis PublicLoyaltyCard met le nom du pro.
+  if (isCardPath(p)) return { title: `Ma carte de fidélité — ${SITE}`, description: 'Ta carte de fidélité BLADE : tes points, tes récompenses et ton QR code à montrer à chaque passage.' };
   const table: Record<string, PageMeta> = {
     '/blade': DEFAULT,
     '/blade/tarifs': { title: `Tarifs pour les barbers — ${SITE}`, description: 'Aucune commission sur tes prestations. Découverte gratuit, Pro à 19,90 €/mois avec carte de fidélité incluse, Premium à 39,90 €/mois, 10 % de réduction en annuel. Sans engagement.' },

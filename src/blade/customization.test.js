@@ -156,3 +156,9 @@ describe('Ergonomie de la carte de fidélité', () => {
     expect(fill('Encore {n} pour « {r} »', { n: '3 points', r: 'Coupe' })).toBe('Encore 3 points pour « Coupe »');
   });
 });
+
+test('la page carte a son propre titre d’onglet, pas celui de l’accueil', async () => {
+  const { metaFor } = await import('./seo.ts');
+  expect(metaFor('/blade/fidelite/' + '0'.repeat(64)).title).toBe('Ma carte de fidélité — BLADE Hairstyle');
+  expect(metaFor('/blade').title).not.toContain('carte de fidélité');
+});
