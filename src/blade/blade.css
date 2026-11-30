@@ -349,7 +349,13 @@ html[data-blade-theme=dark] .bl2 .bl2-pill-outline{color:hsl(var(--foreground));
 @media(min-width:1200px){.blade-save-bar{bottom:12px}}
 /* ---- Loyalty cards ---- */
 .blade-loyalty-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(290px,1fr));gap:20px;align-items:start}
-.blade-loyalty-card{border-radius:18px;padding:20px;background:hsl(var(--primary));color:hsl(var(--primary-foreground));display:grid;gap:12px}
+.blade-loyalty-card{--primary-foreground:var(--blade-signature-soft,33 33% 94%);border-radius:18px;padding:20px;background:hsl(var(--blade-signature,17 27% 23%));color:hsl(var(--primary-foreground));display:grid;gap:12px}
+.blade-loyalty-goal{font-size:15px;opacity:.75}
+.blade-loyalty-stamps{display:flex;flex-wrap:wrap;gap:8px}
+.blade-loyalty-stamps span{width:18px;height:18px;border-radius:50%;border:1.5px solid hsl(var(--primary-foreground) / .45)}
+.blade-loyalty-stamps span.on{background:hsl(var(--primary-foreground));border-color:hsl(var(--primary-foreground))}
+.blade-loyalty-foot{display:flex;align-items:flex-end;justify-content:space-between;gap:12px}
+.blade-loyalty-foot img{height:16px;width:auto;flex:none;opacity:.9}
 .blade-loyalty-card p{margin:0}
 .blade-loyalty-head{display:flex;align-items:center;gap:12px}
 .blade-loyalty-head h3{margin:0;color:inherit}

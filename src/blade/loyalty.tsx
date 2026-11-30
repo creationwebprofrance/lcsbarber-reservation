@@ -98,18 +98,22 @@ export function LoyaltyCardView({ card, showQr = true }: { card: LoyaltyCard; sh
   const rewards = card.program.rewards ?? [];
   const next = nextReward(card.points, rewards);
   const ready = card.program.active ? availableRewards(card.points, rewards) : [];
+  // Tampons quand l'objectif est court (12 au plus) ; sinon la barre de progression.
+  const goal = next?.reward.points ?? Math.max(0, ...rewards.map(r => r.points));
+  const stamps = Number.isInteger(goal) && goal > 0 && goal <= 12 ? goal : 0;
   const perEuro = Number(card.program.points_per_euro);
   const earn = card.program.kind === 'visits' ? tf('loyEarnVisit', { n: pts(card.program.points_per_visit) })
     : tf('loyEarnEuro', { n: `${perEuro.toLocaleString(language)} ${perEuro > 1 ? t('loyPoints') : t('loyPoint')}` });
   return <BrandScope accent={card.accent_color} font={card.font_key}>
     <article className="blade-loyalty-card" aria-label={tf('loyCardOf', { name: card.provider_name })}>
       <div className="blade-loyalty-head"><BrandLogo url={card.logo_path ? urls[card.logo_path] : undefined} name={card.provider_name}/><div><h3>{card.provider_name}</h3><small>{card.program.name} · {card.client_name}</small></div></div>
-      <p><span className="blade-loyalty-points">{card.points}</span> {card.points > 1 || (language !== 'fr' && card.points !== 1) ? t('loyPoints') : t('loyPoint')}</p>
+      <p><span className="blade-loyalty-points">{card.points}</span>{stamps ? <span className="blade-loyalty-goal"> / {stamps}</span> : null} {stamps > 1 || card.points > 1 || (language !== 'fr' && card.points !== 1) ? t('loyPoints') : t('loyPoint')}</p>
       {!card.program.active && <p>{t('loyPaused')}</p>}
       {ready.length > 0 && <p className="blade-loyalty-ready" role="status"><strong>{tf('loyCanGet', { reward: ready.map(r => r.label).join(', '), name: card.provider_name })}</strong></p>}
-      {next && <><div className="blade-loyalty-progress" aria-hidden="true"><span style={{ width: `${next.pct}%` }}/></div><small>{tf('loyMissing', { n: pts(next.missing), reward: next.reward.label })}</small></>}
+      {stamps > 0 && <div className="blade-loyalty-stamps" aria-hidden="true">{Array.from({ length: stamps }, (_, i) => <span key={i} className={i < card.points ? 'on' : ''}/>)}</div>}
+      {next && <>{!stamps && <div className="blade-loyalty-progress" aria-hidden="true"><span style={{ width: `${next.pct}%` }}/></div>}<small>{tf('loyMissing', { n: pts(next.missing), reward: next.reward.label })}</small></>}
       {rewards.length > 0 && <ul className="blade-loyalty-rewards">{rewards.map(r => <li key={r.id}><span>{r.label}</span><strong>{r.points} {t('loyPts')}{card.points >= r.points ? ` · ${t('loyAvailable')}` : ''}</strong></li>)}</ul>}
-      <small>{earn}</small>
+      <div className="blade-loyalty-foot"><small>{earn}</small><img src="/blade/logo-white.png" alt="BLADE" draggable={false}/></div>
       {showQr && <><div className="blade-loyalty-qr"><QRCodeSVG value={scanLink(card.code)} size={168} marginSize={1} title={t('loyQrTitle')}/></div><small className="blade-center">{tf('loyShowQr', { name: card.provider_name })}</small></>}
     </article>
     {showQr && card.program.active && <GoogleWalletButton code={card.code}/>}
