@@ -361,6 +361,8 @@ html[data-blade-theme=dark] .bl2 .bl2-pill-outline{color:hsl(var(--foreground));
 .blade-loyalty-rewards li{display:flex;justify-content:space-between;gap:8px;padding:8px 10px;border-radius:8px;background:hsl(var(--primary-foreground) / .12)}
 .blade-loyalty-qr{background:hsl(0 0% 100%);border-radius:12px;padding:10px;justify-self:center;line-height:0}
 .blade-loyalty-details{margin-top:10px}
+.blade-loyalty-details summary{cursor:pointer}
+.blade-loyalty-details summary svg{display:inline-block;vertical-align:-3px;margin-right:4px}
 .blade-loyalty-history{list-style:none;padding:0;margin:8px 0 0;display:grid;gap:4px}
 .blade-loyalty-history li{display:flex;justify-content:space-between;gap:8px;border-bottom:1px solid hsl(var(--border));padding:6px 0}
 .blade-loyalty-history li span{display:grid}
