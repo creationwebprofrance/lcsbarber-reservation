@@ -17,7 +17,7 @@ const lazyNamed = <M extends Record<string, unknown>>(load: () => Promise<M>, na
 const ProChat = lazyNamed(() => import('./chat'), 'ProChat');
 const Unsubscribe = lazyNamed(() => import('./unsubscribe'), 'Unsubscribe');
 const Daily = lazyNamed(() => import('./pro'), 'Daily');
-const Agenda = lazyNamed(() => import('./pro'), 'Agenda');
+const Agenda = lazyNamed(() => import('./agenda'), 'Agenda');
 const Performance = lazyNamed(() => import('./pro'), 'Performance');
 const Travel = lazyNamed(() => import('./pro'), 'Travel');
 const Vehicle = lazyNamed(() => import('./pro'), 'Vehicle');

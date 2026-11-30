@@ -56,8 +56,8 @@ export function ProLayout() {
   const {t}=useBladePreferences();
   const [more, setMore] = useState(false); const location = useLocation(); useEffect(() => setMore(false), [location.pathname]);
   const { session, provider, isSuperadmin, isAdmin } = useSession();
-  // LCS Barber gère ses horaires dans l'agenda historique : « Mes horaires » devient « Agenda » et y mène directement.
-  const nav = isSuperadmin ? proNav.map(item => item.path === '/blade/pro/horaires' ? { ...item, path: '/blade/pro/agenda', label: 'Agenda' } : item) : proNav;
+  // Les horaires se gèrent pour tous dans l'agenda (/blade/pro/horaires y redirige).
+  const nav = proNav;
   const secondary = isSuperadmin ? [...proSecondaryLinks, { path: '/blade/pro/superadmin', label: 'Superadmin', icon: 'settings' }] : proSecondaryLinks;
   // Signed-out visitors keep each page's own sign-in prompt; signed-in accounts follow their provider status.
   const access = !session || (isAdmin && !provider) ? 'open' : proAccess(provider, isSuperadmin);

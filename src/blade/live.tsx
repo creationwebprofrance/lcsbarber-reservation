@@ -129,33 +129,3 @@ export function RatingSummary() {
   const avg = data.reduce((s, r) => s + r.rating, 0) / data.length;
   return <span className="blade-rating" aria-label={`Note ${avg.toFixed(1)} sur 5, ${data.length} avis`}><strong>{avg.toFixed(1).replace('.', ',')}</strong>{Array.from({ length: 5 }, (_, i) => <Star key={i} size={14} className={i < Math.round(avg) ? 'on' : ''} aria-hidden="true" />)}<small>({data.length})</small></span>;
 }
-
-function DayAgendaInner() {
-  const [day, setDay] = useState(isoDate(new Date())); const [tick, setTick] = useState(0);
-  const { data, loading, error } = useBookings(true, day, day, tick);
-  const [start, setStart] = useState('09:00'); const [end, setEnd] = useState('12:00'); const [mode, setMode] = useState('both');
-  const [msg, setMsg] = useState('');
-  const addSlot = async () => {
-    const { error } = await supabase.from('date_overrides').insert({ date: day, start_time: start, end_time: end, is_available: true, mode });
-    setMsg(error ? `Erreur : ${error.message}` : `Disponibilité ajoutée le ${fmtDate(day)} de ${start} à ${end}.`);
-  };
-  const cancel = async (b: Booking) => {
-    if (!confirm(`Annuler le rendez-vous de ${b.client_name} à ${b.appointment_time.slice(0, 5)} ?`)) return;
-    const { error } = await supabase.from('bookings').update({ status: 'cancelled' }).eq('id', b.id);
-    setMsg(error ? `Erreur : ${error.message}` : 'Rendez-vous annulé.'); setTick(t => t + 1);
-  };
-  return <div className="blade-day-agenda">
-    <label className="blade-field"><span>Date</span><input type="date" value={day} onChange={e => setDay(e.target.value)} /></label>
-    <h4>Rendez-vous du {fmtDate(day)}</h4>
-    {loading ? <Loading /> : error ? <Failed error={error} /> : data?.length ? <ul className="blade-slot-requests">{data.map(b => <li key={b.id}><header><strong>{b.appointment_time.slice(0, 5)} · {b.client_name}</strong><span>{statusLabel[b.status] ?? b.status}</span></header><p>{b.services?.name ?? '—'} · {fmtPrice(b.total_price)}</p>{b.status !== 'cancelled' && <BladeButton onClick={() => cancel(b)}>Annuler le rendez-vous</BladeButton>}</li>)}</ul> : <EmptyState title="Aucun rendez-vous ce jour" compact />}
-    <h4>Ajouter une disponibilité</h4>
-    <div className="blade-toolbar">
-      <label className="blade-field"><span>Début</span><input type="time" value={start} onChange={e => setStart(e.target.value)} /></label>
-      <label className="blade-field"><span>Fin</span><input type="time" value={end} onChange={e => setEnd(e.target.value)} /></label>
-      <label className="blade-field"><span>Mode</span><select value={mode} onChange={e => setMode(e.target.value)}><option value="both">Les deux</option><option value="deplacement">Chez vous (je me déplace)</option><option value="domicile">Près de vous (le client vient)</option></select></label>
-    </div>
-    <BladeButton variant="default" onClick={addSlot}>Ajouter la disponibilité</BladeButton>
-    {msg && <p className="blade-note" role="status">{msg}</p>}
-  </div>;
-}
-export function LiveDayAgenda() { return <AdminGate>{() => <DayAgendaInner />}</AdminGate>; }
