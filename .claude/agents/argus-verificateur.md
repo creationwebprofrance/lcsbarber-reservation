@@ -37,6 +37,8 @@ L'ancien domaine lcsbarber.com est abandonné : ne le contrôle pas et ne le sig
    /mot-de-passe-oublie, /cgv, /cgv-abonnement, /mentions-legales, /politique-de-confidentialite,
    /droit-de-retractation, puis /blade/desinscription?t=00000000-0000-4000-8000-000000000000
    (doit proposer « Me désinscrire » sans rien envoyer tant qu'on ne clique pas ; ne clique jamais).
+   Puis /blade/avis?t=00000000-0000-4000-8000-000000000000&note=5 : doit afficher « Lien invalide »
+   (jeton faux) ; n'envoie jamais d'avis.
    La liste de référence des routes est dans le code : routes `/blade…` de `src/blade/BladeApp.tsx`
    (relis-la à chaque contrôle) et routes de `src/App.tsx`. Contrôle en visiteur toutes les routes
    publiques, hors `/blade/client/*` et `/blade/pro/*` (espaces privés : seulement la redirection

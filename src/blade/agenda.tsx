@@ -9,7 +9,7 @@ import { supabase } from '@/integrations/supabase/client';
 import { BladeButton, EmptyState, Modal, Section, Tabs } from './common';
 import { ProviderPage, Status } from './provider';
 import { useAsync } from './customization-data';
-import { cancelProviderBooking, fmtPrice, notifyBlade, statusLabel, type ProviderBundle } from './data';
+import { cancelProviderBooking, fmtPrice, notifyBlade, requestClientReview, statusLabel, type ProviderBundle } from './data';
 import { ProfessionalRequests } from './requests';
 import { LiveAdminBookings } from './live';
 import { DAY_NAMES, MODE_LABELS, rulesFromWeek, type HoursMode, type HoursRange } from './hours-model';
@@ -293,6 +293,15 @@ function OpenPopup({ popup, hours, plan, onClose, onDone, onBook }: { popup: Ext
 function BookingPopup({ booking: b, onClose, onDone }: { booking: AgendaBooking; onClose: () => void; onDone: (m: string) => void }) {
   const [confirming, setConfirming] = useState(false);
   const [busy, setBusy] = useState(false); const [error, setError] = useState('');
+  const [reviewNote, setReviewNote] = useState('');
+  const todayParis = new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/Paris', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date());
+  const canAskReview = ['confirmed', 'completed'].includes(b.status) && b.appointment_date <= todayParis && !!b.client_email;
+  const askReview = async () => {
+    setBusy(true); setError('');
+    const r = await requestClientReview(b.id);
+    setBusy(false);
+    setReviewNote(r === 'sent' ? `Demande d’avis envoyée à ${b.client_name}.` : r === 'already' ? `Une demande d’avis a déjà été envoyée pour ce rendez-vous.` : r === 'optout' ? `${b.client_name} ne souhaite plus recevoir tes emails.` : r === 'not_past' ? 'Tu peux demander un avis une fois le rendez-vous terminé, pendant 30 jours.' : r === 'disabled' ? 'Tes emails automatiques sont désactivés : la demande n’est pas partie.' : 'La demande d’avis n’a pas pu partir. Réessaie plus tard.');
+  };
   const cancel = async () => {
     setBusy(true); setError('');
     try { const sent = await cancelProviderBooking(b.id); onDone(`Rendez-vous de ${b.client_name} annulé.${sent ? ' Le client a été prévenu par email.' : ''}`); }
@@ -309,6 +318,8 @@ function BookingPopup({ booking: b, onClose, onDone }: { booking: AgendaBooking;
       {b.notes && <><dt>Notes</dt><dd className="blade-pa-notes">{b.notes}</dd></>}
     </dl>
     <Status error={error}/>
+    {reviewNote && <p className="blade-note" role="status">{reviewNote}</p>}
+    {canAskReview && !confirming && <div className="blade-inline"><BladeButton disabled={busy} onClick={() => { void askReview(); }}>{busy ? 'Envoi…' : 'Demander un avis'}</BladeButton></div>}
     {confirming
       ? <div className="blade-inline"><span>Annuler ce rendez-vous ? Le client sera prévenu si tes emails automatiques sont activés.</span><BladeButton onClick={() => setConfirming(false)} disabled={busy}>Garder</BladeButton><BladeButton className="blade-pa-danger" disabled={busy} onClick={cancel}>{busy ? 'Annulation…' : 'Confirmer l’annulation'}</BladeButton></div>
       : <div className="blade-inline"><BladeButton onClick={onClose}>Fermer</BladeButton><BladeButton className="blade-pa-danger" onClick={() => setConfirming(true)}>Annuler le rendez-vous</BladeButton></div>}

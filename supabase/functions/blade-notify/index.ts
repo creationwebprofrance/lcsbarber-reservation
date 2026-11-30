@@ -4,6 +4,8 @@ import { createClient } from 'npm:@supabase/supabase-js@2';
 import { corsHeaders } from 'npm:@supabase/supabase-js@2/cors';
 import { z } from 'npm:zod@4';
 import { BLADE_SITE, detailRows, esc, frDate, layout, loyaltyCardHtml, sendEmail, superadminEmails } from '../_shared/blade-email.ts';
+import { appointmentEnded, requestReview, type ReviewBooking } from '../_shared/blade-reviews.ts';
+import { allowRequest } from '../_shared/rate-limit.ts';
 
 const Body = z.discriminatedUnion('event', [
   z.object({ event: z.literal('provider_registered') }),
@@ -12,6 +14,7 @@ const Body = z.discriminatedUnion('event', [
   z.object({ event: z.literal('booking_cancelled'), booking_id: z.uuid() }),
   z.object({ event: z.literal('offer_reply'), reply_id: z.uuid() }),
   z.object({ event: z.literal('loyalty_card'), card_id: z.uuid() }),
+  z.object({ event: z.literal('review_request'), booking_id: z.uuid() }),
 ]);
 const res = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status, headers: { ...corsHeaders, 'Content-Type': 'application/json' } });
 
@@ -86,6 +89,21 @@ Deno.serve(async req => {
         layout(confirmed ? 'Rendez-vous confirmé' : 'Rendez-vous annulé', `<p>${confirmed ? 'Le rendez-vous suivant est confirmé.' : 'Le rendez-vous suivant a été annulé.'}</p>${detailRows([['Client', b.client_name], ['Email', b.client_email], ['Prestation', service], ['Date', frDate(b.appointment_date)], ['Heure', String(b.appointment_time).slice(0, 5)]])}`,
           { label: 'Ouvrir mon espace', url: `${BLADE_SITE}/pro` }), `blade-${input.event}-provider-${b.id}`);
       return res({ email_sent: clientSent || providerSent, client: clientSent, provider: providerSent });
+    }
+
+    if (input.event === 'review_request') {
+      // Explicit provider action: ask the client of a past booking for a review (one request per booking).
+      if (!(await allowRequest(req, 'review-request', 20, 3600))) return res({ error: 'Trop de demandes, réessaie plus tard.' }, 429);
+      const { data: b } = await db.from('bookings').select('id,provider_id,client_id,client_name,client_email,appointment_date,appointment_time,status,services(name,duration_minutes)').eq('id', input.booking_id).maybeSingle();
+      const p = b?.provider_id ? await providerOf({ id: b.provider_id }) : null;
+      if (!b || !p || p.user_id !== user.id || p.status !== 'active') return res({ error: 'Forbidden' }, 403);
+      if (!p.opt_auto_emails) return res({ email_sent: false, reason: 'emails_disabled' });
+      // Rendez-vous terminé (heure + durée) et de moins de 30 jours.
+      const rb = b as unknown as ReviewBooking;
+      const recent = Date.parse(`${b.appointment_date}T12:00:00Z`) >= Date.now() - 31 * 24 * 3600 * 1000;
+      if (!['confirmed', 'completed'].includes(b.status) || !appointmentEnded(rb) || !recent) return res({ email_sent: false, reason: 'not_past' });
+      const r = await requestReview(db, rb, p.display_name ?? 'Ton professionnel', p.email);
+      return res({ email_sent: r === 'sent', reason: r === 'sent' ? undefined : r });
     }
 
     if (input.event === 'loyalty_card') {

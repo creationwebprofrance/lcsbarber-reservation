@@ -275,6 +275,14 @@ export async function notifyBlade(body: Record<string, unknown>): Promise<boolea
   const { data, error } = await supabase.functions.invoke('blade-notify', { body });
   return !error && data?.email_sent === true;
 }
+/** Demande d'avis au client d'un rendez-vous passé (une seule par rendez-vous, vérifiée côté serveur). */
+export async function requestClientReview(bookingId: string): Promise<'sent' | 'already' | 'optout' | 'not_past' | 'disabled' | 'failed'> {
+  const { data, error } = await supabase.functions.invoke('blade-notify', { body: { event: 'review_request', booking_id: bookingId } });
+  if (error) return 'failed';
+  if (data?.email_sent === true) return 'sent';
+  const reason = data?.reason;
+  return reason === 'already' || reason === 'optout' || reason === 'not_past' ? reason : reason === 'emails_disabled' ? 'disabled' : 'failed';
+}
 /** Informations demandées à l'inscription d'un prestataire (lisibles par lui et par le superadmin seulement). */
 export type ProviderSignup = { displayName: string; firstName: string; lastName: string; phone: string; instagram: string; snapchat: string; tiktok: string };
 export async function registerProvider(v: ProviderSignup) {

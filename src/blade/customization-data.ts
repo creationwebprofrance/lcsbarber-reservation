@@ -39,7 +39,17 @@ export type PublicPage = { provider_id: string; name: string; is_lcs: boolean; i
 export const pageOf = (p: PublicPage): PageSettings => ({ ...DEFAULT_PAGE, ...(p.page ?? {}) } as PageSettings);
 
 /** Public profile + booking settings of an active provider (null id = LCS Barber). */
-export const usePublicPage = (providerId: string | null, refresh = 0) => useAsync(() => rpc<PublicPage | null>('blade_public_page', { p_provider: providerId }), [providerId, refresh]);
+/** Avis BLADE envoyés depuis l'email de demande d'avis (prénom seulement), ajoutés aux avis historiques. */
+type BladeReviewRow = { first_name: string; rating: number; comment: string | null; submitted_at: string };
+async function withBladeReviews(page: PublicPage | null): Promise<PublicPage | null> {
+  if (!page?.provider_id) return page;
+  const { data, error } = await supabase.rpc('blade_public_reviews' as never, { p_provider: page.provider_id } as never);
+  const rows = !error && Array.isArray((data as { reviews?: unknown } | null)?.reviews) ? (data as { reviews: BladeReviewRow[] }).reviews : [];
+  if (!rows.length) return page;
+  const extra = rows.map((r, i) => ({ id: `blade-${i}-${r.submitted_at}`, client_name: r.first_name, rating: r.rating, comment: r.comment, created_at: r.submitted_at }));
+  return { ...page, reviews: [...extra, ...(page.reviews ?? [])].sort((a, b) => b.created_at.localeCompare(a.created_at)) };
+}
+export const usePublicPage = (providerId: string | null, refresh = 0) => useAsync(async () => withBladeReviews(await rpc<PublicPage | null>('blade_public_page', { p_provider: providerId })), [providerId, refresh]);
 export const savePage = (values: Partial<PageSettings>) => rpc<PageSettings>('blade_save_page', { p_values: values });
 
 export const MEDIA_BUCKET = 'blade-provider-media';

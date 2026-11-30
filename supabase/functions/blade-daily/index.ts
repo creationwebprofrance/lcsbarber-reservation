@@ -1,8 +1,9 @@
-// Daily BLADE job (scheduled once a day): reminders for tomorrow's appointments and
+// Daily BLADE job (scheduled once a day): reminders for tomorrow's appointments, review requests for yesterday's and
 // one-month inactivity alerts. Idempotent: every email is recorded so repeat calls send nothing new.
 import { createClient } from 'npm:@supabase/supabase-js@2';
 import { corsHeaders } from 'npm:@supabase/supabase-js@2/cors';
 import { BLADE_SITE, detailRows, esc, frDate, layout, sendEmail, superadminEmails } from '../_shared/blade-email.ts';
+import { requestReview, type ReviewBooking } from '../_shared/blade-reviews.ts';
 
 const res = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status, headers: { ...corsHeaders, 'Content-Type': 'application/json' } });
 const parisDate = (d: Date) => new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/Paris', year: 'numeric', month: '2-digit', day: '2-digit' }).format(d);
@@ -25,7 +26,7 @@ Deno.serve(async req => {
   const url = Deno.env.get('SUPABASE_URL'), key = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY');
   if (!url || !key) return res({ error: 'Service indisponible' }, 503);
   const db = createClient(url, key, { auth: { persistSession: false } });
-  let reminders = 0, inactivity = 0;
+  let reminders = 0, inactivity = 0, reviews = 0;
 
   // 1. Reminders for tomorrow (Paris time), only for providers with automatic emails on.
   const tomorrow = parisDate(new Date(Date.now() + 24 * 3600 * 1000));
@@ -50,7 +51,24 @@ Deno.serve(async req => {
     }
   }
 
-  // 2. Inactivity: active providers with no activity for 30 days, alerted once per inactive period.
+  // 2. Review requests for yesterday's appointments (Paris time), once per booking, for providers with automatic emails on.
+  const yesterday = parisDate(new Date(Date.now() - 24 * 3600 * 1000));
+  // Même périmètre que les rappels : pros Pro et Premium avec emails automatiques.
+  const reviewing = emailing;
+  if (reviewing.size) {
+    const { data: done } = await db.from('bookings').select('id,provider_id,client_id,client_name,client_email,appointment_date,appointment_time,services(name,duration_minutes)')
+      .eq('appointment_date', yesterday).in('status', ['confirmed', 'completed']).in('provider_id', [...reviewing.keys()]).limit(500);
+    const ids = (done ?? []).map(b => b.id);
+    const { data: asked } = ids.length ? await db.from('blade_reviews').select('booking_id').in('booking_id', ids) : { data: [] };
+    const askedSet = new Set((asked ?? []).map(r => r.booking_id));
+    for (const b of done ?? []) {
+      if (askedSet.has(b.id) || !b.client_email) continue;
+      const p = reviewing.get(b.provider_id)!;
+      if ((await requestReview(db, b as unknown as ReviewBooking, p.display_name ?? 'Ton professionnel', p.email)) === 'sent') reviews++;
+    }
+  }
+
+  // 3. Inactivity: active providers with no activity for 30 days, alerted once per inactive period.
   const limit = Date.now() - 30 * 24 * 3600 * 1000;
   const inactive = (providers ?? []).filter(p => p.status === 'active' && new Date(p.last_active_at).getTime() < limit
     && (!p.inactivity_notified_at || new Date(p.inactivity_notified_at).getTime() < new Date(p.last_active_at).getTime()));
@@ -66,5 +84,5 @@ Deno.serve(async req => {
         { label: 'Ouvrir le superadmin', url: `${BLADE_SITE}/pro/superadmin` }), `blade-inactive-admin-${p.id}-${p.last_active_at}`);
     if (toProvider || toAdmin) { inactivity++; await db.from('blade_providers').update({ inactivity_notified_at: new Date().toISOString() }).eq('id', p.id); }
   }
-  return res({ reminders, inactivity });
+  return res({ reminders, reviews, inactivity });
 });
