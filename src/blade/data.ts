@@ -85,7 +85,7 @@ type CityPoint = { lat: number; lng: number };
 const LEGACY_CITY_CACHE_KEY = 'blade-city-coords-v1';
 const CITY_TTL = 36e5;
 const cityCache = new Map<string, { at: number; p: Promise<CityPoint | null> }>();
-const cityKey = (city: string) => city.trim().toLowerCase().replace(/s+/g, ' ');
+const cityKey = (city: string) => city.trim().toLowerCase().replace(/\s+/g, ' ');
 const validPoint = (lat: unknown, lng: unknown) => typeof lat === 'number' && typeof lng === 'number' && Math.abs(lat) <= 90 && Math.abs(lng) <= 180;
 /** Vide le cache des villes et l'ancien stockage navigateur (appelé au chargement et à la déconnexion). */
 export function clearCityCache() { cityCache.clear(); try { localStorage.removeItem(LEGACY_CITY_CACHE_KEY); } catch { /* rien */ } }
