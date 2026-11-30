@@ -20,9 +20,16 @@ Si on te donne une branche ou des fichiers, relis ceux-là.
    prestations, pricing_settings, email_templates, client_merges, blade_*) doit être protégée par
    une politique RESTRICTIVE « Blade scoped … » qui utilise `blade_owns_provider`.
    Une nouvelle table sans RLS, ou une politique `USING (true)` pour `authenticated`, est critique.
-2. **Fonctions edge** (`supabase/functions/*`) :
-   - CORS limité à blade-hairstyle.com, www, `*.lovable.app` et localhost (lcsbarber.com est abandonné et ne doit pas revenir) ;
-     jamais `*`, ni le reflet de n'importe quelle origine ;
+2. **Fonctions edge** (liste : dossiers de `supabase/functions/`, hors `_shared`) :
+   - CORS : lis les en-têtes de chaque fonction. État actuel : toutes répondent
+     `Access-Control-Allow-Origin: *` (`corsHeaders` de `npm:@supabase/supabase-js@2/cors` ou
+     constante locale) et s'authentifient par jeton Bearer, jamais par cookie : point moyen
+     connu (signalé le 2026-11-30, restriction par un module `_shared/cors.ts` à décider par
+     l'utilisateur) ; ne le présente pas comme nouveau tant que ce module n'existe pas. Est un point élevé : `Access-Control-Allow-Credentials`, un reflet de
+     l'origine combiné à des cookies, ou une URL de redirection (retour Stripe…) construite à
+     partir d'une origine non contrôlée. La seule liste d'origines autorisées est celle des URL de
+     retour Stripe : `EXACT_ORIGINS` et `ORIGIN_PATTERNS` dans
+     `supabase/functions/blade-subscription/index.ts` ; lcsbarber.com est abandonné et ne doit pas y revenir ;
    - prix et montants relus en base, jamais pris tels quels dans le corps de la requête ;
    - limite de débit avec `allowRequest(req, scope, limit, seconds)` de `_shared/rate-limit.ts`
      sur tout point d'entrée public ;
