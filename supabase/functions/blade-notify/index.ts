@@ -3,7 +3,7 @@
 import { createClient } from 'npm:@supabase/supabase-js@2';
 import { corsHeaders } from 'npm:@supabase/supabase-js@2/cors';
 import { z } from 'npm:zod@4';
-import { BLADE_SITE, detailRows, esc, frDate, layout, sendEmail, superadminEmails } from '../_shared/blade-email.ts';
+import { BLADE_SITE, detailRows, esc, frDate, layout, loyaltyCardHtml, sendEmail, superadminEmails } from '../_shared/blade-email.ts';
 
 const Body = z.discriminatedUnion('event', [
   z.object({ event: z.literal('provider_registered') }),
@@ -100,8 +100,13 @@ Deno.serve(async req => {
       const proName = p.display_name ?? 'Ton professionnel';
       const earn = prog.kind === 'visits' ? `${prog.points_per_visit} point${prog.points_per_visit > 1 ? 's' : ''} par visite` : `${Number(prog.points_per_euro)} point${Number(prog.points_per_euro) > 1 ? 's' : ''} par euro dépensé`;
       const rewards = (prog.rewards as { label: string; points: number }[] ?? []).map(r => [r.label, `${r.points} point${r.points > 1 ? 's' : ''}`] as [string, string]);
+      // Logo du pro : lien signé (bucket privé) de 30 jours : passé ce délai, l'email affiche le nom du pro à la place.
+      const { data: page } = await db.from('blade_provider_pages').select('logo_path').eq('provider_id', p.id).maybeSingle();
+      const logoPath = typeof page?.logo_path === 'string' && page.logo_path.startsWith(`${p.id}/`) ? page.logo_path : null;
+      const logoUrl = logoPath ? (await db.storage.from('blade-provider-media').createSignedUrl(logoPath, 60 * 60 * 24 * 30)).data?.signedUrl ?? null : null;
+      const card = loyaltyCardHtml({ proName, programName: prog.name, clientName: c.client_name, points: c.points, rewards: (prog.rewards as { label: string; points: number }[] ?? []), earn: `Tu gagnes ${earn}.`, logoUrl });
       const sent = await sendEmail([c.client_email], `BLADE — ${proName} t'offre une carte de fidélité`,
-        layout(`Ta carte de fidélité ${proName}`, `<p>Bonjour ${esc(c.client_name)},</p><p>${esc(proName)} t'offre sa carte « ${esc(prog.name)} » : tu gagnes ${esc(earn)}.</p><p>Solde actuel : <strong>${c.points} point${c.points > 1 ? 's' : ''}</strong>.</p>${rewards.length ? `<p style="margin-bottom:0">Récompenses :</p>${detailRows(rewards)}` : ''}<p>Montre le QR code de ta carte à chaque passage pour cumuler tes points. Pour la retrouver dans ton espace BLADE, connecte-toi avec cette adresse email.</p>`,
+        layout(`Ta carte de fidélité ${proName}`, `<p>Bonjour ${esc(c.client_name)},</p><p>${esc(proName)} t'offre sa carte « ${esc(prog.name)} » : tu gagnes ${esc(earn)}.</p>${card}${rewards.length ? `<p style="margin-bottom:0">Récompenses :</p>${detailRows(rewards)}` : ''}<p>Montre le QR code de ta carte à chaque passage pour cumuler tes points. Pour la retrouver dans ton espace BLADE, connecte-toi avec cette adresse email.</p>`,
           { label: 'Voir ma carte', url: `${BLADE_SITE}/fidelite/${c.code}` }), undefined, p.email ?? undefined);
       if (sent) await db.from('blade_loyalty_cards').update({ sent_at: new Date().toISOString() }).eq('id', c.id);
       return res({ email_sent: sent });
