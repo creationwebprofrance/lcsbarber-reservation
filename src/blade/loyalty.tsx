@@ -6,7 +6,7 @@ import { BladeButton, EmptyState, Modal, PageHeading, Section, Plus } from './co
 import { Field, ProviderPage, Status } from './provider';
 import { getMyLoyaltyUsage, useSession, type ProviderClient } from './data';
 import { availableRewards, codeFromScan, fill, lastUndoable, matchClients, nextReward, pointsForAmount, shortId, UNDO_PREFIX, type Reward } from './customization-model';
-import { addPoints, cardLink, findCard, issueCard, loyaltyOverview, myCards, publicCard, redeemReward, saveProgram, scanLink, sendCardEmail, useAsync, useMediaUrls, type CardRow, type LoyaltyCard, type LoyaltyEvent, type LoyaltyProgram } from './customization-data';
+import { addPoints, cardLink, findCard, googleWalletLink, syncWallet, issueCard, loyaltyOverview, myCards, publicCard, redeemReward, saveProgram, scanLink, sendCardEmail, useAsync, useMediaUrls, type CardRow, type LoyaltyCard, type LoyaltyEvent, type LoyaltyProgram } from './customization-data';
 import { BrandLogo, BrandScope } from './brand';
 import { Nfc, RotateCcw } from 'lucide-react';
 import { nfcErrorText, nfcSupported, readNfcUrl, writeNfcUrl } from './nfc';
@@ -77,6 +77,20 @@ function NfcWithoutChrome({ link }: { link: string }) {
 }
 
 
+/** « Ajouter à Google Wallet » : affiché seulement si le serveur renvoie un lien signé (Google Wallet configuré), et pas sur iPhone. */
+function GoogleWalletButton({ code }: { code: string }) {
+  const { t } = useBladePreferences();
+  const [url, setUrl] = useState<string | null>(null);
+  useEffect(() => {
+    if (isIos()) return;
+    let live = true;
+    void googleWalletLink(code).then(u => { if (live) setUrl(u); }).catch(() => undefined);
+    return () => { live = false; };
+  }, [code]);
+  if (!url) return null;
+  return <a className="blade-wallet-button" href={url} target="_blank" rel="noopener noreferrer">{t('loyGoogleWallet')}</a>;
+}
+
 /** The card as the client sees it (client space and public link). */
 export function LoyaltyCardView({ card, showQr = true }: { card: LoyaltyCard; showQr?: boolean }) {
   const { t, tf, pts, event, language } = useCardText();
@@ -98,6 +112,7 @@ export function LoyaltyCardView({ card, showQr = true }: { card: LoyaltyCard; sh
       <small>{earn}</small>
       {showQr && <><div className="blade-loyalty-qr"><QRCodeSVG value={scanLink(card.code)} size={168} marginSize={1} title={t('loyQrTitle')}/></div><small className="blade-center">{tf('loyShowQr', { name: card.provider_name })}</small></>}
     </article>
+    {showQr && card.program.active && <GoogleWalletButton code={card.code}/>}
     {card.events.length > 0 && <details className="blade-loyalty-details"><summary>{t('loyHistory')}</summary><ul className="blade-loyalty-history">{card.events.map((e, i) => <li key={i}><span>{event(e)}<small>{when(e.created_at, language)}</small></span><strong>{e.delta > 0 ? `+${e.delta}` : e.delta}</strong></li>)}</ul></details>}
   </BrandScope>;
 }
@@ -260,7 +275,7 @@ function CardActions({ card, onChange }: { card: LoyaltyCard; onChange: (c: Loya
   useEffect(() => { const id = window.setInterval(() => tick(n => n + 1), 30_000); return () => clearInterval(id); }, []);
   const run = async (fn: () => Promise<LoyaltyCard>, ok: (c: LoyaltyCard) => string) => {
     setBusy(true); setError(''); setMessage('');
-    try { const c = await fn(); onChange(c); setMessage(ok(c)); } catch (e) { setError(errText(e)); } finally { setBusy(false); }
+    try { const c = await fn(); onChange(c); setMessage(ok(c)); syncWallet(c.code); } catch (e) { setError(errText(e)); } finally { setBusy(false); }
   };
   const value = Number(amount.replace(',', '.'));
   const preview = pointsForAmount(value, Number(p.points_per_euro));

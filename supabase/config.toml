@@ -27,3 +27,6 @@ verify_jwt = false
 
 [functions.blade-relance]
 verify_jwt = false
+
+[functions.blade-wallet]
+verify_jwt = false

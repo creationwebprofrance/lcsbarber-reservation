@@ -96,5 +96,14 @@ export async function sendCardEmail(cardId: string): Promise<'sent' | 'disabled'
   if (error) return 'failed';
   return data?.email_sent ? 'sent' : data?.reason === 'emails_disabled' ? 'disabled' : 'failed';
 }
+/** Lien signé « Ajouter à Google Wallet » ; null si Google Wallet n'est pas configuré ou si la carte n'est pas disponible. */
+export async function googleWalletLink(code: string): Promise<string | null> {
+  const { data, error } = await supabase.functions.invoke('blade-wallet', { body: { action: 'google_save', code } });
+  return !error && typeof data?.url === 'string' && data.url.startsWith('https://pay.google.com/') ? data.url : null;
+}
+/** Met à jour le solde dans le Google Wallet du client, s'il y a ajouté sa carte. Sans effet sinon ; n'échoue jamais. */
+export function syncWallet(code: string) {
+  void supabase.functions.invoke('blade-wallet', { body: { action: 'google_sync', code } }).catch(() => undefined);
+}
 export const cardLink = (code: string) => `${window.location.origin}/blade/fidelite/${code}`;
 export const scanLink = (code: string) => `${window.location.origin}/blade/pro/fidelite?carte=${code}`;
