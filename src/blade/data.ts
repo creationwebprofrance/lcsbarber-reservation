@@ -298,6 +298,8 @@ export const useLcsTotals = (enabled: boolean, refresh = 0) => useRead(async () 
 export async function adminSetProvider(p: Pick<AdminProvider, 'id' | 'status' | 'opt_payment_links' | 'opt_auto_emails' | 'opt_searchable'>, statusChanged: boolean) {
   await rpc('blade_admin_set_provider', { p_provider: p.id, p_status: p.status, p_payment_links: p.opt_payment_links, p_auto_emails: p.opt_auto_emails, p_searchable: p.opt_searchable });
   if (statusChanged) await notifyBlade({ event: 'provider_status', provider_id: p.id });
+  // Cartes de fidélité dans Google Wallet : actives ou expirées selon le nouveau statut du pro (sans effet si Wallet n'est pas configuré).
+  if (statusChanged) void supabase.functions.invoke('blade-wallet', { body: { action: 'google_provider', provider_id: p.id } }).catch(() => undefined);
   refreshAccount();
 }
 export async function markDepositReceived(bookingId: string, method: 'revolut' | 'stripe_link' | 'autre') {

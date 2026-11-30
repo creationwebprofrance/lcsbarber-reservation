@@ -31,6 +31,13 @@ reste caché : rien ne change pour les clients.
 - `google_sync` (prestataire connecté, propriétaire de la carte) : appelée par l'espace pro après chaque
   visite, dépense, récompense, correction ou annulation ; met à jour le solde et le texte des récompenses.
   Si le client n'a pas ajouté sa carte, Google répond 404 et rien ne se passe.
+- `google_provider` : appelée après l'enregistrement du programme (par le pro) et après un changement de
+  statut du pro (par le superadmin). Toutes ses cartes passent **ACTIVE**, **INACTIVE** (programme en pause)
+  ou **EXPIRED** (pro suspendu ou en attente), et le nom du programme est mis à jour.
+- `google_expire` {card_id} (pro propriétaire ou superadmin) : **demande d'effacement d'un client**. La carte
+  passe EXPIRED dans son Wallet, son prénom est remplacé par « — » et elle reçoit la marque
+  `accountId: erased` : `google_sync` et `google_provider` ne la touchent plus jamais, même si la carte
+  reste dans la base. Il n'y a pas encore de bouton : l'appel se fait à la main (superadmin connecté).
 
 ## Reste à faire avant la demande de production
 

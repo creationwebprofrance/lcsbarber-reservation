@@ -56,10 +56,14 @@ export function loyaltyClass(issuer: string, card: WalletCard, origin: string) {
   };
 }
 
+export type WalletState = 'ACTIVE' | 'INACTIVE' | 'EXPIRED';
+/** État Wallet : carte active, programme en pause (INACTIVE) ou pro qui n'est plus actif sur BLADE (EXPIRED). */
+export const walletState = (providerActive: boolean, programActive: boolean): WalletState => !providerActive ? 'EXPIRED' : programActive ? 'ACTIVE' : 'INACTIVE';
+
 /** Champs de l'objet qui changent avec le solde : utilisés à la création et à chaque mise à jour. */
-export function loyaltyObjectState(card: WalletCard) {
+export function loyaltyObjectState(card: Pick<WalletCard, 'points' | 'program'>, state: WalletState = walletState(true, card.program.active)) {
   return {
-    state: card.program.active ? 'ACTIVE' : 'INACTIVE',
+    state,
     loyaltyPoints: { label: 'Points', balance: { int: card.points } },
     textModulesData: [
       { id: 'next', header: 'Récompenses', body: clip(rewardText(card.points, card.program.rewards), 500) },

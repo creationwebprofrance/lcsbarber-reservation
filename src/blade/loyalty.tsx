@@ -6,7 +6,7 @@ import { BladeButton, EmptyState, Modal, PageHeading, Section, Plus } from './co
 import { Field, ProviderPage, Status } from './provider';
 import { getMyLoyaltyUsage, useSession, type ProviderClient } from './data';
 import { availableRewards, codeFromScan, fill, lastUndoable, matchClients, nextReward, pointsForAmount, shortId, UNDO_PREFIX, type Reward } from './customization-model';
-import { addPoints, cardLink, findCard, googleWalletLink, syncWallet, issueCard, loyaltyOverview, myCards, publicCard, redeemReward, saveProgram, scanLink, sendCardEmail, useAsync, useMediaUrls, type CardRow, type LoyaltyCard, type LoyaltyEvent, type LoyaltyProgram } from './customization-data';
+import { addPoints, cardLink, findCard, googleWalletLink, syncWallet, syncWalletProgram, issueCard, loyaltyOverview, myCards, publicCard, redeemReward, saveProgram, scanLink, sendCardEmail, useAsync, useMediaUrls, type CardRow, type LoyaltyCard, type LoyaltyEvent, type LoyaltyProgram } from './customization-data';
 import { BrandLogo, BrandScope } from './brand';
 import { Nfc, RotateCcw } from 'lucide-react';
 import { nfcErrorText, nfcSupported, readNfcUrl, writeNfcUrl } from './nfc';
@@ -205,7 +205,7 @@ function ProgramForm({ program, onSaved }: { program: LoyaltyProgram | null; onS
     e.preventDefault(); setBusy(true); setError(''); setMessage('');
     try {
       await saveProgram({ active, name: name.trim(), kind, points_per_visit: Number(ppv), points_per_euro: Number(ppe.replace(',', '.')), rewards: rewards.map(r => ({ ...r, label: r.label.trim(), points: Math.round(Number(r.points)) })) });
-      setMessage(active ? 'Carte fidélité enregistrée et active.' : 'Carte fidélité enregistrée (en pause).'); onSaved();
+      setMessage(active ? 'Carte fidélité enregistrée et active.' : 'Carte fidélité enregistrée (en pause).'); onSaved(); syncWalletProgram();
     } catch (err) { setError(errText(err)); } finally { setBusy(false); }
   }
   return <form className="blade-local-form" onSubmit={submit}>

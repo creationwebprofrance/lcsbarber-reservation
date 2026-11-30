@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test';
-import { walletIds, walletColor, rewardText, loyaltyClass, loyaltyObject, loyaltyObjectState, saveClaims, importServiceKey, signJwt, issuerOk } from '../../supabase/functions/_shared/blade-wallet.ts';
+import { walletIds, walletColor, rewardText, loyaltyClass, loyaltyObject, loyaltyObjectState, saveClaims, importServiceKey, signJwt, issuerOk, walletState } from '../../supabase/functions/_shared/blade-wallet.ts';
 
 const card = {
   id: '11111111-2222-3333-4444-555555555555', code: 'a'.repeat(64), points: 12, client_name: 'Éloïse', provider_id: 'aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee', provider_name: 'Studio Démo', accent_color: '#2E1F16',
@@ -51,5 +51,12 @@ describe('Carte de fidélité dans Google Wallet', () => {
     expect(JSON.parse(new TextDecoder().decode(dec(h)))).toEqual({ alg: 'RS256', typ: 'JWT' });
     expect(JSON.parse(new TextDecoder().decode(dec(b))).payload.loyaltyObjects[0].loyaltyPoints.balance.int).toBe(12);
     expect(await crypto.subtle.verify('RSASSA-PKCS1-v1_5', pair.publicKey, dec(s), new TextEncoder().encode(`${h}.${b}`))).toBe(true);
+  });
+  test('état Wallet : pause du programme et pro qui n’est plus actif', () => {
+    expect(walletState(true, true)).toBe('ACTIVE');
+    expect(walletState(true, false)).toBe('INACTIVE');
+    expect(walletState(false, true)).toBe('EXPIRED');
+    expect(loyaltyObjectState(card, 'EXPIRED').state).toBe('EXPIRED');
+    expect(loyaltyObjectState({ points: 3, program: card.program }).loyaltyPoints.balance.int).toBe(3);
   });
 });

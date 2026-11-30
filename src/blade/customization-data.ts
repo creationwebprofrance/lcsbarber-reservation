@@ -105,5 +105,9 @@ export async function googleWalletLink(code: string): Promise<string | null> {
 export function syncWallet(code: string) {
   void supabase.functions.invoke('blade-wallet', { body: { action: 'google_sync', code } }).catch(() => undefined);
 }
+/** Après un changement de programme : met à jour toutes les cartes du pro dans Google Wallet (pause, nom). N'échoue jamais. */
+export function syncWalletProgram() {
+  void supabase.functions.invoke('blade-wallet', { body: { action: 'google_provider' } }).catch(() => undefined);
+}
 export const cardLink = (code: string) => `${window.location.origin}/blade/fidelite/${code}`;
 export const scanLink = (code: string) => `${window.location.origin}/blade/pro/fidelite?carte=${code}`;

@@ -69,6 +69,13 @@ export default function Confidentialite() {
             IP quand une carte s'affiche.
           </li>
           <li>Google : connexion avec Google et polices de caractères (votre adresse IP).</li>
+          <li>
+            Google Wallet : seulement si vous ajoutez votre carte de fidélité à Google Wallet. Google
+            reçoit alors votre prénom, votre solde de points, les récompenses du programme, le nom du
+            professionnel et le lien de votre carte. Le solde est mis à jour à chaque passage ; si le
+            professionnel arrête son activité sur BLADE ou si vous demandez l'effacement de vos
+            données, la carte est désactivée dans Google Wallet.
+          </li>
         </ul>
         <p>
           Certains de ces prestataires peuvent traiter des données hors de l'Union européenne,
