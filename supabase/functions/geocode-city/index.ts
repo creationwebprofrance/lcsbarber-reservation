@@ -7,10 +7,12 @@ const corsHeaders = {
   "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type",
 };
 
-// Cache en mémoire du worker : une ville ne bouge pas. Une réponse déjà connue ne consomme ni la limite
-// par IP ni un appel Mapbox. Borné à 1000 villes, 7 jours ; les erreurs ne sont pas gardées.
+// Cache en mémoire du worker, éphémère : le géocodage temporaire de Mapbox (mapbox.places) interdit de
+// stocker les résultats. Il absorbe seulement les rafales (plusieurs visiteurs sur la même carte) : une
+// réponse déjà connue ne consomme ni la limite par IP ni un appel Mapbox. Borné à 1000 villes et 1 heure,
+// rien n'est écrit sur disque ni en base ; les erreurs ne sont pas gardées.
 type Place = { lat: number; lng: number; name: string };
-const CACHE_TTL = 7 * 864e5;
+const CACHE_TTL = 36e5;
 const CACHE_MAX = 1000;
 const cache = new Map<string, { at: number; place: Place | null }>();
 const cacheKey = (city: string) => city.trim().toLowerCase().replace(/\s+/g, " ");
