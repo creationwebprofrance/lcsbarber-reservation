@@ -7,6 +7,20 @@ const corsHeaders = {
   "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type",
 };
 
+// Cache en mémoire du worker : une ville ne bouge pas. Une réponse déjà connue ne consomme ni la limite
+// par IP ni un appel Mapbox. Borné à 1000 villes, 7 jours ; les erreurs ne sont pas gardées.
+type Place = { lat: number; lng: number; name: string };
+const CACHE_TTL = 7 * 864e5;
+const CACHE_MAX = 1000;
+const cache = new Map<string, { at: number; place: Place | null }>();
+const cacheKey = (city: string) => city.trim().toLowerCase().replace(/\s+/g, " ");
+function remember(key: string, place: Place | null) {
+  if (cache.size >= CACHE_MAX) cache.delete(cache.keys().next().value!);
+  cache.set(key, { at: Date.now(), place });
+}
+const json = (body: unknown, status = 200) =>
+  new Response(JSON.stringify(body), { status, headers: { ...corsHeaders, "Content-Type": "application/json" } });
+
 const geocodeSchema = z.object({
   city: z.string().trim().min(2, "City name too short").max(100, "City name too long"),
 });
@@ -17,25 +31,18 @@ serve(async (req) => {
   }
 
   try {
-    // Limite par adresse IP (la carte des statistiques géocode plusieurs villes d'un coup).
-    if (!(await allowRequest(req, "geocode", 300, 3600))) {
-      return new Response(
-        JSON.stringify({ error: "Too many requests" }),
-        { status: 429, headers: { ...corsHeaders, "Content-Type": "application/json" } }
-      );
-    }
-
-    const body = await req.json();
+    const body = await req.json().catch(() => null);
     const parsed = geocodeSchema.safeParse(body);
-
-    if (!parsed.success) {
-      return new Response(
-        JSON.stringify({ error: "Invalid input" }),
-        { status: 400, headers: { ...corsHeaders, "Content-Type": "application/json" } }
-      );
-    }
+    if (!parsed.success) return json({ error: "Invalid input" }, 400);
 
     const { city } = parsed.data;
+    const key = cacheKey(city);
+    const hit = cache.get(key);
+    if (hit && Date.now() - hit.at < CACHE_TTL) return hit.place ? json(hit.place) : json({ error: "City not found" }, 404);
+
+    // Limite par adresse IP, seulement pour les villes inconnues (elles seules coûtent un appel Mapbox).
+    if (!(await allowRequest(req, "geocode", 300, 3600))) return json({ error: "Too many requests" }, 429);
+
     const MAPBOX_ACCESS_TOKEN = Deno.env.get("MAPBOX_ACCESS_TOKEN");
 
     if (!MAPBOX_ACCESS_TOKEN) {
@@ -49,22 +56,17 @@ serve(async (req) => {
 
     const data = await response.json();
 
-    if (data.features && data.features.length > 0) {
-      const [lng, lat] = data.features[0].center;
-      return new Response(
-        JSON.stringify({ lat, lng, name: data.features[0].place_name }),
-        { headers: { ...corsHeaders, "Content-Type": "application/json" } }
-      );
+    if (!response.ok) return json({ error: "Server error" }, 502);
+    const feature = data?.features?.[0];
+    const lng = Number(feature?.center?.[0]), lat = Number(feature?.center?.[1]);
+    if (feature && Number.isFinite(lat) && Number.isFinite(lng) && Math.abs(lat) <= 90 && Math.abs(lng) <= 180) {
+      const place = { lat, lng, name: String(feature.place_name ?? city) };
+      remember(key, place);
+      return json(place);
     }
-
-    return new Response(
-      JSON.stringify({ error: "City not found" }),
-      { status: 404, headers: { ...corsHeaders, "Content-Type": "application/json" } }
-    );
-  } catch (error) {
-    return new Response(
-      JSON.stringify({ error: "Server error" }),
-      { status: 500, headers: { ...corsHeaders, "Content-Type": "application/json" } }
-    );
+    remember(key, null);
+    return json({ error: "City not found" }, 404);
+  } catch (_error) {
+    return json({ error: "Server error" }, 500);
   }
 });

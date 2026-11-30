@@ -78,9 +78,55 @@ export async function sendProviderEmail(providerId:string,templateId:string,clie
   if(error)throw new Error('Envoi indisponible ou refusé. Aucun envoi confirmé.');
   if(!data?.sent)throw new Error('Envoi non confirmé.');
 }
-export async function geocodeProviderCity(city:string):Promise<{lat:number;lng:number}|null> {
-  const {data,error}=await supabase.functions.invoke('geocode-city',{body:{city}});
-  return !error&&Number.isFinite(data?.lat)&&Number.isFinite(data?.lng)?{lat:data.lat,lng:data.lng}:null;
+// Coordonnées des villes : une ville ne change pas de place. Cache en mémoire (appels simultanés partagés)
+// et dans le navigateur pendant 30 jours, pour ne pas épuiser la limite de geocode-city (300 appels/h/IP).
+type CityPoint = { lat: number; lng: number };
+const CITY_CACHE_KEY = 'blade-city-coords-v1';
+const CITY_TTL = 30 * 864e5;
+const cityPending = new Map<string, Promise<CityPoint | null>>();
+const cityKey = (city: string) => city.trim().toLowerCase();
+// Entrée en cache : coordonnées valides, ou null pour une ville introuvable (gardée 1 jour seulement).
+type CityEntry = { lat: number | null; lng: number | null; t: number };
+const CITY_MISS_TTL = 864e5;
+const validPoint = (lat: unknown, lng: unknown) => typeof lat === 'number' && typeof lng === 'number' && Math.abs(lat) <= 90 && Math.abs(lng) <= 180;
+function readCityCache(): Map<string, CityEntry> {
+  const out = new Map<string, CityEntry>();
+  try {
+    const raw = localStorage.getItem(CITY_CACHE_KEY); const v = raw ? JSON.parse(raw) : null;
+    if (v && typeof v === 'object') for (const [k, e] of Object.entries(v as Record<string, unknown>)) {
+      const x = e as CityEntry | null;
+      if (x && typeof x === 'object' && typeof x.t === 'number' && (validPoint(x.lat, x.lng) || (x.lat === null && x.lng === null))) out.set(k, x);
+    }
+  } catch { /* cache illisible : ignoré */ }
+  return out;
+}
+const fresh = (e: CityEntry, now = Date.now()) => now - e.t < (e.lat === null ? CITY_MISS_TTL : CITY_TTL);
+/** Vide le cache des villes (appelé à la déconnexion : poste partagé). */
+export function clearCityCache() { try { localStorage.removeItem(CITY_CACHE_KEY); } catch { /* rien */ } }
+function writeCityCache(key: string, p: CityPoint | null) {
+  try {
+    const now = Date.now();
+    const all = [...readCityCache()].filter(([, e]) => fresh(e, now));
+    const rest = all.filter(([k]) => k !== key).sort((a, b) => b[1].t - a[1].t).slice(0, 299);
+    const entry: CityEntry = p ? { lat: p.lat, lng: p.lng, t: now } : { lat: null, lng: null, t: now };
+    localStorage.setItem(CITY_CACHE_KEY, JSON.stringify(Object.fromEntries([[key, entry], ...rest])));
+  } catch { /* stockage indisponible : le cache mémoire suffit */ }
+}
+export function geocodeProviderCity(city:string):Promise<CityPoint|null> {
+  const key = cityKey(city);
+  const hit = readCityCache().get(key);
+  if (hit && fresh(hit)) return Promise.resolve(hit.lat === null || hit.lng === null ? null : { lat: hit.lat, lng: hit.lng });
+  let p = cityPending.get(key);
+  if (!p) {
+    p = supabase.functions.invoke('geocode-city', { body: { city } }).then(({ data, error }) => {
+      // Ville introuvable (404) : gardée 1 jour. Limite (429), erreur serveur ou réseau : jamais gardées.
+      if (error && (error as { context?: { status?: number } }).context?.status === 404) { writeCityCache(key, null); return null; }
+      if (error || !validPoint(data?.lat, data?.lng)) { cityPending.delete(key); return null; }
+      const point = { lat: Number(data.lat), lng: Number(data.lng) }; writeCityCache(key, point); return point;
+    }, () => { cityPending.delete(key); return null; });
+    cityPending.set(key, p);
+  }
+  return p;
 }
 
 type Account = { provider: ProviderAccount | null; is_superadmin: boolean };
@@ -124,6 +170,7 @@ export async function dropProIntent() {
 /** Déconnexion, partout la même : fin de session puis retour à l'accueil BLADE (rechargement complet, caches vidés). */
 export async function signOutToHome() {
   clearProIntent();
+  clearCityCache();
   await supabase.auth.signOut().catch(() => undefined);
   window.location.replace('/blade');
 }
