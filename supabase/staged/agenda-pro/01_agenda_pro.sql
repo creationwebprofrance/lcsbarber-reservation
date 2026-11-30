@@ -1,5 +1,5 @@
 -- Agenda pro (/blade/pro/agenda) : le prestataire gère ses disponibilités et ses rendez-vous en cliquant.
--- NON APPLIQUÉ. À appliquer par l'agent principal, après relecture de Cerbère et accord de l'utilisateur.
+-- APPLIQUÉ le 2026-11-30 (accord de l'utilisateur), après relecture de Cerbère et avant la mise en ligne du front.
 --
 -- Pourquoi : la page agenda doit lire et écrire les disponibilités (semaine type + exceptions datées)
 --   et créer des rendez-vous confirmés, en une seule action atomique par clic. L'annulation reste
