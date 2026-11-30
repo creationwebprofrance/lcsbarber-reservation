@@ -79,7 +79,7 @@ function NfcWithoutChrome({ link }: { link: string }) {
 
 /** « Ajouter à Google Wallet » : affiché seulement si le serveur renvoie un lien signé (Google Wallet configuré), et pas sur iPhone. */
 function GoogleWalletButton({ code }: { code: string }) {
-  const { t } = useBladePreferences();
+  const { t, language } = useBladePreferences();
   const [url, setUrl] = useState<string | null>(null);
   useEffect(() => {
     if (isIos()) return;
@@ -88,7 +88,9 @@ function GoogleWalletButton({ code }: { code: string }) {
     return () => { live = false; };
   }, [code]);
   if (!url) return null;
-  return <a className="blade-wallet-button" href={url} target="_blank" rel="noopener noreferrer">{t('loyGoogleWallet')}</a>;
+  // Bouton officiel Google (consignes de marque : fichier fourni par Google, non modifié, 48 px de haut au moins, 8 px d'espace libre).
+  const file = language === 'en' ? 'enUS' : language === 'es' ? 'esES' : 'frFR';
+  return <a className="blade-wallet-button" href={url} target="_blank" rel="noopener noreferrer"><img src={`/blade/wallet/google-wallet-${file}.svg`} alt={t('loyGoogleWallet')} height={48}/></a>;
 }
 
 /** The card as the client sees it (client space and public link). */

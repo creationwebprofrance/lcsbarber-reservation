@@ -1,7 +1,7 @@
 # Carte de fidélité BLADE dans Google Wallet
 
 La fonction `blade-wallet` est déployée avec les autres, à chaque push sur `main`. Tant que les deux
-secrets ci-dessous sont absents, elle répond `url: null` et le bouton « Ajouter à Google Wallet »
+secrets ci-dessous sont absents, elle répond `url: null` et le bouton « Ajouter au Google Wallet »
 reste caché : rien ne change pour les clients.
 
 ## Ce que le propriétaire configure (une seule fois)
@@ -22,7 +22,7 @@ reste caché : rien ne change pour les clients.
 5. **Mode test, puis publication** : tant que Google n'a pas validé le compte, seuls les comptes Google
    ajoutés comme testeurs dans la console peuvent ajouter une carte. Pour ouvrir à tous les clients :
    console → « Google Wallet API » → demander l'accès en production. Google vérifie le rendu de la carte
-   et demande le bouton officiel « Ajouter à Google Wallet » (voir ci-dessous).
+   et le bouton officiel « Ajouter au Google Wallet » (déjà en place).
 
 ## Ce que fait la fonction
 
@@ -41,8 +41,8 @@ reste caché : rien ne change pour les clients.
 
 ## Reste à faire avant la demande de production
 
-- Remplacer le bouton texte par le **bouton officiel** Google (« Add to Google Wallet » / « Ajouter à
-  Google Wallet », fichiers SVG fournis par Google dans ses consignes de marque).
+- Le bouton est déjà le **bouton officiel** Google (fichiers SVG de Google, non modifiés, dans
+  `public/blade/wallet/` : français, anglais, espagnol ; 48 px de haut).
 - Le logo de la carte est l'icône BLADE (`/blade/icon-512.png`) : les logos des pros sont dans un
   stockage privé, que Google ne peut pas lire.
 
