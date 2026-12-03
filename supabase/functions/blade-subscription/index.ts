@@ -150,7 +150,9 @@ serve(async (req) => {
     const supabaseUrl = Deno.env.get("SUPABASE_URL") ?? "";
     const anonKey = Deno.env.get("SUPABASE_ANON_KEY") ?? "";
     const serviceKey = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") ?? "";
-    const stripeKey = Deno.env.get("STRIPE_SECRET_KEY");
+    // Clé limitée dédiée aux abonnements BLADE (produits, prix, clients, abonnements, Checkout, portail) ;
+    // l'ancienne clé reste le secours tant que la nouvelle n'est pas enregistrée.
+    const stripeKey = Deno.env.get("BLADE_STRIPE_SECRET_KEY") || Deno.env.get("STRIPE_SECRET_KEY");
     if (!stripeKey) return json({ error: "Stripe non configuré" }, 500);
     if (!supabaseUrl || !anonKey || !serviceKey) return json({ error: "Serveur mal configuré" }, 500);
 
