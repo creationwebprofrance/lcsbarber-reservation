@@ -144,11 +144,22 @@ export async function dropProIntent() {
   await supabase.auth.updateUser({ data: { blade_space: null } }).catch(() => undefined);
 }
 
-/** Déconnexion, partout la même : fin de session puis retour à l'accueil BLADE (rechargement complet, caches vidés). */
+/** Efface la session gardée par le navigateur, même si Supabase ne la connaît plus (session fermée ailleurs). */
+function clearStoredSession() {
+  try { Object.keys(localStorage).filter(k => /^sb-.+-auth-token/.test(k)).forEach(k => localStorage.removeItem(k)); } catch { /* stockage indisponible */ }
+}
+
+/** Déconnexion, partout la même : fin de cette session (les autres appareils restent connectés), puis retour
+ *  à l'accueil BLADE (rechargement complet, caches vidés). La session locale est effacée dans tous les cas,
+ *  sinon une session déjà fermée côté serveur laisserait l'utilisateur « connecté » sans pouvoir sortir. */
 export async function signOutToHome() {
   clearProIntent();
   clearCityCache();
-  await supabase.auth.signOut().catch(() => undefined);
+  await Promise.race([
+    supabase.auth.signOut({ scope: 'local' }).catch(() => undefined),
+    new Promise(resolve => setTimeout(resolve, 3000)),
+  ]);
+  clearStoredSession();
   window.location.replace('/blade');
 }
 
@@ -164,6 +175,13 @@ export function useSession() {
       // Resolve roles and provider account before exposing the session so space guards never see a mismatched state.
       let admin = false; let acc = noAccount;
       if (s) {
+        // Session fermée côté serveur (déconnexion sur un autre appareil) : on l'efface au lieu d'afficher un compte fantôme.
+        const { error: userError } = await supabase.auth.getUser();
+        if (userError && 'status' in userError && (userError.status === 401 || userError.status === 403)) {
+          await supabase.auth.signOut({ scope: 'local' }).catch(() => undefined);
+          clearStoredSession();
+          return;
+        }
         const [{ data }, a] = await Promise.all([supabase.from('user_roles').select('role').eq('user_id', s.user.id).eq('role', 'admin'), loadAccount(s.user.id)]);
         admin = !!data?.length; acc = a;
       }
