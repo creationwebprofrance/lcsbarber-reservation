@@ -7,6 +7,7 @@ import { supabase } from '@/integrations/supabase/client';
 import { BladeButton, Section } from './common';
 import { ProviderPage, Status } from './provider';
 import { useMyPlan } from './plan';
+import { formatEuros, usePlanPrices, yearlyDiscount, yearlyPerMonth, type PlanPrices } from './plan-prices';
 
 type Plan = 'free' | 'pro' | 'premium';
 type Subscription = {
@@ -15,11 +16,15 @@ type Subscription = {
 };
 
 type Billing = 'month' | 'year';
-// Mêmes montants que supabase/functions/blade-subscription/index.ts (annuel = 12 mois - 10 %).
-const PLANS: { id: Exclude<Plan, 'free'>; name: string; price: Record<Billing, string>; points: string[] }[] = [
-  { id: 'pro', name: 'Pro', price: { month: '19,90 €/mois', year: '214,90 €/an (17,91 €/mois)' }, points: ['Réservations illimitées', 'Acomptes en ligne', 'Rappel la veille et 100 relances clients par mois', 'Fidélité pour 50 clients et suivi du véhicule'] },
-  { id: 'premium', name: 'Premium', price: { month: '39,90 €/mois', year: '430,90 €/an (35,91 €/mois)' }, points: ['Tout le plan Pro, sans ses limites : relances (200 mails par jour au plus) et fidélité illimitées', 'Pourboires en ligne', 'Suivi du trajet en direct pour ton client', 'Modèles de page Vitrine et Salon', 'Mise en avant dans ta ville et badge « Pro vérifié »', 'Boutique en ligne (bientôt)'] },
+// Les montants viennent de blade_plan_prices (réglés dans l'onglet Abonnements du superadmin), la même source
+// que la fonction blade-subscription au moment du paiement.
+const PLANS: { id: Exclude<Plan, 'free'>; name: string; points: string[] }[] = [
+  { id: 'pro', name: 'Pro', points: ['Réservations illimitées', 'Acomptes en ligne', 'Rappel la veille et 100 relances clients par mois', 'Fidélité pour 50 clients et suivi du véhicule'] },
+  { id: 'premium', name: 'Premium', points: ['Tout le plan Pro, sans ses limites : relances (200 mails par jour au plus) et fidélité illimitées', 'Pourboires en ligne', 'Suivi du trajet en direct pour ton client', 'Modèles de page Vitrine et Salon', 'Mise en avant dans ta ville et badge « Pro vérifié »', 'Boutique en ligne (bientôt)'] },
 ];
+const priceLabel = (prices: PlanPrices, id: Exclude<Plan, 'free'>, billing: Billing) => billing === 'month'
+  ? `${formatEuros(prices[id].month)}/mois`
+  : `${formatEuros(prices[id].year)}/an (${formatEuros(yearlyPerMonth(prices[id].year))}/mois)`;
 const NAMES: Record<Plan, string> = { free: 'Découverte (gratuit)', pro: 'Pro', premium: 'Premium' };
 const day = (iso: string | null) => (iso ? new Date(iso).toLocaleDateString('fr-FR', { day: 'numeric', month: 'long', year: 'numeric' }) : '');
 
@@ -50,6 +55,8 @@ function SubscriptionPanel() {
   const started = useRef(false);
   const wanted = params.get('plan');
   const [billing, setBilling] = useState<Billing>(params.get('billing') === 'year' ? 'year' : 'month');
+  const prices = usePlanPrices();
+  const save = Math.min(yearlyDiscount(prices.pro), yearlyDiscount(prices.premium));
   const plan = useMyPlan(sub ? 1 : 0);
 
   useEffect(() => {
@@ -98,14 +105,14 @@ function SubscriptionPanel() {
     <Section title={paying ? 'Changer de plan' : 'Passer à un plan payant'}>
       {!paying && source !== 'superadmin' && <div className="blade-billing-toggle" role="group" aria-label="Facturation mensuelle ou annuelle">
         <button type="button" aria-pressed={billing === 'month'} onClick={() => setBilling('month')}>Mensuel</button>
-        <button type="button" aria-pressed={billing === 'year'} onClick={() => setBilling('year')}>Annuel <span className="blade-billing-save">-10 %</span></button>
+        <button type="button" aria-pressed={billing === 'year'} onClick={() => setBilling('year')}>Annuel {save > 0 && <span className="blade-billing-save">-{save} %</span>}</button>
       </div>}
       <div className="blade-sub-plans">
         {PLANS.map(p => {
           // Un plan offert reste « à souscrire » : le prestataire doit pouvoir s'abonner avant la fin de l'offre.
           const isCurrent = current === p.id && paying;
           return <article key={p.id} className={`blade-sub-plan${isCurrent ? ' is-current' : ''}${wanted === p.id && !isCurrent ? ' is-wanted' : ''}`}>
-            <header><h3>{p.name}</h3><strong>{p.price[billing]}</strong></header>
+            <header><h3>{p.name}</h3><strong>{priceLabel(prices, p.id, billing)}</strong></header>
             <ul>{p.points.map(t => <li key={t}><Check size={16} aria-hidden="true" />{t}</li>)}</ul>
             {source === 'superadmin' ? <p className="blade-sub-badge">Inclus pour ton compte</p>
               : isCurrent ? <p className="blade-sub-badge">Ton plan actuel</p>

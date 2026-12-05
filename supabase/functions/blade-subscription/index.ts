@@ -9,7 +9,9 @@ const corsHeaders = {
     "authorization, x-client-info, apikey, content-type, x-supabase-client-platform, x-supabase-client-platform-version, x-supabase-client-runtime, x-supabase-client-runtime-version",
 };
 
-// Montants en centimes. L'annuel vaut 12 mois avec 10 % de réduction (arrondi à ,90).
+// Montants en centimes, grille de secours. Les prix appliqués sont ceux de la table blade_plan_prices,
+// réglés par le superadmin (onglet Abonnements) et lus par la RPC blade_plan_prices ; si elle est
+// indisponible, cette grille s'applique. L'annuel vaut 12 mois avec 10 % de réduction (arrondi à ,90).
 const PLANS = {
   pro: { month: 1990, year: 21490, name: "BLADE Pro" },
   premium: { month: 3990, year: 43090, name: "BLADE Premium" },
@@ -26,9 +28,32 @@ const LEGACY_AMOUNTS: Record<number, PaidPlan> = { 1490: "pro", 2990: "premium" 
 // un nouveau prix est créé et récupère la lookup_key ; les abonnements existants gardent leur ancien prix.
 const productId = (plan: PaidPlan, billing: Billing) => `blade_${plan}_${billing}`;
 
-async function ensurePrice(stripe: Stripe, plan: PaidPlan, billing: Billing): Promise<string> {
+type Amounts = Record<PaidPlan, Record<Billing, number>>;
+
+/** Prix réglés par le superadmin, ou la grille de secours si la lecture échoue ou renvoie une valeur hors bornes. */
+async function currentAmounts(admin: ReturnType<typeof createClient>): Promise<Amounts> {
+  const fallback: Amounts = { pro: { month: PLANS.pro.month, year: PLANS.pro.year }, premium: { month: PLANS.premium.month, year: PLANS.premium.year } };
+  try {
+    const { data, error } = await admin.rpc("blade_plan_prices");
+    if (error || !data) return fallback;
+    const ok = (v: unknown): v is number => Number.isInteger(v) && (v as number) >= 100 && (v as number) <= 100000;
+    const d = data as Record<string, Record<string, unknown>>;
+    const out = { ...fallback };
+    for (const plan of ["pro", "premium"] as PaidPlan[]) {
+      const m = d?.[plan]?.month, y = d?.[plan]?.year;
+      if (ok(m) && ok(y)) out[plan] = { month: m, year: y };
+    }
+    // Mêmes règles que blade_admin_set_plan_prices : une grille incohérente (écrite hors RPC) n'est pas facturée.
+    const coherent = out.pro.year < 12 * out.pro.month && out.premium.year < 12 * out.premium.month
+      && out.premium.month > out.pro.month && out.premium.year > out.pro.year;
+    return coherent ? out : fallback;
+  } catch {
+    return fallback;
+  }
+}
+
+async function ensurePrice(stripe: Stripe, plan: PaidPlan, billing: Billing, amount: number): Promise<string> {
   const key = productId(plan, billing);
-  const amount = PLANS[plan][billing];
   const found = await stripe.prices.list({ lookup_keys: [key], active: true, limit: 1 });
   const current = found.data[0];
   if (current && current.unit_amount === amount && current.currency === "eur" && current.recurring?.interval === billing) {
@@ -121,13 +146,14 @@ function toIso(seconds: number | null | undefined) {
   return seconds ? new Date(seconds * 1000).toISOString() : null;
 }
 
+// Le produit d'abord : un changement de plan fait dans le portail Stripe change le produit, pas la métadonnée posée au Checkout.
 function planFromSubscription(sub: Stripe.Subscription, fallback: string): string {
-  const meta = sub.metadata?.plan;
-  if (meta === "pro" || meta === "premium") return meta;
   const price = sub.items?.data?.[0]?.price;
   const product = typeof price?.product === "string" ? price.product : price?.product?.id;
   const fromProduct = /^blade_(pro|premium)_(month|year)$/.exec(product ?? "");
   if (fromProduct) return fromProduct[1];
+  const meta = sub.metadata?.plan;
+  if (meta === "pro" || meta === "premium") return meta;
   const amount = price?.unit_amount;
   for (const id of Object.keys(PLANS) as PaidPlan[]) {
     if (amount === PLANS[id].month || amount === PLANS[id].year) return id;
@@ -264,7 +290,7 @@ serve(async (req) => {
         return json({ url: await portalUrl(customerId), portal: true });
       }
 
-      const priceId = await ensurePrice(stripe, plan as PaidPlan, billing);
+      const priceId = await ensurePrice(stripe, plan as PaidPlan, billing, (await currentAmounts(admin))[plan as PaidPlan][billing]);
       const session = await stripe.checkout.sessions.create({
         mode: "subscription",
         customer: customerId,

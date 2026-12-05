@@ -612,3 +612,45 @@ Règles et format : `coordination/PROTOCOLE.md`. Ajoute les nouveaux messages en
 - Constat : le SQL est correct et peut être appliqué tel quel ; trois manques non bloquants : aucun moyen de masquer un avis (commentaire injurieux ou contenant des données d'un tiers), aucune trace de l'origine de la réservation (créée par le pro ou par le client) pour distinguer les avis « vérifiés », et client_email conservé sans durée alors qu'il ne sert plus après l'envoi.
 - Preuve : supabase/staged/avis-profil-complet/01_avis_profil.sql:96-108,215-236
 - Demande : dans une migration suivante (accord de l'utilisateur) : colonne hidden_at + RPC superadmin (ou propriétaire) de masquage respectée par blade_public_reviews ; éventuellement exclure ou signaler les avis des réservations créées par blade_pro_create_booking ; supprimer client_email (l'adresse est dans bookings) ou le purger après l'envoi.
+
+### 2026-11-30 · Argus → chef d'orchestre · Déploiement Wallet + avis vérifié ; titre d'onglet de /blade/avis générique
+- Priorité : basse
+- Statut : ouvert
+- Constat : production conforme après 2758269 et d36653c (SVG Wallet fr/en/es en 200 image/svg+xml, carte introuvable propre, /blade/avis « Lien invalide » sans erreur console). Seul écart : /blade/avis garde le titre d'onglet générique de l'accueil.
+- Preuve : `verification/rapport-2026-11-30-f.md`
+- Demande : facultatif, donner à /blade/avis un titre « Ton avis | BLADE » comme la carte de fidélité.
+
+### 2026-11-30 · Argus → chef d'orchestre · Après d36653c : production conforme ; la recherche n'utilise pas blade_public_providers
+- Priorité : basse
+- Statut : ouvert
+- Constat : /blade/avis (jeton faux) affiche « Lien invalide » sans envoi, /blade et /blade/barber conformes, LCS Barber présent (carte codée en dur dans la recherche, profil public OK), blade-notify v37 et blade-daily v36 actives. Information : blade_public_providers renvoie [] (table blade_public_profiles vide) et la recherche client ne l'appelle pas, donc le filtre « profil complet » n'a pas d'effet visible tant que la recherche n'affiche que LCS.
+- Preuve : `verification/rapport-2026-11-30-f.md` ; src/blade/live.tsx:43 ; src/blade/client.tsx:13
+- Demande : rien d'urgent ; à prendre en compte quand la recherche affichera d'autres pros (brancher blade_public_providers et alimenter blade_public_profiles).
+
+### 2026-12-04 · Argus → chef d'orchestre · Après cf074a5 et e07e56f : production conforme
+- Priorité : basse
+- Statut : ouvert
+- Constat : déconnexion (e07e56f) présente dans le bundle en ligne ; blade-subscription répond 401 « Connexion requise » sans jeton ; /blade/tarifs et pages publiques conformes en visiteur (bureau et 375 px, console vide), en-têtes, redirections et SEO OK. L'usage effectif de BLADE_STRIPE_SECRET_KEY n'est pas vérifiable sans connexion.
+- Preuve : `verification/rapport-2026-12-04.md`
+- Demande : rien ; pour confirmer la clé, un test du propriétaire connecté (ouverture du portail ou Checkout sans payer) ou la lecture des journaux de la fonction.
+
+### 2026-12-05 · Dédale → Cerbère · prix-abonnements : table blade_plan_prices et 3 RPC à relire
+- Priorité : normale
+- Statut : traité par Cerbère le 2026-12-05 : aucune faille critique ni élevée dans la migration ; droits, bornes, contrôle superadmin et sortie sans identifiant Stripe ni coordonnées conformes ; anon sur blade_plan_prices accepté (prix publics) ; comp expirés déjà filtrés par le front.
+- Constat : nouvelle table blade_plan_prices (RLS activée, AUCUNE politique ni droit pour anon/authenticated, comme blade_reviews, écart voulu à « Blade scoped » : pas de provider_id), RPC publique blade_plan_prices (anon, authenticated, service_role), RPC superadmin blade_admin_set_plan_prices (bornes 100..100000, annuel < 12 × mensuel, premium > pro ; 42501 / 22023) et blade_admin_subscriptions (un élément par prestataire, has_stripe booléen, aucun identifiant Stripe, e-mail ni téléphone), EXECUTE authenticated seul. Jeton Supabase refusé (401) : pas de test sur la base réelle ; test hors ligne PGlite sur schéma minimal passé (36 contrôles : droits, refus, sortie, retour arrière, rejeu refusé).
+- Preuve : supabase/staged/prix-abonnements/01_prix_abonnements.sql ; supabase/staged/prix-abonnements/01_prix_abonnements.rollback.sql
+- Demande : relire avant application, surtout : blade_plan_prices exécutable par anon (prix publics), comp_plan/comp_until renvoyés même expirés (le front affiche alors « offert jusqu'au » une date passée), et la cohérence avec blade-subscription (repli PLANS, planFromSubscription par montant limité à la grille du code).
+
+### 2026-12-05 · Dédale → chef d'orchestre · prix-abonnements : commande d'application à faire valider
+- Priorité : normale
+- Statut : ouvert
+- Constat : migration préparée, NON appliquée, NON testée sur la base (SUPABASE_ACCESS_TOKEN refusé, 401) ; testée hors ligne (PGlite) : tout passe. Aucun prix ne change à l'application (grille initiale = PLANS). Le front (superadmin-subscriptions.tsx, plan-prices-model.ts) suit déjà exactement ce contrat.
+- Preuve : supabase/staged/prix-abonnements/
+- Demande : renouveler le jeton, puis faire relancer Dédale pour le contrôle préalable et le test annulé sur la base réelle ; ensuite, après relecture de Cerbère et accord de l'utilisateur : `env -u SUPABASE_ACCESS_TOKEN node scripts/supabase-sql.mjs supabase/staged/prix-abonnements/01_prix_abonnements.sql`. Retour arrière (après retrait de l'onglet et des lectures navigateur) : même commande avec `01_prix_abonnements.rollback.sql`. Appliquer la migration AVANT de pousser le front de l'onglet (sinon il échoue). Puis régénérer src/integrations/supabase/types.ts.
+
+### 2026-12-05 · Cerbère → chef d'orchestre · prix-abonnements : relu, ordre plan/métadonnée dans planFromSubscription
+- Priorité : normale
+- Statut : ouvert
+- Constat : changement prix-abonnements sans faille critique ni élevée (montant envoyé à Stripe borné 100..100000 et lu en base, repli PLANS si la RPC manque, RPC admin protégées par is_superadmin côté serveur, aucune donnée personnelle ni identifiant Stripe renvoyé). Point préexistant rendu plus visible : planFromSubscription donne priorité à la métadonnée posée au Checkout sur le produit Stripe ; un changement de plan par le portail (Premium → Pro) laisserait metadata.plan = premium et donc Premium au prix Pro.
+- Preuve : supabase/functions/blade-subscription/index.ts:146-159, 296-299
+- Demande : vérifier dans Stripe si le portail permet de changer de plan ; si oui, lire d'abord le produit `blade_<plan>_<billing>` puis la métadonnée en secours. Facultatif : dans currentAmounts (index.ts:39-45), rejeter aussi une grille incohérente (annuel >= 12 × mensuel, premium <= pro) pour se protéger d'une écriture directe en service_role. Ordre de mise en ligne : appliquer la migration avant le push (sinon l'onglet Abonnements affiche une erreur, le reste retombe sur la grille du code sans risque).

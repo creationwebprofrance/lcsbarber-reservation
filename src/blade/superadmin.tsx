@@ -1,9 +1,10 @@
-// Superadmin (LCS Barber only): every provider and client, validation and per-provider options.
+// Superadmin (LCS Barber only): every provider and client, validation and per-provider options, subscription prices and subscribers.
 import { useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { BladeButton, EmptyState, Icon, PageHeading, Section, Tabs, ArrowRight } from './common';
 import { adminSetProvider, fmtDate, useAdminOverview, useLcsTotals, useSession, type AdminProvider } from './data';
 import { isInactive, providerStatusLabel } from './provider-admin-model';
+import { SubscriptionsTab } from './superadmin-subscriptions';
 
 /** Coordonnées données à l'inscription (superadmin seulement). Les pseudos sont validés par le serveur (lettres, chiffres, . et _). */
 function ProviderContact({ p }: { p: AdminProvider }) {
@@ -117,8 +118,8 @@ export function Superadmin() {
         ? <div className="blade-requests">{data.providers.filter(p => p.status === 'pending').map(p => <RequestCard key={p.id} p={p} onSaved={() => setRefresh(n => n + 1)} />)}</div>
         : <p className="blade-note">Aucune demande en attente. Tu reçois un email dès qu’une personne demande un accès prestataire depuis « Devenir pro ».</p>}
     </Section>}
-    <Tabs options={['Prestataires', 'Clients']} value={tab} onChange={setTab}/>
-    {loading ? <p role="status" className="blade-note">Chargement…</p> : error ? <p role="alert" className="blade-form-error">Impossible de charger : {error}</p> : !data ? null : tab === 'Prestataires'
+    <Tabs options={['Prestataires', 'Clients', 'Abonnements']} value={tab} onChange={setTab}/>
+    {tab === 'Abonnements' ? <SubscriptionsTab /> : loading ? <p role="status" className="blade-note">Chargement…</p> : error ? <p role="alert" className="blade-form-error">Impossible de charger : {error}</p> : !data ? null : tab === 'Prestataires'
       ? <Section title={`Prestataires (${data.providers.length})`} action={pending ? <span className="blade-pill">{pending} à valider</span> : undefined}>
           {data.providers.length ? <div className="blade-provider-list">{data.providers.map(p => <ProviderRow key={p.id} p={p} onSaved={() => setRefresh(n => n + 1)}/>)}</div> : <EmptyState title="Aucun prestataire" compact/>}
         </Section>

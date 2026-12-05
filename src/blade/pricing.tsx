@@ -6,6 +6,7 @@ import { useBladePreferences, type Language } from './preferences';
 import { SiteNav, SiteFooter, useHashScroll } from './site-nav';
 import { useSession } from './data';
 import { FEATURE_TABLES, type Cell } from './plan-features';
+import { formatEuros, usePlanPrices, yearlyDiscount, yearlyPerMonth } from './plan-prices';
 
 type Billing = 'month' | 'year';
 // yearly : prix facturé une fois par an ; yearlyMonth : son équivalent mensuel affiché en grand.
@@ -14,8 +15,8 @@ type PricingCopy = { eyebrow: string; title: string; lead: string; pitch: string
 
 const signup = '/blade/connexion?espace=pro&mode=inscription';
 
-// Grille de novembre 2026 : Pro 19,90 €, Premium 39,90 € ; annuel = 12 mois - 10 % (mêmes montants
-// que supabase/functions/blade-subscription/index.ts).
+// La remise « 10 » des textes save et note est remplacée par la remise réelle. Les montants écrits ici ne sont que la grille de secours : à l'affichage, ceux de Pro et Premium sont remplacés
+// par blade_plan_prices (onglet Abonnements du superadmin), la même source que la fonction blade-subscription.
 const copy: Record<Language, PricingCopy> = {
   fr: {
     eyebrow: 'Pour les prestataires',
@@ -74,6 +75,9 @@ export function PricingPlans() {
   const { language } = useBladePreferences();
   const c = copy[language] ?? copy.fr;
   const [billing, setBilling] = useState<Billing>('month');
+  const prices = usePlanPrices();
+  const save = Math.min(yearlyDiscount(prices.pro), yearlyDiscount(prices.premium));
+  const plans = c.plans.map(p => p.id === 'free' ? p : { ...p, price: formatEuros(prices[p.id].month, language), yearly: formatEuros(prices[p.id].year, language), yearlyMonth: formatEuros(yearlyPerMonth(prices[p.id].year), language) });
   // Un prestataire connecté va directement à son abonnement ; les autres créent leur compte pro.
   const { session, isPro } = useSession();
   const target = (id: Plan['id']) => session && isPro ? (id === 'free' ? '/blade/pro' : `/blade/pro/abonnement?plan=${id}${billing === 'year' ? '&billing=year' : ''}`) : signup;
@@ -86,12 +90,12 @@ export function PricingPlans() {
     <div className="blade-pricing-bar">
       <div className="blade-billing-toggle" role="group" aria-label={`${c.monthly} / ${c.annual}`}>
         <button type="button" aria-pressed={billing === 'month'} onClick={() => setBilling('month')}>{c.monthly}</button>
-        <button type="button" aria-pressed={billing === 'year'} onClick={() => setBilling('year')}>{c.annual} <span className="blade-billing-save">{c.save}</span></button>
+        <button type="button" aria-pressed={billing === 'year'} onClick={() => setBilling('year')}>{c.annual} {save > 0 && <span className="blade-billing-save">{c.save.replace('10', String(save))}</span>}</button>
       </div>
       <p className="blade-pricing-pitch">{c.pitch}</p>
     </div>
     <div className="blade-pricing-grid">
-      {c.plans.map(plan => {
+      {plans.map(plan => {
         const yearly = billing === 'year' && plan.yearly ? plan.yearly : null;
         return <article key={plan.id} className={`blade-plan${plan.badge ? ' blade-plan-featured' : ''}`}>
           {plan.badge && <span className="blade-plan-badge">{plan.badge}</span>}
@@ -104,7 +108,7 @@ export function PricingPlans() {
         </article>;
       })}
     </div>
-    <p className="blade-pricing-note">{c.note}</p>
+    <p className="blade-pricing-note">{c.note.replace('10', String(save))}</p>
     <PlanComparison names={c.plans.map(p => p.name)} />
   </section>;
 }
