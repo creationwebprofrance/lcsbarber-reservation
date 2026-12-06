@@ -178,7 +178,7 @@ BEGIN
   END IF;
   RETURN public.blade_plan_prices();
 END $function$;
-REVOKE ALL ON FUNCTION public.blade_admin_set_plan_prices(integer, integer, integer, integer) FROM PUBLIC, anon;
+REVOKE ALL ON FUNCTION public.blade_admin_set_plan_prices(integer, integer, integer, integer) FROM PUBLIC, anon, service_role;
 GRANT EXECUTE ON FUNCTION public.blade_admin_set_plan_prices(integer, integer, integer, integer) TO authenticated;
 
 -- 4. Qui est abonné à quoi (superadmin). Ni identifiant Stripe, ni e-mail, ni téléphone.
@@ -207,7 +207,7 @@ BEGIN
     FROM public.blade_providers p
     LEFT JOIN public.blade_subscriptions s ON s.provider_id = p.id), '[]'::jsonb);
 END $function$;
-REVOKE ALL ON FUNCTION public.blade_admin_subscriptions() FROM PUBLIC, anon;
+REVOKE ALL ON FUNCTION public.blade_admin_subscriptions() FROM PUBLIC, anon, service_role;
 GRANT EXECUTE ON FUNCTION public.blade_admin_subscriptions() TO authenticated;
 
 COMMIT;
