@@ -42,3 +42,14 @@ describe('prix des abonnements', () => {
     expect(planPricesError({ ...base, pro: { month: 50, year: 500 } })).toContain('entre 1,00 €');
   });
 });
+
+describe('description de la page Tarifs', () => {
+  test('suit la grille de prix', async () => {
+    const { metaFor, pricingDescription } = await import('./seo.ts');
+    expect(metaFor('/blade/tarifs').description).toContain('Pro à 19,90 €/mois');
+    expect(metaFor('/blade/tarifs').description).toContain('10 % de réduction en annuel');
+    const p = { pro: { month: 2490, year: 26890 }, premium: { month: 4490, year: 48490 } };
+    expect(metaFor('/blade/tarifs', p).description).toContain('Pro à 24,90 €/mois');
+    expect(pricingDescription(p)).toContain('Premium à 44,90 €/mois');
+  });
+});

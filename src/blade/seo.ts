@@ -1,4 +1,5 @@
 import { isCardPath } from './customization-model';
+import { DEFAULT_PLAN_PRICES, formatEuros, yearlyDiscount, type PlanPrices } from './plan-prices-model';
 // Référencement : villes d'Île-de-France couvertes et titres / descriptions par page.
 
 export type City = { slug: string; name: string; dept: string; deptName: string };
@@ -34,7 +35,13 @@ const DEFAULT: PageMeta = {
   description: 'Trouve un barber ou une coiffeuse à domicile ou près de chez toi en Île-de-France, regarde ses réalisations et réserve ton créneau en ligne.',
 };
 
-export function metaFor(pathname: string): PageMeta {
+/** Description de la page Tarifs, d'après les prix réglés dans l'onglet Abonnements du superadmin. */
+export function pricingDescription(p: PlanPrices = DEFAULT_PLAN_PRICES): string {
+  const save = Math.min(yearlyDiscount(p.pro), yearlyDiscount(p.premium));
+  return `Aucune commission sur tes prestations. Découverte gratuit, Pro à ${formatEuros(p.pro.month)}/mois avec carte de fidélité incluse, Premium à ${formatEuros(p.premium.month)}/mois${save > 0 ? `, ${save} % de réduction en annuel` : ''}. Sans engagement.`;
+}
+
+export function metaFor(pathname: string, prices: PlanPrices = DEFAULT_PLAN_PRICES): PageMeta {
   const p = pathname.replace(/\/+$/, '') || '/blade';
   const city = /^\/blade\/barber\/([^/]+)$/.exec(p);
   if (city) {
@@ -48,7 +55,7 @@ export function metaFor(pathname: string): PageMeta {
   if (isCardPath(p)) return { title: `Ma carte de fidélité — ${SITE}`, description: 'Ta carte de fidélité BLADE : tes points, tes récompenses et ton QR code à montrer à chaque passage.' };
   const table: Record<string, PageMeta> = {
     '/blade': DEFAULT,
-    '/blade/tarifs': { title: `Tarifs pour les barbers — ${SITE}`, description: 'Aucune commission sur tes prestations. Découverte gratuit, Pro à 19,90 €/mois avec carte de fidélité incluse, Premium à 39,90 €/mois, 10 % de réduction en annuel. Sans engagement.' },
+    '/blade/tarifs': { title: `Tarifs pour les barbers — ${SITE}`, description: pricingDescription(prices) },
     '/blade/barber': { title: `Barbers à domicile en Île-de-France — ${SITE}`, description: 'Paris, Hauts-de-Seine, Seine-Saint-Denis, Val-de-Marne et toute l’Île-de-France : trouve un barber à domicile ou près de chez toi.' },
     '/blade/outils/calculateur-barber': { title: `Calculateur de revenus et de prix pour barber — ${SITE}`, description: 'Estime ton chiffre d’affaires, tes cotisations et ton revenu net de barber indépendant, et trouve le bon prix pour ta coupe.' },
     '/blade/client': { title: `Trouver un barber — ${SITE}`, description: 'Cherche un barber ou une coiffeuse à domicile ou près de chez toi et réserve en ligne.' },
@@ -62,8 +69,8 @@ export function metaFor(pathname: string): PageMeta {
 }
 
 // Met à jour titre, description, liens canoniques et image de partage.
-export function applyMeta(pathname: string) {
-  const { title, description } = metaFor(pathname);
+export function applyMeta(pathname: string, prices?: PlanPrices) {
+  const { title, description } = metaFor(pathname, prices);
   const url = `${window.location.origin}${pathname}`;
   const image = `${window.location.origin}/blade/og-image.png`;
   document.title = title;

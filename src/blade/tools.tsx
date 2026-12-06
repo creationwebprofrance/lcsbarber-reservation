@@ -2,8 +2,14 @@ import { useId, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { ArrowRight, Calculator } from 'lucide-react';
 import { SiteNav, SiteFooter } from './site-nav';
+import { formatEuros, usePlanPrices, type PlanPrices } from './plan-prices';
 
-const PLANS = [{ id: 'free', label: 'Découverte (0 €)', price: 0 }, { id: 'pro', label: 'Pro (19,90 €)', price: 19.9 }, { id: 'premium', label: 'Premium (39,90 €)', price: 39.9 }];
+// Prix mensuels réglés dans l'onglet Abonnements du superadmin (blade_plan_prices).
+const plansFor = (p: PlanPrices) => [
+  { id: 'free', label: 'Découverte (0 €)', price: 0 },
+  { id: 'pro', label: `Pro (${formatEuros(p.pro.month)})`, price: p.pro.month / 100 },
+  { id: 'premium', label: `Premium (${formatEuros(p.premium.month)})`, price: p.premium.month / 100 },
+];
 const eur = (n: number) => (Number.isFinite(n) ? n : 0).toLocaleString('fr-FR', { style: 'currency', currency: 'EUR', maximumFractionDigits: 0 });
 const eur2 = (n: number) => (Number.isFinite(n) ? n : 0).toLocaleString('fr-FR', { style: 'currency', currency: 'EUR', minimumFractionDigits: 2, maximumFractionDigits: 2 });
 
@@ -30,6 +36,7 @@ export function BarberCalculator() {
   const [rate, setRate] = useState(21.2);
   const [target, setTarget] = useState(2500);
   const planId = useId();
+  const PLANS = plansFor(usePlanPrices());
 
   const perMonth = perWeek * weeks / 12;
   const revenue = price * perMonth;
