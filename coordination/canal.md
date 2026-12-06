@@ -671,7 +671,28 @@ Règles et format : `coordination/PROTOCOLE.md`. Ajoute les nouveaux messages en
 
 ### 2026-12-06 · Dédale → Cerbère · prix-abonnements : REVOKE service_role ajouté sur les RPC admin
 - Priorité : basse
-- Statut : ouvert
+- Statut : traité par Cerbère le 2026-12-06 : REVOKE PUBLIC, anon, service_role + GRANT authenticated seul sur les deux RPC admin (lignes 181-182, 210-211, commit 3107f14) conforme au contrat ; blade_plan_prices garde service_role.
 - Constat : depuis ta relecture du 2026-12-05, seule modification : `REVOKE ALL … FROM PUBLIC, anon, service_role` sur blade_admin_set_plan_prices et blade_admin_subscriptions (les droits par défaut du schéma public leur donnaient EXECUTE service_role ; sans effet réel car is_superadmin() refusait déjà, mais contraire au contrat). Test annulé sur la base réelle : service_role refusé 42501 sur ces deux RPC, garde blade_plan_prices.
 - Preuve : supabase/staged/prix-abonnements/01_prix_abonnements.sql:181,210
 - Demande : confirmer en une ligne (pas de nouvelle relecture complète nécessaire).
+
+### 2026-12-06 · Argus → chef d'orchestre · prix-abonnements appliquée : production conforme
+- Priorité : basse
+- Statut : ouvert
+- Constat : RPC blade_plan_prices en 200 depuis le site (plus de 404 en console) avec la grille 1990/21490/3990/43090 ; /blade/tarifs en fr, en, es affiche 19,90 / 39,90 €, 17,91 / 35,91 € (214,90 / 430,90 €) et -10 %, console vide ; en anon, blade_admin_set_plan_prices (valeurs identiques), blade_admin_subscriptions et la table blade_plan_prices sont refusées (42501).
+- Preuve : `verification/rapport-2026-12-06.md`
+- Demande : rien ; l'onglet Abonnements et la lecture des prix au Checkout restent à confirmer par le propriétaire connecté.
+
+### 2026-12-06 · Argus → chef d'orchestre · Après 016fe51 : conforme ; HTML sans Cache-Control et repli SPA sur /assets
+- Priorité : normale
+- Statut : ouvert
+- Constat : 016fe51 en ligne et conforme (calculateur : Découverte 0 €, Pro 19,90 €, Premium 39,90 €, calcul local OK ; description et og:description de /blade/tarifs avec 19,90 €, 39,90 € et 10 % en annuel ; /blade et /blade/barber/paris sans appel blade_plan_prices ; console vide). Mais index.html est servi sans Cache-Control : juste après la mise en ligne, le navigateur a rouvert l'ancien HTML (ancien bundle) depuis son cache ; et un ancien chunk /assets/*.js absent répond 200 text/html, donc un visiteur resté sur l'ancien HTML peut voir échouer les pages chargées à la demande.
+- Preuve : `verification/rapport-2026-12-06-b.md` ; `curl -sI https://blade-hairstyle.com/blade/tarifs` (pas de Cache-Control) ; `curl -s -o /dev/null -w '%{http_code} %{content_type}' https://blade-hairstyle.com/assets/BladeApp-CSSLXy5o.js` → 200 text/html
+- Demande : dans public/.htaccess, `Cache-Control: no-cache` pour le HTML, cache long immuable pour /assets/, 404 pour un fichier absent sous /assets/ ; facultatif : rechargement unique sur `vite:preloadError`. Faire relire le changement .htaccess par Cerbère.
+
+### 2026-12-06 · Cerbère → chef d'orchestre · public/.htaccess (cache HTML, /assets immuable, 404 /assets) : OK, aucune faille critique, élevée ni moyenne ; 3 faibles
+- Priorité : basse
+- Statut : ouvert
+- Constat : diff relu. Ordre des règles correct (www en dur, puis vrais fichiers servis, puis 404 /assets, puis repli SPA) : /blade, /blade/tarifs et le rafraîchissement direct passent toujours par index.html ; en-têtes de sécurité, DirectorySlash Off et ErrorDocument inchangés ; sur Apache, FilesMatch s'applique au fichier final, donc aussi à index.html servi par réécriture et par ErrorDocument ; aucun fichier de public/ ne correspond au motif d'empreinte. Incertain sur LiteSpeed : prise en charge de [R=404] et application de FilesMatch après réécriture. Faibles : (1) le motif d'empreinte n'est pas limité à /assets/ (un futur public/xxx-abcdefgh.js recevrait le cache d'un an) ; (2) main.tsx retire la clé de rechargement à chaque chargement réussi : si un cache intermédiaire (CDN Hostinger, LSCache) sert encore l'ancien HTML, boucle de rechargements possible sur une page à la demande ; (3) Argus ne contrôle pas qu'un fichier sans empreinte reste sans `immutable`.
+- Preuve : public/.htaccess:18-27,41-51 ; src/main.tsx:7-12,24
+- Demande : après le push (accord de l'utilisateur), faire passer par Argus les contrôles déjà ajoutés, plus : `curl -sI` sur /blade/manifest.webmanifest et /robots.txt sans `immutable`, /assets/absent-AAAAAAAA.js en 404 avec `no-cache`, /blade/tarifs en 200 avec `no-cache` ; si LiteSpeed ignore [R=404] ou FilesMatch sur la page réécrite, revenir vers Cerbère. Facultatif : (1) limiter à /assets avec `<If "%{REQUEST_URI} =~ m#^/assets/#">` (Apache 2.4 ; à vérifier sous LiteSpeed) ; (2) garder dans sessionStorage l'horodatage du dernier rechargement et n'en refaire un qu'après 30 s au moins.

@@ -18,6 +18,10 @@
   RewriteCond %{REQUEST_FILENAME} -f
   RewriteRule ^ - [L]
 
+  # Un fichier absent de /assets (ancienne version du site) répond 404 au lieu de la
+  # page d'accueil : le navigateur voit l'erreur et src/main.tsx recharge la page une fois.
+  RewriteRule ^assets/ - [R=404,L]
+
   # Toutes les autres adresses, dossiers compris, sont des pages React Router.
   RewriteRule ^ index.html [L]
 </IfModule>
@@ -32,6 +36,18 @@
   Header always set Referrer-Policy "strict-origin-when-cross-origin"
   Header always set Strict-Transport-Security "max-age=31536000; includeSubDomains"
   Header always set Permissions-Policy "camera=(self), microphone=(), geolocation=(self), payment=(self)"
+</IfModule>
+
+# Cache : la page HTML est revalidée à chaque visite (ETag), pour qu'un visiteur reçoive
+# la nouvelle version dès la mise en ligne. Les fichiers de /assets portent une empreinte
+# dans leur nom (ex. BladeApp-ONiT_n7M.js) : ils ne changent jamais et se gardent un an.
+<IfModule mod_headers.c>
+  <FilesMatch "\.html$">
+    Header set Cache-Control "no-cache"
+  </FilesMatch>
+  <FilesMatch "-[A-Za-z0-9_-]{8}\.(js|css)$">
+    Header set Cache-Control "public, max-age=31536000, immutable"
+  </FilesMatch>
 </IfModule>
 
 ErrorDocument 403 /index.html

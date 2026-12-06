@@ -59,6 +59,11 @@ L'ancien domaine lcsbarber.com est abandonné : ne le contrôle pas et ne le sig
    en mode bureau (`resize_window` avec le preset `desktop`).
 3. **En-têtes de sécurité** (`curl -sI`) : X-Frame-Options, Content-Security-Policy,
    X-Content-Type-Options, Referrer-Policy, Strict-Transport-Security, Permissions-Policy.
+   Cache (règles dans `public/.htaccess`) : la page HTML (`/blade`, `/blade/tarifs`) porte
+   `Cache-Control: no-cache` ; un fichier JS de `/assets/` cité par la page porte
+   `max-age=31536000, immutable` ; un fichier inventé sous `/assets/` (ex. `/assets/absent-AAAAAAAA.js`)
+   répond 404, jamais 200. `/robots.txt` et `/blade/manifest.webmanifest` (fichiers sans empreinte)
+   ne doivent pas porter `immutable`. Hébergement LiteSpeed possible : si une de ces règles ne s'applique pas, signale-le.
 4. **Redirections** : `curl -s -o /dev/null -w '%{http_code} %{redirect_url}'` sur
    http://blade-hairstyle.com/blade/tarifs, https://www.blade-hairstyle.com/blade et
    https://www.blade-hairstyle.com/blade/tarifs?x=1. Attendu : 301 vers https://blade-hairstyle.com

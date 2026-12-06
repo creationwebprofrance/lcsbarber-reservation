@@ -2,11 +2,13 @@ import { createRoot } from "react-dom/client";
 import { entryPath, isBladePath } from "./blade/model";
 
 // After a new version is published, an already-open tab may ask for page files that no longer exist.
-// Reload once to fetch the current version instead of leaving a blank screen.
+// Reload once to fetch the current version instead of leaving a blank screen. The time of the last
+// reload is kept, so a cache still serving the old page cannot cause a reload loop (at most one per 30 s).
 const RELOAD_KEY = "app-chunk-reload";
 function reloadOnce() {
-  if (sessionStorage.getItem(RELOAD_KEY)) return false;
-  sessionStorage.setItem(RELOAD_KEY, "1");
+  const last = Number(sessionStorage.getItem(RELOAD_KEY) || 0);
+  if (Date.now() - last < 30000) return false;
+  sessionStorage.setItem(RELOAD_KEY, String(Date.now()));
   window.location.reload();
   return true;
 }
@@ -21,7 +23,8 @@ if (rootElement) {
   const root = createRoot(rootElement);
   const path = entryPath(window.location.pathname);
   if (path !== window.location.pathname) window.history.replaceState(null, "", path + window.location.search + window.location.hash);
-  const loaded = () => sessionStorage.removeItem(RELOAD_KEY);
+  // The reload time is kept after a successful load: removing it would allow a loop of reloads.
+  const loaded = () => undefined;
   const failed = (error: unknown) => {
     console.error("App failed to load", error);
     if (reloadOnce()) return;
