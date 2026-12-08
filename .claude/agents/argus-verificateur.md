@@ -33,7 +33,8 @@ L'ancien domaine lcsbarber.com est abandonné : ne le contrôle pas et ne le sig
 
 ## Ce que tu contrôles
 
-1. **Pages** : /blade, /blade/tarifs et chaque lien du menu et du pied de page, puis /auth,
+1. **Pages** : la racine `/` (doit ouvrir BLADE : `entryPath` dans `src/blade/model.ts`), /blade,
+   /blade/tarifs et chaque lien du menu et du pied de page, puis /auth,
    /mot-de-passe-oublie, /cgv, /cgv-abonnement, /mentions-legales, /politique-de-confidentialite,
    /droit-de-retractation, puis /blade/desinscription?t=00000000-0000-4000-8000-000000000000
    (doit proposer « Me désinscrire » sans rien envoyer tant qu'on ne clique pas ; ne clique jamais).

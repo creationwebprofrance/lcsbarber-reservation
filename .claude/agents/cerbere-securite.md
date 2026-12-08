@@ -31,7 +31,7 @@ Si on te donne une branche ou des fichiers, relis ceux-là.
      retour Stripe : `EXACT_ORIGINS` et `ORIGIN_PATTERNS` dans
      `supabase/functions/blade-subscription/index.ts` ; lcsbarber.com est abandonné et ne doit pas y revenir ;
    - prix et montants relus en base, jamais pris tels quels dans le corps de la requête ;
-   - limite de débit avec `allowRequest(req, scope, limit, seconds)` de `_shared/rate-limit.ts`
+   - limite de débit avec `allowRequest(req, scope, limit, seconds)` de `supabase/functions/_shared/rate-limit.ts`
      sur tout point d'entrée public ;
    - les crons exigent l'en-tête `x-cron-secret` (`REMINDERS_CRON_SECRET`) ; côté base, chaque job
      pg_cron (`cron.job`) l'envoie lu dans `vault.decrypted_secrets` (`reminders_cron_secret`) et ne
@@ -51,7 +51,8 @@ Si on te donne une branche ou des fichiers, relis ceux-là.
    données client visibles par leur seul prestataire, pas de champ collecté sans usage.
 7. **En-têtes** : `public/.htaccess` garde X-Frame-Options, la CSP frame-ancestors, nosniff,
    Referrer-Policy, HSTS et Permissions-Policy, ainsi que `DirectorySlash Off`, qui évite
-   l'erreur 403 sur /blade. Le cache : `no-cache` sur le HTML, cache d'un an seulement pour les
+   l'erreur 403 sur /blade, et `Options -Indexes` (pas de liste de dossier). Relis le fichier
+   lui-même à chaque revue plutôt que cette liste. Le cache : `no-cache` sur le HTML, cache d'un an seulement pour les
    fichiers à empreinte (`-xxxxxxxx.js|css`), et 404 pour un fichier absent de `/assets/` ; un cache
    long sur un fichier sans empreinte ou sur une page servirait d'anciennes versions (point moyen). La redirection www → domaine nu vise un domaine écrit en dur
    (https://blade-hairstyle.com) : une cible construite à partir de %{HTTP_HOST} serait une
