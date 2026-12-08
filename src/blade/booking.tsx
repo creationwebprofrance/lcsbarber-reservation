@@ -9,7 +9,7 @@ import { DOMICILE_ADDRESS, DOMICILE_OFFERS, PHONE_OK, allowedModes, checkAnswers
 import { RequestSlot } from './requests';
 import { DepositButton } from './live';
 import { pageOf, usePublicPage, type PublicPage } from './customization-data';
-import { BrandScope } from './brand';
+import { BrandScope, ServiceGroups } from './brand';
 
 const STEP_LABEL: Record<StepKey, string> = { service: 'Prestation', place: 'Lieu', date: 'Date', time: 'Horaire', recap: 'Récapitulatif' };
 
@@ -125,9 +125,9 @@ function BookingFlow({ data, initialService }: { data: PublicPage; initialServic
     <div className="blade-two-columns">
       <Section title={STEP_LABEL[step]}>
         {step === 'service' && (!data.services.length ? <EmptyState icon="scissors" title="Aucune prestation disponible" compact/> :
-          <div className="blade-choices">{data.services.map(s => { const ok = offeredHere(s, mode); return <button type="button" key={s.id} disabled={!ok} className={`blade-choice ${service?.id === s.id ? 'active' : ''}`} aria-pressed={service?.id === s.id} onClick={() => { setService(s); next('service'); }}>
+          <ServiceGroups data={data}>{list => <div className="blade-choices">{list.map(s => { const ok = offeredHere(s, mode); return <button type="button" key={s.id} disabled={!ok} className={`blade-choice ${service?.id === s.id ? 'active' : ''}`} aria-pressed={service?.id === s.id} onClick={() => { setService(s); next('service'); }}>
             <strong>{s.name}</strong>{s.description && <small>{s.description}</small>}<span>{ok ? `${fmtPrice(priceOf(s))} · ${s.duration_minutes} min` : 'Non proposé pour ce lieu'}</span>
-          </button>; })}</div>)}
+          </button>; })}</div>}</ServiceGroups>)}
 
         {step === 'place' && <>
           <div className="blade-choices">

@@ -6,7 +6,7 @@ import type { SlotRequestInput } from './request-model';
 import type { ProviderAccount } from './provider-admin-model';
 import { supabase } from '@/integrations/supabase/client';
 
-export type Service = { id: string; name: string; description: string | null; price: number; duration_minutes: number };
+export type Service = { id: string; name: string; description: string | null; price: number; duration_minutes: number; category_id?: string | null };
 export type Review = { id: string; client_name: string; rating: number; comment: string | null; created_at: string };
 export type Booking = { id: string; client_name: string; client_email: string; appointment_date: string; appointment_time: string; status: string; total_price: number; client_address: string | null; provider_id?: string | null; deposit_paid?: boolean; services: { name: string } | null };
 export type Client = { id: string; name: string; email: string; phone: string | null; address: string | null };
@@ -33,7 +33,7 @@ export type ProviderClient = Client & { is_blacklisted: boolean; unpaid_amount: 
 export type ProviderBooking = Booking & { client_id: string | null; city_normalized: string | null; client_phone: string; notes: string | null };
 export type ProviderWork = { id: string; name: string; client_name: string | null; client_id: string | null; booking_id: string | null; amount: number; prestation_date: string; notes: string | null };
 export type ProviderTemplate = { id: string; template_type: string; subject: string; html_content: string };
-export type ProviderBundle = { provider_id: string; services: ProviderService[]; pricing: { id:string; setting_key:string; setting_value:number }[]; clients: ProviderClient[]; bookings: ProviderBooking[]; work: ProviderWork[]; templates: ProviderTemplate[]; merges: { merged_email:string; target_email:string; original_client_name:string }[] };
+export type ProviderBundle = { provider_id: string; services: ProviderService[]; categories?: import('./service-categories-model').ServiceCategory[]; pricing: { id:string; setting_key:string; setting_value:number }[]; clients: ProviderClient[]; bookings: ProviderBooking[]; work: ProviderWork[]; templates: ProviderTemplate[]; merges: { merged_email:string; target_email:string; original_client_name:string }[] };
 export function useProviderData(refresh = 0) {
   const { session, isAdmin: legacyAdmin, provider, ready } = useSession();
   const isAdmin = provider?.status === 'active';
@@ -49,6 +49,20 @@ export async function saveProviderRecord(providerId: string, entity: string, id:
   const { error } = await (supabase as SupabaseClient).rpc('blade_save_record', { p_provider: providerId, p_entity: entity, p_id: id, p_values: values });
   if (error) throw new Error(error.message);
 }
+// Catégories de prestations : écrites seulement par les RPC propriétaires (supabase/staged/categories-prestations).
+async function categoryRpc(fn: string, args: Record<string, unknown>) {
+  const { data, error } = await (supabase as SupabaseClient).rpc(fn, args);
+  if (error) {
+    if (error.code === 'PGRST202') throw new Error('Les catégories ne sont pas encore activées.');
+    if (/Category exists/.test(error.message)) throw new Error('Cette catégorie existe déjà.');
+    if (/Category limit reached/.test(error.message)) throw new Error('Tu as atteint la limite de 30 catégories.');
+    throw new Error('Enregistrement impossible. Réessaie.');
+  }
+  return data;
+}
+export const saveServiceCategory = (id: string | null, name: string) => categoryRpc('blade_save_service_category', { p_id: id, p_name: name }) as Promise<string>;
+export const deleteServiceCategory = (id: string) => categoryRpc('blade_delete_service_category', { p_id: id });
+export const reorderServiceCategories = (ids: string[]) => categoryRpc('blade_reorder_service_categories', { p_ids: ids });
 export function useProviderVehicle(refresh = 0) {
   const { session, provider } = useSession();
   const isAdmin = provider?.status === 'active';
