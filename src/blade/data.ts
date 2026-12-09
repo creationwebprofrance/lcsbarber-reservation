@@ -317,11 +317,18 @@ export async function requestClientReview(bookingId: string): Promise<'sent' | '
 }
 /** Informations demandées à l'inscription d'un prestataire (lisibles par lui et par le superadmin seulement). */
 export type ProviderSignup = { displayName: string; firstName: string; lastName: string; phone: string; instagram: string; snapchat: string; tiktok: string };
-export async function registerProvider(v: ProviderSignup) {
+export async function registerProvider(v: ProviderSignup, trades: import('./trades-model').Trade[] = []) {
   const handle = (x: string) => x.trim().replace(/^@+/, '') || null;
   await rpc('blade_register_provider', { p_display_name: v.displayName.trim(), p_first_name: v.firstName.trim(), p_last_name: v.lastName.trim(), p_phone: v.phone.trim(), p_instagram: handle(v.instagram), p_snapchat: handle(v.snapchat), p_tiktok: handle(v.tiktok) });
+  // Métier enregistré avant le rafraîchissement du compte (qui quitte la page d'inscription) ; un échec n'annule pas l'inscription.
+  if (trades.length) await rpc('blade_set_my_trades', { p_trades: trades }).catch(() => undefined);
   clearProIntent();
   await notifyBlade({ event: 'provider_registered' });
+  refreshAccount();
+}
+/** Métiers du prestataire connecté (blade_set_my_trades : seulement sa propre ligne, valeurs contrôlées par le serveur). */
+export async function setMyTrades(trades: import('./trades-model').Trade[]) {
+  await rpc('blade_set_my_trades', { p_trades: trades });
   refreshAccount();
 }
 export async function updateOwnProvider(displayName: string, revolut: string, stripe: string) {

@@ -5,6 +5,7 @@ export type ProviderAccount = {
   id: string; status: ProviderStatus; display_name: string | null; email: string | null;
   opt_payment_links: boolean; opt_auto_emails: boolean; opt_searchable: boolean;
   revolut_url: string | null; stripe_link_url: string | null; created_at: string;
+  trades?: string[];
 };
 
 export const REVOLUT_LINK = /^https:\/\/(www\.)?revolut\.me\/[A-Za-z0-9._-]{1,64}(\/[A-Za-z0-9._-]{1,32})?\/?$/;

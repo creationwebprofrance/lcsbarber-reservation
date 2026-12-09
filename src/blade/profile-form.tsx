@@ -3,7 +3,8 @@ import { useEffect, useId, useState, type FormEvent, type ReactNode } from 'reac
 import { Link } from 'react-router-dom';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { supabase } from '@/integrations/supabase/client';
-import { updateOwnProvider, useSession } from './data';
+import { setMyTrades, updateOwnProvider, useSession } from './data';
+import { TRADES, TRADE_KEYS, cleanTrades, type Trade } from './trades-model';
 import { pageOf, savePage, usePublicPage, useAsync } from './customization-data';
 import { BladeButton, Section, Icon, ArrowRight } from './common';
 
@@ -113,8 +114,13 @@ export function ProProfileForm() {
   const current = page.data && provider && page.data.provider_id === provider.id ? pageOf(page.data) : null;
   const [biz, setBiz] = useState({ name: '', bio: '', city: '', salon_address: '' });
   useEffect(() => { if (provider) setBiz(b => ({ ...b, name: provider.display_name ?? '' })); }, [provider?.id, provider?.display_name]);
+  const savedTrades = cleanTrades(provider?.trades);
+  const [trades, setTrades] = useState<Trade[]>(savedTrades);
+  useEffect(() => { setTrades(cleanTrades(provider?.trades)); }, [provider?.id, (provider?.trades ?? []).join(',')]);
+  const toggleTrade = (t: Trade) => setTrades(l => l.includes(t) ? l.filter(x => x !== t) : TRADE_KEYS.filter(k => k === t || l.includes(k)));
   useEffect(() => { if (current) setBiz(b => ({ ...b, bio: current.bio ?? '', city: current.city ?? '', salon_address: current.salon_address ?? '' })); }, [page.data]);
   const { busy, message, error, submit } = useSubmit(async () => {
+    if (provider && trades.join(',') !== savedTrades.join(',')) await setMyTrades(trades);
     await saveMyProfile(draft);
     if (!provider) return;
     if (biz.name.trim() && biz.name.trim() !== (provider.display_name ?? '')) {
@@ -126,7 +132,7 @@ export function ProProfileForm() {
   if (loading) return <p role="status">Chargement…</p>;
   if (!session) return <NeedLogin space="pro" />;
   const b = (p: Partial<typeof biz>) => setBiz(x => ({ ...x, ...p }));
-  return <form onSubmit={e => submit(e, () => check(draft) || (provider && !biz.name.trim() ? 'Le nom de l’activité est obligatoire.' : ''))}>
+  return <form onSubmit={e => submit(e, () => check(draft) || (provider && !biz.name.trim() ? 'Le nom de l’activité est obligatoire.' : '') || (provider && !trades.length ? 'Choisis au moins un métier.' : ''))}>
     <Section title="Identité et activité"><div className="blade-fields">
       <Text label="Prénom" value={draft.first_name} max={80} onChange={v => set({ first_name: v })} />
       <Text label="Nom" value={draft.last_name} max={80} onChange={v => set({ last_name: v })} />
@@ -135,6 +141,9 @@ export function ProProfileForm() {
       <Text label="Téléphone" kind="tel" value={draft.phone} max={30} onChange={v => set({ phone: v })} />
       {provider && <Text label="Présentation" kind="textarea" full value={biz.bio} max={600} onChange={v => b({ bio: v })} />}
     </div></Section>
+    {provider && <Section title="Ton métier"><fieldset className="blade-trades" aria-label="Ton métier">
+      {TRADE_KEYS.map(t => <label key={t} className="blade-checkbox"><input type="checkbox" checked={trades.includes(t)} onChange={() => toggleTrade(t)} />{TRADES[t]}</label>)}
+    </fieldset><p className="blade-note">Un ou plusieurs. Les clients te trouvent dans l’onglet correspondant de la recherche (Barbers, Coiffeuses, Lockticien(ne)s).</p></Section>}
     <Section title="Photos et logo"><p className="blade-note">Ton logo, ta photo de couverture et ta galerie se gèrent dans la personnalisation de ton profil.</p><BladeButton asChild><Link to="/blade/pro/personnalisation"><Icon name="palette" />Gérer mes photos</Link></BladeButton></Section>
     <div className="blade-two-columns">
       <Section title="Disponibilités"><p className="blade-note">Tes horaires et tes créneaux se règlent dans l’agenda.</p><Link className="blade-text-link" to="/blade/pro/agenda">Ouvrir l’agenda <ArrowRight size={16} /></Link></Section>

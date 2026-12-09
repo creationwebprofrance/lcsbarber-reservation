@@ -1456,3 +1456,7 @@ html[data-blade-theme=dark] .blade-app,html[data-blade-theme=dark] .blade-modal{
 .blade-cat-actions{display:flex;gap:6px;flex-wrap:wrap}
 .blade-cat-add{display:flex;align-items:flex-end;gap:8px;flex-wrap:wrap}.blade-cat-add>:first-child{flex:1;min-width:180px}
 .blade-discovery-modes .blade-tabs .blade-button{flex:1 1 auto}@media(max-width:767px){.blade-discovery-modes .blade-tabs .blade-button{padding-left:6px;padding-right:6px}}
+/* Choix du métier (inscription et profil pro) */
+.blade-trades{border:0;margin:0;padding:0;display:flex;flex-wrap:wrap;gap:8px 20px;align-items:center}
+.blade-trades legend{font-weight:600;margin-bottom:8px;padding:0}.blade-trades legend small{font-weight:400;color:hsl(var(--muted-foreground))}
+.blade-trades .blade-note{flex-basis:100%;margin:0}

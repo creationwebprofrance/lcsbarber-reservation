@@ -3,6 +3,7 @@ import { useState, type FormEvent } from 'react';
 import { Link, Navigate, useNavigate } from 'react-router-dom';
 import { BladeButton, BladeLogo, EmptyState } from './common';
 import { dropProIntent, registerProvider, useSession, type ProviderSignup } from './data';
+import { TRADES, TRADE_KEYS, type Trade } from './trades-model';
 
 const PHONE = /^\+?[0-9][0-9 .-]{6,18}[0-9]$/;
 const HANDLE = /^@?[A-Za-z0-9._]{1,30}$/;
@@ -13,6 +14,8 @@ export function BecomeProvider() {
   const [form, setForm] = useState<ProviderSignup>({ displayName: '', firstName: '', lastName: '', phone: '', instagram: '', snapchat: '', tiktok: '' });
   const set = (k: keyof ProviderSignup) => (e: React.ChangeEvent<HTMLInputElement>) => setForm(f => ({ ...f, [k]: e.target.value }));
   const [busy, setBusy] = useState(false); const [error, setError] = useState('');
+  const [trades, setTrades] = useState<Trade[]>([]);
+  const toggle = (t: Trade) => setTrades(l => l.includes(t) ? l.filter(x => x !== t) : TRADE_KEYS.filter(k => k === t || l.includes(k)));
   const navigate = useNavigate();
   const asClient = async () => { setBusy(true); await dropProIntent(); navigate('/blade/client', { replace: true }); };
   if (!ready) return null;
@@ -22,13 +25,14 @@ export function BecomeProvider() {
     // Contrôles indicatifs : le serveur (blade_register_provider) refait les mêmes vérifications.
     const v = form.displayName.trim();
     if (v.length < 2 || v.length > 80) { setError('Indique un nom affiché entre 2 et 80 caractères.'); return; }
+    if (!trades.length) { setError('Choisis au moins un métier.'); return; }
     if (!form.firstName.trim() || !form.lastName.trim()) { setError('Indique ton prénom et ton nom.'); return; }
     if (!PHONE.test(form.phone.trim()) || form.phone.replace(/\D/g, '').length < 8 || form.phone.replace(/\D/g, '').length > 15) { setError('Indique un numéro de téléphone valide.'); return; }
     for (const [k, label] of [['instagram', 'Instagram'], ['snapchat', 'Snapchat'], ['tiktok', 'TikTok']] as const) {
       const h = form[k].trim(); const snap = k === 'snapchat'; if (h && !(snap ? SNAP_HANDLE : HANDLE).test(h)) { setError(`Pseudo ${label} invalide : lettres, chiffres, point${snap ? ', tiret' : ''} ou tiret bas (30 caractères au plus).`); return; }
     }
     setBusy(true); setError('');
-    try { await registerProvider(form); } catch (err) { setError(err instanceof Error ? err.message : 'Inscription impossible'); } finally { setBusy(false); }
+    try { await registerProvider(form, trades); } catch (err) { setError(err instanceof Error ? err.message : 'Inscription impossible'); } finally { setBusy(false); }
   }
   return <div className="blade-app"><main className="blade-main" id="blade-content">
     <BladeLogo/>
@@ -42,6 +46,10 @@ export function BecomeProvider() {
           </div>
           <label className="blade-field"><span>Téléphone</span><input type="tel" value={form.phone} onChange={set('phone')} autoComplete="tel" inputMode="tel" placeholder="06 12 34 56 78" required maxLength={20}/></label>
           <label className="blade-field"><span>Nom affiché aux clients</span><input value={form.displayName} onChange={set('displayName')} placeholder={firstName ? `${firstName} Coiffure` : 'Ton nom ou ton salon'} required minLength={2} maxLength={80}/></label>
+          <fieldset className="blade-trades"><legend>Ton métier <small>(un ou plusieurs)</small></legend>
+            {TRADE_KEYS.map(t => <label key={t} className="blade-checkbox"><input type="checkbox" checked={trades.includes(t)} onChange={() => toggle(t)}/>{TRADES[t]}</label>)}
+            <p className="blade-note">Les clients te trouvent dans l’onglet correspondant de la recherche.</p>
+          </fieldset>
           <fieldset className="blade-fields blade-socials"><legend>Réseaux sociaux (facultatif)</legend>
             <label className="blade-field"><span>Instagram</span><input value={form.instagram} onChange={set('instagram')} placeholder="@tonpseudo" autoCapitalize="none" spellCheck={false} maxLength={31}/></label>
             <label className="blade-field"><span>Snapchat</span><input value={form.snapchat} onChange={set('snapchat')} placeholder="@tonpseudo" autoCapitalize="none" spellCheck={false} maxLength={31}/></label>
