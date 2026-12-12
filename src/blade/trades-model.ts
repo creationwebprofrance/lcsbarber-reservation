@@ -24,3 +24,6 @@ export const NO_TRADE_RESULT: Record<Trade, string> = {
   coiffure: 'Aucune coiffeuse ni aucun coiffeur pour l’instant dans ce secteur',
   locks: 'Aucun·e lockticien·ne pour l’instant dans ce secteur',
 };
+
+/** Métier dont la vidéo illustre la confirmation : le premier déclaré, barber par défaut. */
+export const heroTradeOf = (trades: unknown): Trade => cleanTrades(trades)[0] ?? 'barber';

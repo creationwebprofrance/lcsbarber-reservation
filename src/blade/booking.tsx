@@ -8,8 +8,9 @@ import { bladeBooking, fmtDate, fmtPrice, useAvailability, useSession, type Book
 import { DOMICILE_ADDRESS, DOMICILE_OFFERS, PHONE_OK, allowedModes, checkAnswers, modeLabel, stepsFor, type Mode, type StepKey } from '../../supabase/functions/_shared/blade-booking-rules';
 import { RequestSlot } from './requests';
 import { DepositButton } from './live';
-import { pageOf, usePublicPage, type PublicPage } from './customization-data';
-import { BrandScope, ServiceGroups } from './brand';
+import { pageOf, useMediaUrls, usePublicPage, type PublicPage } from './customization-data';
+import { BrandLogo, BrandScope, ServiceGroups } from './brand';
+import { heroTradeOf } from './trades-model';
 
 const STEP_LABEL: Record<StepKey, string> = { service: 'Prestation', place: 'Lieu', date: 'Date', time: 'Horaire', recap: 'Récapitulatif' };
 
@@ -104,7 +105,7 @@ function BookingFlow({ data, initialService }: { data: PublicPage; initialServic
     setSending(true); setSendError(null);
     try {
       const r = await bladeBooking<BookingCreated>({ action: 'create', service_id: service.id, mode, date, time, address: addressOk, name: name.trim(), phone: phone.trim(), notes: notes.trim() || undefined, answers, rules_ack: rulesAck });
-      navigate(`/blade/client/confirmation?rdv=${r.booking_id}&statut=${r.status}&acompte=${r.deposit}&total=${r.total}`);
+      navigate(`/blade/client/confirmation?rdv=${r.booking_id}&statut=${r.status}&acompte=${r.deposit}&total=${r.total}&pro=${data.provider_id}`);
     } catch (err) { setSendError((err as Error).message); if (/créneau/i.test((err as Error).message)) { setTime(null); setStep('time'); } }
     finally { setSending(false); }
   }
@@ -188,14 +189,22 @@ function BookingFlow({ data, initialService }: { data: PublicPage; initialServic
 /** Old recap route now lives inside the booking flow. */
 export function Recap() { return <Navigate to="/blade/client/reserver" replace/>; }
 
-/** En-tête animé de la confirmation : boucle vidéo (image fixe si l'utilisateur réduit les animations) et coche qui se dessine. */
-function ConfirmHero({ done }: { done: boolean }) {
+/** En-tête animé de la confirmation : boucle vidéo du métier du pro (image fixe si l'utilisateur réduit les animations),
+ *  son logo et une coche qui se dessine. Le pro vient de ?pro= (identifiant public) ; sans lui, vidéo barber sans logo. */
+function ConfirmHero({ done, pro }: { done: boolean; pro: string | null }) {
+  const page = usePublicPage(pro);
+  const settings = page.data ? pageOf(page.data) : null;
+  const urls = useMediaUrls([settings?.logo_path]);
+  const trade = heroTradeOf(page.data?.trades);
   // Vidéo (4,7 Mo) seulement sur grand écran, sans économie de données ni animations réduites ; sinon l'image fixe.
   const still = typeof window === 'undefined' || !!window.matchMedia?.('(prefers-reduced-motion: reduce)').matches || !window.matchMedia?.('(min-width: 768px)').matches
     || !!(navigator as Navigator & { connection?: { saveData?: boolean } }).connection?.saveData;
   return <div className="blade-confirm-hero" aria-hidden="true">
-    {still ? <img src="/blade/confirmation.jpg" alt=""/> : <video src="/blade/confirmation.mp4" poster="/blade/confirmation.jpg" muted loop autoPlay playsInline preload="metadata"/>}
-    {done && <svg className="blade-confirm-check" viewBox="0 0 52 52"><circle cx="26" cy="26" r="24"/><path d="M15 27l7 7 15-16"/></svg>}
+    {still ? <img src={`/blade/metiers/${trade}.jpg`} alt=""/> : <video key={trade} src={`/blade/metiers/${trade}.mp4`} poster={`/blade/metiers/${trade}.jpg`} muted loop autoPlay playsInline preload="metadata"/>}
+    <div className="blade-confirm-brand">
+      {page.data && <span className="blade-confirm-logo"><BrandLogo url={settings?.logo_path ? urls[settings.logo_path] : undefined} name={page.data.name} logoStyle={settings?.logo_style}/><strong>{page.data.name}</strong></span>}
+      {done && <svg className="blade-confirm-check" viewBox="0 0 52 52"><circle cx="26" cy="26" r="24"/><path d="M15 27l7 7 15-16"/></svg>}
+    </div>
   </div>;
 }
 
@@ -204,7 +213,8 @@ export function Confirmation() {
   const id = p.get('rdv'); const status = p.get('statut'); const deposit = Number(p.get('acompte') || 0); const total = Number(p.get('total') || 0);
   if (!id) return <><PageHeading title="Confirmation"/><EmptyState title="Aucune réservation à confirmer" action={<BladeButton asChild variant="default"><Link to="/blade/client/reserver">Réserver</Link></BladeButton>}/></>;
   const pending = status === 'pending';
-  return <><ConfirmHero done={!pending}/><PageHeading title={pending ? 'Réservation enregistrée' : 'Rendez-vous confirmé'} description={pending ? 'Il reste à régler l’acompte.' : 'À bientôt !'}/>
+  const pro = p.get('pro');
+  return <><ConfirmHero done={!pending} pro={pro && /^[0-9a-f-]{36}$/i.test(pro) ? pro : null}/><PageHeading title={pending ? 'Réservation enregistrée' : 'Rendez-vous confirmé'} description={pending ? 'Il reste à régler l’acompte.' : 'À bientôt !'}/>
     <Section title={pending ? 'Acompte à régler' : 'C’est noté'}>
       <p>Total : <strong>{fmtPrice(total)}</strong>{pending && <> · Acompte : <strong>{fmtPrice(deposit)}</strong></>}</p>
       {pending ? <><p className="blade-note">Ton rendez-vous sera confirmé dès que le professionnel aura reçu l’acompte.</p><DepositButton bookingId={id}/></> : <p className="blade-note">Tu recevras un email de confirmation.</p>}

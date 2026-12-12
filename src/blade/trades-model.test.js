@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test';
-import { cleanTrades, matchesTrade, tradeOfTab, SEARCH_TRADE_TABS } from './trades-model';
+import { cleanTrades, heroTradeOf, matchesTrade, tradeOfTab, SEARCH_TRADE_TABS } from './trades-model';
 
 describe('métiers des prestataires', () => {
   test('les onglets de recherche correspondent aux métiers', () => {
@@ -16,4 +16,12 @@ describe('métiers des prestataires', () => {
     expect(matchesTrade(['barber'], 'barber')).toBe(true);
     expect(matchesTrade(['barber'], 'locks')).toBe(false);
   });
+});
+
+test('heroTradeOf : premier métier déclaré, barber par défaut', () => {
+  expect(heroTradeOf(['locks', 'coiffure'])).toBe('coiffure');
+  expect(heroTradeOf(['locks'])).toBe('locks');
+  expect(heroTradeOf([])).toBe('barber');
+  expect(heroTradeOf(null)).toBe('barber');
+  expect(heroTradeOf(['wigs'])).toBe('barber');
 });
