@@ -1,5 +1,5 @@
 // Digital loyalty cards: provider program + cards, client cards, public card link.
-import { Fragment, useEffect, useRef, useState, type FormEvent } from 'react';
+import { Fragment, useEffect, useRef, useState, type CSSProperties, type FormEvent } from 'react';
 import { Link, useParams, useSearchParams } from 'react-router-dom';
 import { QRCodeSVG } from 'qrcode.react';
 import { BladeButton, EmptyState, Modal, PageHeading, Section, Plus } from './common';
@@ -112,10 +112,10 @@ export function LoyaltyCardView({ card, showQr = true }: { card: LoyaltyCard; sh
   return <BrandScope accent={card.accent_color} font={card.font_key}>
     <article className={`blade-loyalty-card blade-card-${design.key}`} style={design.texture ? { backgroundImage: `url(${design.texture})` } : undefined} aria-label={tf('loyCardOf', { name: card.provider_name })}>
       <div className="blade-loyalty-head"><BrandLogo url={card.logo_path ? urls[card.logo_path] : undefined} name={card.provider_name}/><div><h3>{card.provider_name}</h3><small>{card.program.name} · {card.client_name}</small></div></div>
-      <p><span className="blade-loyalty-points">{card.points}</span>{stamps ? <span className="blade-loyalty-goal"> / {stamps}</span> : null} {stamps > 1 || card.points > 1 || (language !== 'fr' && card.points !== 1) ? t('loyPoints') : t('loyPoint')}</p>
+      <p><span key={card.points} className="blade-loyalty-points blade-bump">{card.points}</span>{stamps ? <span className="blade-loyalty-goal"> / {stamps}</span> : null} {stamps > 1 || card.points > 1 || (language !== 'fr' && card.points !== 1) ? t('loyPoints') : t('loyPoint')}</p>
       {!card.program.active && <p>{t('loyPaused')}</p>}
       {ready.length > 0 && <p className="blade-loyalty-ready" role="status"><strong>{tf('loyCanGet', { reward: ready.map(r => r.label).join(', '), name: card.provider_name })}</strong></p>}
-      {stamps > 0 && <div className="blade-loyalty-stamps" aria-hidden="true">{Array.from({ length: stamps }, (_, i) => <span key={i} className={i < card.points ? 'on' : ''}/>)}</div>}
+      {stamps > 0 && <div className="blade-loyalty-stamps" aria-hidden="true">{Array.from({ length: stamps }, (_, i) => <span key={i} className={i < card.points ? 'on' : ''} style={{ '--i': i } as CSSProperties}/>)}</div>}
       {next && <>{!stamps && <div className="blade-loyalty-progress" aria-hidden="true"><span style={{ width: `${next.pct}%` }}/></div>}<small>{tf('loyMissing', { n: pts(next.missing), reward: next.reward.label })}</small></>}
       {rewards.length > 0 && <ul className="blade-loyalty-rewards">{rewards.map(r => <li key={r.id}><span>{r.label}</span><strong>{r.points} {t('loyPts')}{card.points >= r.points ? ` · ${t('loyAvailable')}` : ''}</strong></li>)}</ul>}
       <div className="blade-loyalty-foot"><small>{earn}</small><img src={design.light ? '/blade/logo-black.png' : '/blade/logo-white.png'} alt="BLADE" draggable={false}/></div>

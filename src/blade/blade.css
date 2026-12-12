@@ -1486,3 +1486,22 @@ html[data-blade-theme=dark] .blade-app,html[data-blade-theme=dark] .blade-modal{
 .blade-design-swatch.blade-card-signature{background-color:hsl(var(--blade-signature,17 27% 23%))}
 .blade-card-preview{pointer-events:none}
 @media(max-width:899px){.blade-card-editor-side{order:-1}}
+/* ---- Transitions et micro-animations (coupées par prefers-reduced-motion, règle globale .blade-app *) ---- */
+.blade-route{animation:blade-route-in .32s cubic-bezier(.2,.7,.2,1) both}
+@keyframes blade-route-in{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:none}}
+.blade-step-panel{animation:blade-step-in .28s cubic-bezier(.2,.7,.2,1) both}
+@keyframes blade-step-in{from{opacity:0;transform:translateX(14px)}to{opacity:1;transform:none}}
+.blade-button{transition:background .15s,transform .12s ease-out}
+.blade-button:active:not(:disabled){transform:scale(.97)}
+.blade-loyalty-stamps span.on{animation:blade-stamp .42s cubic-bezier(.3,1.6,.5,1) both;animation-delay:calc(var(--i,0) * 55ms)}
+@keyframes blade-stamp{from{transform:scale(.2);opacity:0}to{transform:none;opacity:1}}
+.blade-bump{display:inline-block;animation:blade-bump .45s cubic-bezier(.3,1.5,.5,1) both}
+@keyframes blade-bump{from{transform:scale(.6);opacity:.3}to{transform:none;opacity:1}}
+.blade-confirm-hero{position:relative;border-radius:16px;overflow:hidden;aspect-ratio:16/6;margin-bottom:24px;background:hsl(24 30% 10%)}
+.blade-confirm-hero video,.blade-confirm-hero img{width:100%;height:100%;object-fit:cover;display:block}
+.blade-confirm-check{position:absolute;left:6%;top:50%;width:72px;height:72px;transform:translateY(-50%);fill:none;stroke:hsl(40 50% 80%);stroke-width:2.5;stroke-linecap:round;stroke-linejoin:round}
+.blade-confirm-check circle{stroke-dasharray:151;stroke-dashoffset:151;animation:blade-draw .7s .2s ease-out forwards}
+.blade-confirm-check path{stroke-dasharray:40;stroke-dashoffset:40;animation:blade-draw .4s .8s ease-out forwards}
+@keyframes blade-draw{to{stroke-dashoffset:0}}
+@media(max-width:767px){.blade-confirm-hero{aspect-ratio:16/8}.blade-confirm-check{width:56px;height:56px}}
+@media(prefers-reduced-motion:reduce){.blade-confirm-check circle,.blade-confirm-check path{stroke-dashoffset:0}}

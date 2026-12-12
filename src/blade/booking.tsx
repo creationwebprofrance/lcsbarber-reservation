@@ -123,7 +123,7 @@ function BookingFlow({ data, initialService }: { data: PublicPage; initialServic
     {settings.welcome_message && <p className="blade-brand-welcome">{settings.welcome_message}</p>}
     <ol className="blade-steps">{steps.map((s, i) => <li key={s}><BladeButton aria-pressed={step === s} className={step === s ? 'active' : ''} disabled={!canOpen(s)} onClick={() => canOpen(s) && setStep(s)}><span>{i + 1}</span>{STEP_LABEL[s]}</BladeButton></li>)}</ol>
     <div className="blade-two-columns">
-      <Section title={STEP_LABEL[step]}>
+      <Section key={step} className="blade-step-panel" title={STEP_LABEL[step]}>
         {step === 'service' && (!data.services.length ? <EmptyState icon="scissors" title="Aucune prestation disponible" compact/> :
           <ServiceGroups data={data}>{list => <div className="blade-choices">{list.map(s => { const ok = offeredHere(s, mode); return <button type="button" key={s.id} disabled={!ok} className={`blade-choice ${service?.id === s.id ? 'active' : ''}`} aria-pressed={service?.id === s.id} onClick={() => { setService(s); next('service'); }}>
             <strong>{s.name}</strong>{s.description && <small>{s.description}</small>}<span>{ok ? `${fmtPrice(priceOf(s))} · ${s.duration_minutes} min` : 'Non proposé pour ce lieu'}</span>
@@ -188,12 +188,23 @@ function BookingFlow({ data, initialService }: { data: PublicPage; initialServic
 /** Old recap route now lives inside the booking flow. */
 export function Recap() { return <Navigate to="/blade/client/reserver" replace/>; }
 
+/** En-tête animé de la confirmation : boucle vidéo (image fixe si l'utilisateur réduit les animations) et coche qui se dessine. */
+function ConfirmHero({ done }: { done: boolean }) {
+  // Vidéo (4,7 Mo) seulement sur grand écran, sans économie de données ni animations réduites ; sinon l'image fixe.
+  const still = typeof window === 'undefined' || !!window.matchMedia?.('(prefers-reduced-motion: reduce)').matches || !window.matchMedia?.('(min-width: 768px)').matches
+    || !!(navigator as Navigator & { connection?: { saveData?: boolean } }).connection?.saveData;
+  return <div className="blade-confirm-hero" aria-hidden="true">
+    {still ? <img src="/blade/confirmation.jpg" alt=""/> : <video src="/blade/confirmation.mp4" poster="/blade/confirmation.jpg" muted loop autoPlay playsInline preload="metadata"/>}
+    {done && <svg className="blade-confirm-check" viewBox="0 0 52 52"><circle cx="26" cy="26" r="24"/><path d="M15 27l7 7 15-16"/></svg>}
+  </div>;
+}
+
 export function Confirmation() {
   const [p] = useSearchParams();
   const id = p.get('rdv'); const status = p.get('statut'); const deposit = Number(p.get('acompte') || 0); const total = Number(p.get('total') || 0);
   if (!id) return <><PageHeading title="Confirmation"/><EmptyState title="Aucune réservation à confirmer" action={<BladeButton asChild variant="default"><Link to="/blade/client/reserver">Réserver</Link></BladeButton>}/></>;
   const pending = status === 'pending';
-  return <><PageHeading title={pending ? 'Réservation enregistrée' : 'Rendez-vous confirmé'} description={pending ? 'Il reste à régler l’acompte.' : 'À bientôt !'}/>
+  return <><ConfirmHero done={!pending}/><PageHeading title={pending ? 'Réservation enregistrée' : 'Rendez-vous confirmé'} description={pending ? 'Il reste à régler l’acompte.' : 'À bientôt !'}/>
     <Section title={pending ? 'Acompte à régler' : 'C’est noté'}>
       <p>Total : <strong>{fmtPrice(total)}</strong>{pending && <> · Acompte : <strong>{fmtPrice(deposit)}</strong></>}</p>
       {pending ? <><p className="blade-note">Ton rendez-vous sera confirmé dès que le professionnel aura reçu l’acompte.</p><DepositButton bookingId={id}/></> : <p className="blade-note">Tu recevras un email de confirmation.</p>}
