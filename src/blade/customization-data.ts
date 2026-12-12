@@ -86,7 +86,7 @@ export function useMediaUrls(paths: (string | null | undefined)[]) {
 }
 
 // ---- Loyalty ----
-export type LoyaltyProgram = { active: boolean; name: string; kind: 'visits' | 'euros'; points_per_visit: number; points_per_euro: number; rewards: Reward[] };
+export type LoyaltyProgram = { active: boolean; name: string; kind: 'visits' | 'euros'; points_per_visit: number; points_per_euro: number; rewards: Reward[]; design?: string };
 export type LoyaltyEvent = { kind: string; delta: number; label: string | null; created_at: string };
 export type LoyaltyCard = { id: string; code: string; points: number; client_name: string; client_email: string | null; sent_at: string | null; provider_id: string; provider_name: string;
   accent_color: string; font_key: FontKey; logo_path: string | null; program: LoyaltyProgram; events: LoyaltyEvent[] };

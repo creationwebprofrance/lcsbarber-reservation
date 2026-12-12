@@ -5,6 +5,7 @@ import { QRCodeSVG } from 'qrcode.react';
 import { BladeButton, EmptyState, Modal, PageHeading, Section, Plus } from './common';
 import { Field, ProviderPage, Status } from './provider';
 import { getMyLoyaltyUsage, useSession, type ProviderClient } from './data';
+import { pageOf, usePublicPage } from './customization-data';
 import { availableRewards, codeFromScan, fill, lastUndoable, matchClients, nextReward, pointsForAmount, shortId, UNDO_PREFIX, type Reward } from './customization-model';
 import { addPoints, cardLink, findCard, googleWalletLink, syncWallet, syncWalletProgram, issueCard, loyaltyOverview, myCards, publicCard, redeemReward, saveProgram, scanLink, sendCardEmail, useAsync, useMediaUrls, type CardRow, type LoyaltyCard, type LoyaltyEvent, type LoyaltyProgram } from './customization-data';
 import { BrandLogo, BrandScope } from './brand';
@@ -13,6 +14,7 @@ import { nfcErrorText, nfcSupported, readNfcUrl, writeNfcUrl } from './nfc';
 import { PlanGate } from './plan';
 import { PreferenceControls, useBladePreferences } from './preferences';
 import type { TextKey } from './translations';
+import { CARD_DESIGNS, DESIGNS, PROGRAM_TEMPLATES, designOf, templateRewards, type CardDesign, type ProgramTemplate } from './loyalty-templates-model';
 
 /** Cartes utilisées et limite du plan (50 en Pro, null en Premium) ; le serveur refuse la 51e carte en Pro. */
 function LoyaltyQuota({ refresh }: { refresh: number }) {
@@ -106,8 +108,9 @@ export function LoyaltyCardView({ card, showQr = true }: { card: LoyaltyCard; sh
   const perEuro = Number(card.program.points_per_euro);
   const earn = card.program.kind === 'visits' ? tf('loyEarnVisit', { n: pts(card.program.points_per_visit) })
     : tf('loyEarnEuro', { n: `${perEuro.toLocaleString(language)} ${perEuro > 1 ? t('loyPoints') : t('loyPoint')}` });
+  const design = DESIGNS[designOf(card.program.design)];
   return <BrandScope accent={card.accent_color} font={card.font_key}>
-    <article className="blade-loyalty-card" aria-label={tf('loyCardOf', { name: card.provider_name })}>
+    <article className={`blade-loyalty-card blade-card-${design.key}`} style={design.texture ? { backgroundImage: `url(${design.texture})` } : undefined} aria-label={tf('loyCardOf', { name: card.provider_name })}>
       <div className="blade-loyalty-head"><BrandLogo url={card.logo_path ? urls[card.logo_path] : undefined} name={card.provider_name}/><div><h3>{card.provider_name}</h3><small>{card.program.name} · {card.client_name}</small></div></div>
       <p><span className="blade-loyalty-points">{card.points}</span>{stamps ? <span className="blade-loyalty-goal"> / {stamps}</span> : null} {stamps > 1 || card.points > 1 || (language !== 'fr' && card.points !== 1) ? t('loyPoints') : t('loyPoint')}</p>
       {!card.program.active && <p>{t('loyPaused')}</p>}
@@ -115,7 +118,7 @@ export function LoyaltyCardView({ card, showQr = true }: { card: LoyaltyCard; sh
       {stamps > 0 && <div className="blade-loyalty-stamps" aria-hidden="true">{Array.from({ length: stamps }, (_, i) => <span key={i} className={i < card.points ? 'on' : ''}/>)}</div>}
       {next && <>{!stamps && <div className="blade-loyalty-progress" aria-hidden="true"><span style={{ width: `${next.pct}%` }}/></div>}<small>{tf('loyMissing', { n: pts(next.missing), reward: next.reward.label })}</small></>}
       {rewards.length > 0 && <ul className="blade-loyalty-rewards">{rewards.map(r => <li key={r.id}><span>{r.label}</span><strong>{r.points} {t('loyPts')}{card.points >= r.points ? ` · ${t('loyAvailable')}` : ''}</strong></li>)}</ul>}
-      <div className="blade-loyalty-foot"><small>{earn}</small><img src="/blade/logo-white.png" alt="BLADE" draggable={false}/></div>
+      <div className="blade-loyalty-foot"><small>{earn}</small><img src={design.light ? '/blade/logo-black.png' : '/blade/logo-white.png'} alt="BLADE" draggable={false}/></div>
       {showQr && <><div className="blade-loyalty-qr"><QRCodeSVG value={scanLink(card.code)} size={168} marginSize={1} title={t('loyQrTitle')}/></div><small className="blade-center">{tf('loyShowQr', { name: card.provider_name })}</small></>}
     </article>
     {showQr && card.program.active && <GoogleWalletButton code={card.code}/>}
@@ -158,9 +161,9 @@ export function PublicLoyaltyCard() {
 }
 
 // ---------------- Provider ----------------
-export function ProLoyalty() { return <ProviderPage title="Fidélité">{data => <PlanGate need="pro" feature="La carte de fidélité"><LoyaltyBody clients={data.clients}/></PlanGate>}</ProviderPage>; }
+export function ProLoyalty() { return <ProviderPage title="Fidélité">{data => <PlanGate need="pro" feature="La carte de fidélité"><LoyaltyBody clients={data.clients} providerId={data.provider_id}/></PlanGate>}</ProviderPage>; }
 
-function LoyaltyBody({ clients }: { clients: ProviderClient[] }) {
+function LoyaltyBody({ clients, providerId }: { clients: ProviderClient[]; providerId: string }) {
   const [refresh, setRefresh] = useState(0);
   const ov = useAsync(() => loyaltyOverview(), [refresh]);
   const [params, setParams] = useSearchParams();
@@ -178,7 +181,7 @@ function LoyaltyBody({ clients }: { clients: ProviderClient[] }) {
   const allCards = ov.data?.cards ?? [];
   const cards = allCards.filter(c => `${c.client_name} ${c.client_email}`.toLowerCase().includes(q.toLowerCase()));
   const firstReward = Math.min(...(program?.rewards ?? []).map(r => r.points).filter(p => p > 0));
-  const programForm = <Section key="program" title="Ma carte fidélité"><ProgramForm program={program} onSaved={() => setRefresh(n => n + 1)}/></Section>;
+  const programForm = <Section key="program" title="Ma carte fidélité"><ProgramForm program={program} providerId={providerId} onSaved={() => setRefresh(n => n + 1)}/></Section>;
   const updated = (c: LoyaltyCard) => { setSelected(c); setRefresh(n => n + 1); };
   return <>
     {!program?.active && programForm}
@@ -198,23 +201,63 @@ function LoyaltyBody({ clients }: { clients: ProviderClient[] }) {
   </>;
 }
 
-function ProgramForm({ program, onSaved }: { program: LoyaltyProgram | null; onSaved: () => void }) {
+/** Aperçu en direct de la carte, avec le nom, la couleur et le logo du profil public. */
+function CardPreview({ providerId, program, points }: { providerId: string; program: LoyaltyProgram; points: number }) {
+  const page = usePublicPage(providerId);
+  const p = page.data ? pageOf(page.data) : null;
+  const card: LoyaltyCard = { id: 'apercu', code: '0'.repeat(64), points, client_name: 'Camille', client_email: null, sent_at: null, provider_id: providerId,
+    provider_name: page.data?.name ?? 'Ton salon', accent_color: p?.accent_color ?? '#4B342B', font_key: p?.font_key ?? 'classique', logo_path: p?.logo_path ?? null, program, events: [] };
+  return <div className="blade-card-preview" aria-label="Aperçu de la carte"><LoyaltyCardView card={card} showQr={false}/></div>;
+}
+
+/** Choix de l'apparence : une vignette par modèle. */
+function DesignPicker({ value, onChange }: { value: CardDesign; onChange: (d: CardDesign) => void }) {
+  return <div className="blade-design-picker" role="radiogroup" aria-label="Apparence de la carte">
+    {CARD_DESIGNS.map(k => { const d = DESIGNS[k]; return <button key={k} type="button" role="radio" aria-checked={value === k} className={`blade-design-option ${value === k ? 'active' : ''}`} onClick={() => onChange(k)}>
+      <span className={`blade-design-swatch blade-card-${k}`} style={d.texture ? { backgroundImage: `url(${d.texture})` } : undefined} aria-hidden="true"/>
+      <strong>{d.label}</strong><small>{d.hint}</small>
+    </button>; })}
+  </div>;
+}
+
+export function ProgramForm({ program, providerId, onSaved }: { program: LoyaltyProgram | null; providerId: string; onSaved: () => void }) {
   const [active, setActive] = useState(program?.active ?? true);
   const [name, setName] = useState(program?.name ?? 'Carte fidélité');
   const [kind, setKind] = useState<'visits' | 'euros'>(program?.kind ?? 'visits');
   const [ppv, setPpv] = useState(String(program?.points_per_visit ?? 1));
   const [ppe, setPpe] = useState(String(program?.points_per_euro ?? 1));
   const [rewards, setRewards] = useState<Reward[]>(program?.rewards?.length ? program.rewards : [{ id: shortId('r'), label: 'Coupe offerte', points: 10 }]);
+  const [design, setDesign] = useState<CardDesign>(designOf(program?.design));
+  const applyTemplate = (t: ProgramTemplate) => {
+    const filled = !!program?.rewards?.length || rewards.some(r => r.label.trim() && r.label !== 'Coupe offerte');
+    if (filled && !confirm(`Remplacer le nom, les points et les récompenses par le modèle « ${t.label} » ? Rien n’est enregistré tant que tu ne cliques pas sur Enregistrer.`)) return;
+    setName(t.name); setKind(t.kind); setPpv(String(t.points_per_visit)); setPpe(String(t.points_per_euro)); setRewards(templateRewards(t)); setDesign(t.design);
+    setMessage(`Modèle « ${t.label} » appliqué : ajuste si besoin, puis enregistre.`); setError('');
+  };
+  const draft: LoyaltyProgram = { active, name: name.trim() || 'Carte fidélité', kind, points_per_visit: Number(ppv) || 1, points_per_euro: Number(ppe.replace(',', '.')) || 1,
+    rewards: rewards.filter(r => r.label.trim()).map(r => ({ ...r, points: Math.round(Number(r.points)) || 1 })), design };
+  const goal = Math.min(...draft.rewards.map(r => r.points).filter(n => n > 0), 10);
+  const previewPoints = Math.max(0, Math.min(Math.round(goal * 0.6), goal - 1));
   const [busy, setBusy] = useState(false); const [error, setError] = useState(''); const [message, setMessage] = useState('');
   const setR = (i: number, patch: Partial<Reward>) => setRewards(r => r.map((x, j) => j === i ? { ...x, ...patch } : x));
   async function submit(e: FormEvent) {
     e.preventDefault(); setBusy(true); setError(''); setMessage('');
     try {
-      await saveProgram({ active, name: name.trim(), kind, points_per_visit: Number(ppv), points_per_euro: Number(ppe.replace(',', '.')), rewards: rewards.map(r => ({ ...r, label: r.label.trim(), points: Math.round(Number(r.points)) })) });
+      await saveProgram({ active, name: name.trim(), kind, points_per_visit: Number(ppv), points_per_euro: Number(ppe.replace(',', '.')), rewards: rewards.map(r => ({ ...r, label: r.label.trim(), points: Math.round(Number(r.points)) })), design });
       setMessage(active ? 'Carte fidélité enregistrée et active.' : 'Carte fidélité enregistrée (en pause).'); onSaved(); syncWalletProgram();
     } catch (err) { setError(errText(err)); } finally { setBusy(false); }
   }
   return <form className="blade-local-form" onSubmit={submit}>
+    <div className="blade-card-editor">
+      <div className="blade-card-editor-main">
+        <h3>Partir d’un modèle</h3>
+        <div className="blade-template-list">{PROGRAM_TEMPLATES.map(t => <button key={t.key} type="button" className="blade-choice" onClick={() => applyTemplate(t)}><strong>{t.label}</strong><small>{t.summary}</small></button>)}</div>
+        <h3>Apparence</h3>
+        <DesignPicker value={design} onChange={setDesign}/>
+      </div>
+      <div className="blade-card-editor-side"><h3>Aperçu</h3><CardPreview providerId={providerId} program={draft} points={previewPoints}/><small className="blade-note">Le nom, la couleur et le logo viennent de ta <Link className="blade-text-link" to="/blade/pro/personnalisation">personnalisation</Link>.</small></div>
+    </div>
+    <h3>Points et récompenses</h3>
     <p className="blade-note">Choisis comment tes clients gagnent des points et ce qu’ils peuvent obtenir.</p>
     <div className="blade-fields"><Field label="Nom de la carte" value={name} onChange={setName} required/></div>
     <div className="blade-choices" role="group" aria-label="Système de points">

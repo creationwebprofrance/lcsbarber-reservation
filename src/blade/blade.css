@@ -1460,3 +1460,29 @@ html[data-blade-theme=dark] .blade-app,html[data-blade-theme=dark] .blade-modal{
 .blade-trades{border:0;margin:0;padding:0;display:flex;flex-wrap:wrap;gap:8px 20px;align-items:center}
 .blade-trades legend{font-weight:600;margin-bottom:8px;padding:0}.blade-trades legend small{font-weight:400;color:hsl(var(--muted-foreground))}
 .blade-trades .blade-note{flex-basis:100%;margin:0}
+/* ---- Modèles de carte de fidélité (loyalty-templates-model.ts) ---- */
+.blade-loyalty-card{background-size:cover;background-position:center}
+.blade-card-ebene{--primary-foreground:40 45% 72%;background:linear-gradient(160deg,hsl(0 0% 9%),hsl(0 0% 4%));color:hsl(40 30% 88%);box-shadow:inset 0 0 0 1px hsl(40 45% 60% / .35)}
+.blade-card-creme{--primary-foreground:20 20% 16%;background:hsl(38 45% 92%);color:hsl(20 20% 16%);box-shadow:inset 0 0 0 1px hsl(20 20% 16% / .12)}
+.blade-card-cuir,.blade-card-marbre,.blade-card-noyer,.blade-card-beton{--primary-foreground:36 40% 94%;color:hsl(36 40% 94%);text-shadow:0 1px 2px hsl(0 0% 0% / .35)}
+.blade-card-cuir{background-color:hsl(22 45% 24%)}
+.blade-card-marbre{background-color:hsl(0 0% 8%)}
+.blade-card-noyer{background-color:hsl(24 35% 18%)}
+.blade-card-beton{background-color:hsl(0 0% 28%)}
+.blade-card-cuir .blade-loyalty-rewards li,.blade-card-marbre .blade-loyalty-rewards li,.blade-card-noyer .blade-loyalty-rewards li,.blade-card-beton .blade-loyalty-rewards li{background:hsl(0 0% 0% / .28)}
+.blade-card-editor{display:grid;gap:24px;margin-bottom:8px}
+@media(min-width:900px){.blade-card-editor{grid-template-columns:minmax(0,1fr) 340px;align-items:start}.blade-card-editor-side{position:sticky;top:16px}}
+.blade-card-editor h3{margin:0 0 8px}
+.blade-card-editor-main{display:grid;gap:12px}
+.blade-card-editor-side{display:grid;gap:8px}
+.blade-template-list{display:grid;grid-template-columns:repeat(auto-fill,minmax(200px,1fr));gap:8px}
+.blade-template-list .blade-choice{text-align:left}
+.blade-design-picker{display:grid;grid-template-columns:repeat(auto-fill,minmax(112px,1fr));gap:8px}
+.blade-design-option{display:grid;gap:4px;padding:8px;border:1px solid hsl(var(--border));border-radius:12px;background:hsl(var(--card));color:inherit;text-align:left;cursor:pointer;font:inherit}
+.blade-design-option small{color:hsl(var(--muted-foreground));font-size:12px;line-height:1.3}
+.blade-design-option.active{border-color:hsl(var(--primary));box-shadow:0 0 0 1px hsl(var(--primary))}
+.blade-design-option:focus-visible{outline:2px solid hsl(var(--primary));outline-offset:2px}
+.blade-design-swatch{display:block;height:56px;border-radius:8px;background-size:cover;background-position:center}
+.blade-design-swatch.blade-card-signature{background-color:hsl(var(--blade-signature,17 27% 23%))}
+.blade-card-preview{pointer-events:none}
+@media(max-width:899px){.blade-card-editor-side{order:-1}}
