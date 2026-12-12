@@ -53,8 +53,9 @@ Deno.serve(async req => {
       .select('id,provider_id,appointment_date,status,client_address,client_email').eq('id', input.booking_id).maybeSingle();
     if (!booking?.provider_id) return res({ error: 'Réservation introuvable' }, 404);
     const { data: provider } = await db.from('blade_providers')
-      .select('id,user_id,display_name,opt_auto_emails').eq('id', booking.provider_id).maybeSingle();
+      .select('id,user_id,status,display_name,opt_auto_emails').eq('id', booking.provider_id).maybeSingle();
     if (!provider || provider.user_id !== user.id) return res({ error: 'Cette réservation ne t’appartient pas' }, 403);
+    if (provider.status !== 'active') return res({ error: 'Espace professionnel non activé' }, 403);
     const proName = provider.display_name?.trim() || 'Ton professionnel';
 
     if (input.action === 'start') {

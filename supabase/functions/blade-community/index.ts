@@ -4,6 +4,7 @@
 import { createClient, type SupabaseClient } from 'npm:@supabase/supabase-js@2';
 import { corsHeaders } from 'npm:@supabase/supabase-js@2/cors';
 import { z } from 'npm:zod@4';
+import { clientIp } from '../_shared/rate-limit.ts';
 
 const BUCKET = 'blade-works';
 const PAGE = 12;
@@ -171,6 +172,11 @@ Deno.serve(async req => {
         if (!who) { token = randomToken(); who = await sha(`v:${token}:${salt}`); }
         const { data: ok } = await db.rpc('blade_community_limit', { p_actor: who, p_scope: 'like', p_limit: 120, p_seconds: 3600 });
         if (!ok) return fail('Trop de réactions, réessaie plus tard', 429);
+        const ip = clientIp(req);
+        if (ip !== 'unknown') {
+          const { data: ipOk } = await db.rpc('blade_community_limit', { p_actor: await sha(`ip:${ip}:${salt}`), p_scope: 'like_ip', p_limit: 300, p_seconds: 3600 });
+          if (!ipOk) return fail('Trop de réactions, réessaie plus tard', 429);
+        }
         const { data: w } = await db.from('blade_publications').select('id').eq('id', body.id as string).eq('status', 'published').maybeSingle();
         if (!w) return fail('Réalisation introuvable', 404);
         if (body.liked) await db.from('blade_work_likes').upsert({ publication_id: w.id, actor_hash: who }, { onConflict: 'publication_id,actor_hash', ignoreDuplicates: true });
