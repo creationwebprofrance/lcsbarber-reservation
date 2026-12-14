@@ -48,7 +48,9 @@ L'ancien domaine lcsbarber.com est abandonné : ne le contrôle pas et ne le sig
    à se connecter), /forgot-password et /reset-password (affichage seulement). Pour les routes à
    jeton (/blade/trajet/<jeton>, /blade/fidelite/<code>), utilise un jeton manifestement faux et
    vérifie seulement un message d'erreur propre ; /blade/salon/<slug> et /blade/r/<slug>
-   seulement si un lien du site y mène. Les anciennes adresses LCS Barber (/lcsbarber, /reservation,
+   seulement si un lien du site y mène. /blade/trajet/demo (démonstration liée depuis l'accueil) :
+   affichage seulement, ne clique pas sur « Simuler ». Les anciennes adresses LCS Barber (toutes les clés,
+   par exemple /lcsbarber, /reservation,
    /mes-rendez-vous, /dashboard, /admin) doivent rediriger vers BLADE (liste : `LEGACY_REDIRECTS`
    dans `src/App.tsx`). Pour chacune : code HTTP, rafraîchissement direct sans 403 ni 404,
    erreurs dans la console, requêtes en échec, images cassées. Contrôle la console dans un
