@@ -5,9 +5,9 @@ import { Star } from 'lucide-react';
 import { BladeButton, EmptyState, Section, ArrowRight } from './common';
 import { VerifiedBadge } from './plan';
 import { fmtPrice } from './data';
-import { FONTS, brandVars, cleanLogoStyle, isVideoPath, layoutOf, logoStyleVars, widgetsOf, type FontKey, type LogoStyle, type Widget } from './customization-model';
+import { FONTS, brandVars, cleanLogoStyle, isVideoPath, layoutOf, logoStyleVars, shownAddress, widgetsOf, type FontKey, type LogoStyle, type Widget } from './customization-model';
 import { pageOf, useMediaUrls, type OpeningHour, type PageSettings, type PublicPage } from './customization-data';
-import { DOMICILE_ADDRESS, allowedModes } from '../../supabase/functions/_shared/blade-booking-rules';
+import { allowedModes } from '../../supabase/functions/_shared/blade-booking-rules';
 import { groupServices, servicesCount } from './service-categories-model';
 import type { Service } from './data';
 
@@ -67,7 +67,7 @@ export function ProviderProfileView({ data, preview = false, intro = !preview, l
   const urls = useMediaUrls([page.logo_path, page.cover_path, ...page.gallery_paths]);
   const book = `/blade/client/reserver?pro=${data.provider_id}`;
   const modes = allowedModes(page.booking_modes);
-  const place = data.is_lcs ? DOMICILE_ADDRESS : page.salon_address;
+  const place = shownAddress(page, data.is_lcs);
   const avg = data.reviews.length ? data.reviews.reduce((s, r) => s + r.rating, 0) / data.reviews.length : null;
   const gallery = page.gallery_paths.filter(p => urls[p]);
   const logoUrl = page.logo_path ? urls[page.logo_path] : undefined;

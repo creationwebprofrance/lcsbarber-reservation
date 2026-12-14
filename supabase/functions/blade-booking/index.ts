@@ -83,7 +83,7 @@ Deno.serve(async req => {
     const { data: provider } = await db.from('blade_providers').select('id,user_id,status,display_name,email,opt_auto_emails,opt_payment_links,revolut_url,stripe_link_url').eq('id', providerId).maybeSingle();
     if (!provider || provider.status !== 'active') return res({ error: 'Ce professionnel ne prend pas de rendez-vous pour le moment' }, 409);
     // Provider booking page settings: offered places, questions, conditions, "sur place" address.
-    const { data: page } = await db.from('blade_provider_pages').select('booking_modes,custom_questions,booking_rules,salon_address,city').eq('provider_id', provider.id).maybeSingle();
+    const { data: page } = await db.from('blade_provider_pages').select('*').eq('provider_id', provider.id).maybeSingle();
     if (!allowedModes(page?.booking_modes as BookingModes | undefined).includes(mode)) return res({ error: 'Ce lieu n’est pas proposé par ce professionnel' }, 400);
     const proName = provider.display_name ?? 'Le professionnel';
     // LCS Barber (superadmin) keeps its historic calendar (calendar_settings + date_overrides, no provider column);
@@ -133,7 +133,7 @@ Deno.serve(async req => {
     const pricing: Pricing = { ...DEFAULT_PRICING };
     for (const r of priceRows ?? []) if (r.setting_key in pricing) (pricing as Record<string, number>)[r.setting_key] = Number(r.setting_value);
 
-    const address = mode === 'domicile' ? (hasCalendar ? DOMICILE_ADDRESS : (page?.salon_address ?? 'Chez le professionnel')) : (input.address ?? '').trim();
+    const address = mode === 'domicile' ? (page?.salon_address?.trim() || (hasCalendar ? DOMICILE_ADDRESS : 'Chez le professionnel')) : (input.address ?? '').trim();
     let minutesAway = 0;
     if (mode === 'deplacement') {
       if (address.length < 8) return res({ error: 'Indique ton adresse complète' }, 400);
@@ -146,7 +146,8 @@ Deno.serve(async req => {
         const { data: salon } = await db.from('blade_salons').select('lat,lng').eq('provider_id', provider.id).maybeSingle();
         if (salon?.lat != null && salon?.lng != null) origin = [Number(salon.lng), Number(salon.lat)];
       }
-      if (!origin && page?.salon_address) origin = await geocode(page.salon_address);
+      // Adresse masquée : on part de la ville pour ne pas la trahir via les temps de trajet.
+      if (!origin && page?.salon_address && page.salon_address_visible !== false) origin = await geocode(page.salon_address);
       if (!origin && page?.city) origin = await geocode(page.city);
       if (!hasCalendar && !(cached && Date.now() - cached.at < 3600e3)) originCache.set(provider.id, { at: Date.now(), origin });
       if (origin) {

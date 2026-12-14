@@ -5,7 +5,7 @@ import { BladeButton, EmptyState, Section, Tabs, Plus, ArrowRight } from './comm
 import { Field, ProviderPage, Status } from './provider';
 import { useMyPlan } from './plan';
 import { FONTS, FONT_KEYS, LAYOUTS, LAYOUT_KEYS, PALETTE, isVideoPath, layoutAllowed, layoutOf, moveItem, parseOptions, sectionsOfWidgets, shortId, widgetsOf, type FontKey } from './customization-model';
-import { pageOf, savePage, uploadMedia, useMediaUrls, usePublicPage, type PageSettings } from './customization-data';
+import { pageOf, savePage, uploadMedia, useMediaUrls, useEditablePage, type PageSettings } from './customization-data';
 import { BrandScope, BrandLogo, ProviderProfileView, useBrandFont } from './brand';
 import { WidgetBoard } from './widget-board';
 import { LogoTuner } from './logo-tuner';
@@ -35,7 +35,7 @@ function MediaPicker({ label, url, busy, onPick, onRemove }: { label: string; ur
 
 function CustomizeBody({ providerId }: { providerId: string }) {
   const [refresh, setRefresh] = useState(0);
-  const state = usePublicPage(providerId, refresh);
+  const state = useEditablePage(providerId, refresh);
   const [draft, setDraft] = useState<PageSettings | null>(null);
   const [tab, setTab] = useState('Profil');
   const { data: myPlan } = useMyPlan();
@@ -121,7 +121,11 @@ function CustomizeBody({ providerId }: { providerId: string }) {
         <div className="blade-fields">
           <div className="blade-field-full"><Field label="Présentation (bio)" type="textarea" value={draft.bio ?? ''} onChange={v => set({ bio: v })}/></div>
           <Field label="Ville" value={draft.city ?? ''} onChange={v => set({ city: v })}/>
-          <Field label="Adresse du salon (si le client vient)" value={draft.salon_address ?? ''} onChange={v => set({ salon_address: v })}/>
+          <Field label="Adresse du salon (sur place)" value={draft.salon_address ?? ''} onChange={v => set({ salon_address: v })}/>
+          {state.data?.page && 'salon_address_visible' in state.data.page && <div className="blade-field-full">
+            <label className="blade-checkbox"><input type="checkbox" checked={draft.salon_address_visible} onChange={e => set({ salon_address_visible: e.target.checked })}/>Afficher mon adresse sur mon profil</label>
+            <p className="blade-note">Masquée, elle n'est donnée au client qu'après sa réservation. L'annuaire des salons garde sa propre adresse.</p>
+          </div>}
           <Field label="Instagram (sans @)" value={draft.instagram ?? ''} onChange={v => set({ instagram: v })}/>
           <Field label="TikTok (sans @)" value={draft.tiktok ?? ''} onChange={v => set({ tiktok: v })}/>
         </div>

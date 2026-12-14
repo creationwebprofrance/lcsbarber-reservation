@@ -5,7 +5,8 @@ import { Link, Navigate, useNavigate, useSearchParams } from 'react-router-dom';
 import { BladeButton, EmptyState, Icon, PageHeading, Section, ArrowRight } from './common';
 import { Field } from './provider';
 import { bladeBooking, fmtDate, fmtPrice, useAvailability, useSession, type BookingCreated, type BookingQuote, type Service } from './data';
-import { DOMICILE_ADDRESS, DOMICILE_OFFERS, PHONE_OK, allowedModes, checkAnswers, modeLabel, stepsFor, type Mode, type StepKey } from '../../supabase/functions/_shared/blade-booking-rules';
+import { shownAddress } from './customization-model';
+import { DOMICILE_OFFERS, PHONE_OK, allowedModes, checkAnswers, modeLabel, stepsFor, type Mode, type StepKey } from '../../supabase/functions/_shared/blade-booking-rules';
 import { RequestSlot } from './requests';
 import { DepositButton } from './live';
 import { pageOf, useMediaUrls, usePublicPage, type PublicPage } from './customization-data';
@@ -66,7 +67,7 @@ function BookingFlow({ data, initialService }: { data: PublicPage; initialServic
   const dayList = isLcs ? days.data ?? [] : proDays.list;
   const daysLoading = isLcs ? days.loading : proDays.loading;
   const daysError = isLcs ? days.error : proDays.error;
-  const salon = isLcs ? DOMICILE_ADDRESS : settings.salon_address || settings.city || 'Chez le professionnel';
+  const salon = shownAddress(settings, isLcs) || settings.city || 'Adresse communiquée à la réservation';
 
   useEffect(() => { if (!name && (meta.full_name || meta.name)) setName(meta.full_name || meta.name); }, [meta.full_name, meta.name, name]);
 

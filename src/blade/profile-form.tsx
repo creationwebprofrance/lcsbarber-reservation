@@ -5,7 +5,7 @@ import type { SupabaseClient } from '@supabase/supabase-js';
 import { supabase } from '@/integrations/supabase/client';
 import { setMyTrades, updateOwnProvider, useSession } from './data';
 import { TRADES, TRADE_KEYS, cleanTrades, type Trade } from './trades-model';
-import { pageOf, savePage, usePublicPage, useAsync } from './customization-data';
+import { pageOf, savePage, useEditablePage, useAsync } from './customization-data';
 import { BladeButton, Section, Icon, ArrowRight } from './common';
 
 export type Prefs = { place?: string; channel?: string; hair?: string; travel_conditions?: string; notes?: string; notif_booking?: boolean; notif_payment?: boolean; notif_reminders?: boolean; consent_reminders?: boolean };
@@ -110,7 +110,7 @@ export function ClientProfileForm() {
 export function ProProfileForm() {
   const { provider } = useSession();
   const { session, loading, draft, set, setPref } = useProfileDraft();
-  const page = usePublicPage(provider?.id ?? null);
+  const page = useEditablePage(provider?.id ?? null);
   const current = page.data && provider && page.data.provider_id === provider.id ? pageOf(page.data) : null;
   const [biz, setBiz] = useState({ name: '', bio: '', city: '', salon_address: '' });
   useEffect(() => { if (provider) setBiz(b => ({ ...b, name: provider.display_name ?? '' })); }, [provider?.id, provider?.display_name]);
@@ -127,9 +127,10 @@ export function ProProfileForm() {
       const links = provider.opt_payment_links;
       await updateOwnProvider(biz.name.trim(), links ? provider.revolut_url ?? '' : '', links ? provider.stripe_link_url ?? '' : '');
     }
-    await savePage({ bio: biz.bio.trim() || null, city: biz.city.trim() || null, salon_address: biz.salon_address.trim() || null });
+    if (current) await savePage({ bio: biz.bio.trim() || null, city: biz.city.trim() || null, salon_address: biz.salon_address.trim() || null });
   });
-  if (loading) return <p role="status">Chargement…</p>;
+  if (loading || (provider && page.loading)) return <p role="status">Chargement…</p>;
+  if (provider && page.error) return <p role="alert">{page.error}</p>;
   if (!session) return <NeedLogin space="pro" />;
   const b = (p: Partial<typeof biz>) => setBiz(x => ({ ...x, ...p }));
   return <form onSubmit={e => submit(e, () => check(draft) || (provider && !biz.name.trim() ? 'Le nom de l’activité est obligatoire.' : '') || (provider && !trades.length ? 'Choisis au moins un métier.' : ''))}>
@@ -149,7 +150,7 @@ export function ProProfileForm() {
       <Section title="Disponibilités"><p className="blade-note">Tes horaires et tes créneaux se règlent dans l’agenda.</p><Link className="blade-text-link" to="/blade/pro/agenda">Ouvrir l’agenda <ArrowRight size={16} /></Link></Section>
       <Section title="Zone d’intervention"><div className="blade-fields">
         {provider && <Text label="Ville" value={biz.city} max={80} onChange={v => b({ city: v })} />}
-        {provider && <Text label="Adresse du salon" value={biz.salon_address} max={300} onChange={v => b({ salon_address: v })} />}
+        {provider && <Text label="Adresse du salon (sur place)" value={biz.salon_address} max={200} onChange={v => b({ salon_address: v })} />}
         <Text label="Conditions de déplacement" kind="textarea" full value={draft.prefs.travel_conditions ?? ''} onChange={v => setPref({ travel_conditions: v })} />
       </div></Section>
     </div>

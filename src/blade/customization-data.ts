@@ -25,13 +25,13 @@ export function useAsync<T>(load: () => Promise<T>, deps: unknown[]): State<T> {
 }
 
 export type PageSettings = {
-  accent_color: string; font_key: FontKey; logo_path: string | null; cover_path: string | null; bio: string | null; city: string | null; salon_address: string | null;
+  accent_color: string; font_key: FontKey; logo_path: string | null; cover_path: string | null; bio: string | null; city: string | null; salon_address: string | null; salon_address_visible: boolean;
   instagram: string | null; tiktok: string | null; sections: SectionKey[]; gallery_paths: string[]; booking_modes: BookingModes; step_order: StepOrder;
   welcome_message: string | null; booking_rules: string | null; custom_questions: Question[];
   widgets: Widget[] | null; logo_style: LogoStyle | null; layout: LayoutKey;
 };
 export const DEFAULT_PAGE: PageSettings = {
-  accent_color: DEFAULT_ACCENT, font_key: 'classique', logo_path: null, cover_path: null, bio: null, city: null, salon_address: null, instagram: null, tiktok: null,
+  accent_color: DEFAULT_ACCENT, font_key: 'classique', logo_path: null, cover_path: null, bio: null, city: null, salon_address: null, salon_address_visible: true, instagram: null, tiktok: null,
   sections: ALL_SECTIONS, gallery_paths: [], booking_modes: 'both', step_order: 'service', welcome_message: null, booking_rules: null, custom_questions: [], widgets: null, logo_style: null, layout: 'classique',
 };
 export type OpeningHour = { day_of_week: number; start_time: string; end_time: string; mode: string };
@@ -50,6 +50,15 @@ async function withBladeReviews(page: PublicPage | null): Promise<PublicPage | n
   return { ...page, reviews: [...extra, ...(page.reviews ?? [])].sort((a, b) => b.created_at.localeCompare(a.created_at)) };
 }
 export const usePublicPage = (providerId: string | null, refresh = 0) => useAsync(async () => withBladeReviews(await rpc<PublicPage | null>('blade_public_page', { p_provider: providerId })), [providerId, refresh]);
+// Seuls les formulaires du propriétaire doivent recharger une adresse masquée.
+export const useEditablePage = (providerId: string | null, refresh = 0) => useAsync(async () => {
+  if (!providerId) return null;
+  const data = await withBladeReviews(await rpc<PublicPage | null>('blade_public_page', { p_provider: providerId }));
+  if (data?.page?.salon_address_visible !== false) return data;
+  const salon_address = await rpc<string | null>('blade_my_salon_address', { p_provider: providerId });
+  return { ...data, page: { ...data.page, salon_address } };
+}, [providerId, refresh]);
+
 export const savePage = (values: Partial<PageSettings>) => rpc<PageSettings>('blade_save_page', { p_values: values });
 
 export const MEDIA_BUCKET = 'blade-provider-media';

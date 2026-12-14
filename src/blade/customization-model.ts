@@ -1,4 +1,11 @@
-// Pure helpers for provider page customization and loyalty cards (no runtime imports, tested).
+// Pure helpers for provider page customization and loyalty cards.
+import { DOMICILE_ADDRESS } from '../../supabase/functions/_shared/blade-booking-rules';
+
+export function shownAddress(page: { salon_address?: string | null; salon_address_visible?: boolean }, isLcs: boolean): string | null {
+  if (page.salon_address_visible === false) return null;
+  return page.salon_address?.trim() || (isLcs ? DOMICILE_ADDRESS : null);
+}
+
 export const FONTS = {
   classique: { label: 'Classique', heading: 'Arial, Helvetica, sans-serif', body: 'Arial, Helvetica, sans-serif', google: null },
   elegante: { label: 'Élégante', heading: "'Playfair Display', Georgia, serif", body: "'Lato', Arial, sans-serif", google: 'family=Playfair+Display:wght@600;700&family=Lato:wght@400;700' },
