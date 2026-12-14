@@ -5,6 +5,7 @@ import { Link, Navigate, useNavigate, useSearchParams } from 'react-router-dom';
 import { BladeButton, EmptyState, Icon, PageHeading, Section, ArrowRight } from './common';
 import { Field } from './provider';
 import { bladeBooking, fmtDate, fmtPrice, useAvailability, useSession, type BookingCreated, type BookingQuote, type Service } from './data';
+import { fixedMode } from './model';
 import { shownAddress } from './customization-model';
 import { DOMICILE_OFFERS, PHONE_OK, allowedModes, checkAnswers, modeLabel, stepsFor, type Mode, type StepKey } from '../../supabase/functions/_shared/blade-booking-rules';
 import { RequestSlot } from './requests';
@@ -25,7 +26,7 @@ export function Reserve() {
   if (!session) return <><PageHeading title="Réserver" description="Choisis ta prestation et ton créneau."/><EmptyState title="Connexion requise" description="Connecte-toi pour réserver un rendez-vous." action={<BladeButton asChild variant="default"><Link to={`/blade/connexion?espace=client&next=${encodeURIComponent(`/blade/client/reserver?pro=${pro}${params.get('prestation') ? `&prestation=${params.get('prestation')}` : ''}`)}`}>Se connecter</Link></BladeButton>}/></>;
   if (page.loading) return <p role="status">Chargement…</p>;
   if (!page.data) return <><PageHeading title="Réserver"/><EmptyState icon="user" title="Professionnel introuvable" description="Ce professionnel ne prend pas de rendez-vous en ligne pour le moment." action={<BladeButton asChild><Link to="/blade/client">Rechercher un professionnel</Link></BladeButton>}/></>;
-  return <BookingFlow data={page.data} initialService={params.get('prestation')}/>;
+  return <BookingFlow key={page.data.provider_id} data={page.data} initialService={params.get('prestation')}/>;
 }
 
 function BookingFlow({ data, initialService }: { data: PublicPage; initialService: string | null }) {
@@ -35,10 +36,13 @@ function BookingFlow({ data, initialService }: { data: PublicPage; initialServic
   const modes = allowedModes(settings.booking_modes);
   const steps = stepsFor(settings.step_order, settings.booking_modes);
   const isLcs = data.is_lcs;
-  const preset = data.services.find(s => s.id === initialService) ?? null;
+  const fixed = fixedMode(modes);
+  const offeredHere = (s: Service, m: Mode | null) => m !== 'domicile' || !isLcs || Boolean(DOMICILE_OFFERS[s.name]);
+  const preset = data.services.find(s => s.id === initialService && offeredHere(s, fixed)) ?? null;
   const [service, setService] = useState<Service | null>(preset);
   const [step, setStep] = useState<StepKey>(preset && steps[0] === 'service' ? steps[1] : steps[0]);
-  const [mode, setMode] = useState<Mode | null>(modes.length === 1 ? modes[0] : null);
+  const [choice, setMode] = useState<Mode | null>(null);
+  const mode = fixed ?? choice;
   const [address, setAddress] = useState('');
   const [addressOk, setAddressOk] = useState('');
   const [date, setDate] = useState<string | null>(null);
@@ -93,12 +97,11 @@ function BookingFlow({ data, initialService }: { data: PublicPage; initialServic
   const done = (s: StepKey) => s === 'service' ? !!service : s === 'place' ? !!mode : s === 'date' ? !!date : s === 'time' ? !!time : false;
   const canOpen = (s: StepKey) => steps.slice(0, steps.indexOf(s)).every(done);
   const next = (from: StepKey) => setStep(steps[steps.indexOf(from) + 1] ?? 'recap');
-  const offeredHere = (s: Service, m: Mode | null) => m !== 'domicile' || !isLcs || Boolean(DOMICILE_OFFERS[s.name]);
   const priceOf = (s: Service) => mode === 'domicile' && isLcs && DOMICILE_OFFERS[s.name] ? DOMICILE_OFFERS[s.name].price : s.price;
   const rules = settings.booking_rules;
 
   async function submit(e: FormEvent) {
-    e.preventDefault(); if (!service || !mode || !date || !time || sending) return;
+    e.preventDefault(); if (!service || !mode || !date || !time || needsAddress || !quote.data || sending) return;
     if (!PHONE_OK(phone)) { setSendError('Numéro de téléphone invalide (10 chiffres minimum).'); return; }
     const checked = checkAnswers(settings.custom_questions, answers);
     if (checked.error) { setSendError(checked.error); return; }
@@ -113,11 +116,13 @@ function BookingFlow({ data, initialService }: { data: PublicPage; initialServic
 
   const selection: [string, string][] = [
     ['Prestation', service ? (mode === 'domicile' && isLcs && DOMICILE_OFFERS[service.name] ? DOMICILE_OFFERS[service.name].label : service.name) : '—'],
-    ['Lieu', mode ? modeLabel(mode, data.name) : '—'], ['Date', date ? fmtDate(date) : '—'], ['Horaire', time ?? '—'],
   ];
+  if (!fixed) selection.push(['Lieu', mode ? modeLabel(mode, data.name) : '—']);
+  if (fixed === 'domicile') selection.push(['Adresse', salon]);
+  selection.push(['Date', date ? fmtDate(date) : '—'], ['Horaire', time ?? '—']);
   const addressField = <div className="blade-fields" style={{ marginTop: 16 }}>
     <Field label="Ton adresse complète" value={address} onChange={setAddress} required/>
-    <BladeButton variant="default" disabled={address.trim().length < 8} onClick={() => { setAddressOk(address.trim()); if (step === 'place') next('place'); }}>{step === 'place' ? 'Continuer' : 'Calculer le prix'} <ArrowRight size={16}/></BladeButton>
+    <BladeButton type="button" variant="default" disabled={address.trim().length < 8} onClick={() => { setAddressOk(address.trim()); if (step === 'place') next('place'); }}>{step === 'place' ? 'Continuer' : 'Calculer le prix'} <ArrowRight size={16}/></BladeButton>
   </div>;
 
   return <BrandScope accent={settings.accent_color} font={settings.font_key}>
@@ -131,7 +136,7 @@ function BookingFlow({ data, initialService }: { data: PublicPage; initialServic
             <strong>{s.name}</strong>{s.description && <small>{s.description}</small>}<span>{ok ? `${fmtPrice(priceOf(s))} · ${s.duration_minutes} min` : 'Non proposé pour ce lieu'}</span>
           </button>; })}</div>}</ServiceGroups>)}
 
-        {step === 'place' && <>
+        {!fixed && step === 'place' && <>
           <div className="blade-choices">
             {modes.includes('domicile') && <button type="button" className={`blade-choice ${mode === 'domicile' ? 'active' : ''}`} aria-pressed={mode === 'domicile'} disabled={!!service && !offeredHere(service, 'domicile')} onClick={() => { setMode('domicile'); setDate(null); setTime(null); setAddressOk(''); next('place'); }}>
               <strong><Icon name="pin" size={16}/> Le client se déplace</strong><small>{salon}</small>
@@ -146,7 +151,7 @@ function BookingFlow({ data, initialService }: { data: PublicPage; initialServic
         </>}
 
         {step === 'date' && mode && (daysLoading ? <p role="status">Chargement des disponibilités…</p> : daysError ? <p role="alert">{daysError}</p> : !dayList.length
-          ? (isLcs ? <><EmptyState title="Aucune disponibilité ouverte" description={`Envoie une demande de créneau, ${data.name} te recontacte.`} compact/><RequestSlot mode={mode}/></>
+          ? (isLcs ? <><EmptyState title="Aucune disponibilité ouverte" description={`Envoie une demande de créneau, ${data.name} te recontacte.`} compact/><RequestSlot mode={mode} modes={modes}/></>
             : <EmptyState title="Aucune disponibilité ouverte" description={`${data.name} n’a pas de créneau libre dans les 3 prochains mois. Contacte-le directement.`} compact/>)
           : <div className="blade-choices blade-choices-small">{dayList.map(d => <button type="button" key={d.date} className={`blade-choice ${date === d.date ? 'active' : ''}`} aria-pressed={date === d.date} onClick={() => { setDate(d.date); setTime(null); next('date'); }}><strong>{fmtDate(d.date)}</strong></button>)}</div>)}
 
@@ -164,7 +169,7 @@ function BookingFlow({ data, initialService }: { data: PublicPage; initialServic
             <div><dt><strong>Total</strong></dt><dd><strong>{fmtPrice(quote.data.quote.total)}</strong></dd></div>
             {quote.data.deposit > 0 && <div><dt>Acompte à régler</dt><dd>{fmtPrice(quote.data.deposit)}</dd></div>}
           </dl>}
-          {quote.data && <p className="blade-note">{quote.data.status === 'pending' ? `Ton rendez-vous sera confirmé dès que ${data.name} aura reçu ton acompte (Revolut ou carte).` : 'Ton rendez-vous sera confirmé immédiatement.'}</p>}
+          {!needsAddress && quote.data && <p className="blade-note">{quote.data.status === 'pending' ? `Ton rendez-vous sera confirmé dès que ${data.name} aura reçu ton acompte (Revolut ou carte).` : 'Ton rendez-vous sera confirmé immédiatement.'}</p>}
           <div className="blade-fields">
             <Field label="Nom" value={name} onChange={setName} required/>
             <Field label="Téléphone" type="tel" value={phone} onChange={setPhone} required/>
@@ -176,11 +181,11 @@ function BookingFlow({ data, initialService }: { data: PublicPage; initialServic
           </div>
           {rules && <div className="blade-brand-welcome"><strong>Conditions de {data.name}</strong><p>{rules}</p><label className="blade-checkbox"><input type="checkbox" checked={rulesAck} onChange={e => setRulesAck(e.target.checked)}/>J’ai lu et j’accepte ces conditions</label></div>}
           {sendError && <p role="alert" className="blade-error">{sendError}</p>}
-          <BladeButton type="submit" variant="default" disabled={sending || !quote.data || name.trim().length < 2 || !phone.trim() || (!!rules && !rulesAck)}>{sending ? 'Enregistrement…' : 'Confirmer la réservation'}</BladeButton>
+          <BladeButton type="submit" variant="default" disabled={sending || needsAddress || !quote.data || name.trim().length < 2 || !phone.trim() || (!!rules && !rulesAck)}>{sending ? 'Enregistrement…' : 'Confirmer la réservation'}</BladeButton>
         </form>}
       </Section>
       <Section title="Ta sélection">
-        <dl className="blade-key-values">{selection.map(([k, v]) => <div key={k}><dt>{k}</dt><dd>{v}</dd></div>)}{mode === 'deplacement' && addressOk && <div><dt>Adresse</dt><dd>{addressOk}</dd></div>}</dl>
+        <dl className="blade-key-values">{selection.map(([k, v]) => <div key={k}><dt>{k}</dt><dd>{v}</dd></div>)}{mode === 'deplacement' && addressOk && <div><dt>Adresse</dt><dd>{addressOk} {fixed && <button type="button" className="blade-text-link" onClick={() => { setAddressOk(''); setQuote({ loading: false, data: null, error: null }); setStep('recap'); }}>Modifier l’adresse</button>}</dd></div>}</dl>
         <div className="blade-secondary-links"><Link to={`/blade/client/profil-professionnel?pro=${data.provider_id}`}>Profil de {data.name} <ArrowRight size={16}/></Link></div>
       </Section>
     </div>

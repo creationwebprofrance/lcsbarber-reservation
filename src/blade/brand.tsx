@@ -86,10 +86,10 @@ export function ProviderProfileView({ data, preview = false, intro = !preview, l
       case 'gallery': return page.gallery_paths.length ? <Section title={t('Galerie')}><div className="blade-gallery-grid">{gallery.map(p => <figure key={p}>{isVideoPath(p) ? <video src={urls[p]} muted loop playsInline autoPlay controls preload="metadata" aria-label={`Vidéo de ${data.name}`} /> : <img src={urls[p]} alt={`Réalisation de ${data.name}`} loading="lazy" />}</figure>)}</div></Section> : null;
       case 'reviews': return <Section title={t('Avis clients')}>{data.reviews.length ? <ul className="blade-live-reviews">{data.reviews.map(r => <li key={r.id}><div><strong>{r.client_name}</strong><span aria-label={`${r.rating} sur 5`}><Stars value={r.rating} /></span></div>{r.comment && <p>{r.comment}</p>}<small>{new Date(r.created_at).toLocaleDateString('fr-FR')}</small></li>)}</ul> : <EmptyState icon="message" title="Pas encore d’avis" compact />}</Section>;
       case 'hours': return data.hours.length ? <Section title={t('Horaires')}><Hours hours={data.hours} /></Section> : null;
-      case 'map': return (place || page.city || modes.includes('deplacement')) ? <Section title={t('Adresse et zone')}><dl className="blade-key-values">
+      case 'map': return <Section title={t('Adresse et zone')}><dl className="blade-key-values">
         {modes.includes('domicile') && <div><dt>Sur place</dt><dd>{place || page.city || 'Adresse communiquée à la réservation'}</dd></div>}
         {modes.includes('deplacement') && <div><dt>À domicile</dt><dd>{data.name} se déplace chez toi{page.city ? ` · autour de ${page.city}` : ''}</dd></div>}
-      </dl>{(place || page.city) && <p><a className="blade-text-link" href={`https://www.openstreetmap.org/search?query=${encodeURIComponent(place || page.city || '')}`} target="_blank" rel="noopener noreferrer">Voir sur la carte <ArrowRight size={16} /></a></p>}</Section> : null;
+      </dl>{(place || page.city) && <p><a className="blade-text-link" href={`https://www.openstreetmap.org/search?query=${encodeURIComponent(place || page.city || '')}`} target="_blank" rel="noopener noreferrer">Voir sur la carte <ArrowRight size={16} /></a></p>}</Section>;
       case 'booking': return <div className="blade-widget-cta"><div><strong>{w.title || `Réserve avec ${data.name}`}</strong><span>En ligne, en quelques secondes.</span></div>{preview ? <BladeButton variant="default">Réserver</BladeButton> : <BladeButton asChild variant="default"><Link to={book}>Réserver</Link></BladeButton>}</div>;
       case 'text': return w.text ? <Section title={w.title || 'Bon à savoir'}><p className="blade-widget-text">{w.text}</p></Section> : null;
       default: return null;
@@ -162,7 +162,7 @@ function AgendaLayout(c: LayoutCtx) {
   const { data, page } = c;
   const [picked, setPicked] = useState<string | null>(null);
   const service = data.services.find(s => s.id === picked);
-  const more = others(c, ['services', 'booking', 'about', 'social']);
+  const more = others(c, ['services', 'booking', 'about', 'social', 'map']);
   return <div className="blade-la">
     <aside className="blade-la-who">
       <BrandLogo url={c.logoUrl} name={data.name} logoStyle={page.logo_style} />
@@ -187,7 +187,7 @@ function AgendaLayout(c: LayoutCtx) {
           <p>{service ? <><strong>{service.name}</strong> · {service.duration_minutes} min · {fmtPrice(service.price)}</> : 'Sélectionne d’abord une prestation.'}</p>
           {service ? <BookLink c={c} to={`${c.book}&prestation=${service.id}`}>Voir les créneaux</BookLink> : <BladeButton variant="default" disabled>Voir les créneaux</BladeButton>}
         </div>
-        <p className="blade-note">Le calendrier s’ouvre à l’étape suivante, avec le lieu et l’heure.</p>
+        <p className="blade-note">{c.modes.length === 1 ? 'Choisis ensuite la date et l’heure.' : 'Choisis ensuite le lieu, la date et l’heure.'}</p>
       </div>
     </section>
     {more.length > 0 && <div className="blade-la-more">
@@ -255,9 +255,9 @@ function SalonLayout(c: LayoutCtx) {
         {extra.length > 0 && <section id="a-propos">{extra.map(w => { const node = c.render(w); return node ? <div key={w.id}>{node}</div> : null; })}</section>}
       </div>
       <aside className="blade-ls-side">
-        <div className="blade-ls-box"><strong>Réserver chez {data.name}</strong>{range && <p>{range}</p>}<BookLink c={c} className="blade-ls-book">Prendre rendez-vous</BookLink></div>
-        {(address || c.modes.includes('deplacement')) && <div className="blade-ls-box"><strong>Adresse et zone</strong><dl className="blade-key-values"><PlaceFacts c={c} /></dl>
-          {address && <a className="blade-text-link" href={`https://www.openstreetmap.org/search?query=${encodeURIComponent(address)}`} target="_blank" rel="noopener noreferrer">Voir sur la carte <ArrowRight size={16} /></a>}</div>}
+        <div className="blade-ls-box"><strong>Réserver avec {data.name}</strong>{range && <p>{range}</p>}<BookLink c={c} className="blade-ls-book">Prendre rendez-vous</BookLink></div>
+        <div className="blade-ls-box"><strong>Adresse et zone</strong><dl className="blade-key-values"><PlaceFacts c={c} /></dl>
+          {address && <a className="blade-text-link" href={`https://www.openstreetmap.org/search?query=${encodeURIComponent(address)}`} target="_blank" rel="noopener noreferrer">Voir sur la carte <ArrowRight size={16} /></a>}</div>
         {data.hours.length > 0 && <div className="blade-ls-box"><strong>Horaires</strong><Hours hours={data.hours} /></div>}
       </aside>
     </div>

@@ -1,15 +1,16 @@
 // Pro: customize the public profile and the booking page.
 import { useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { BladeButton, EmptyState, Section, Tabs, Plus, ArrowRight } from './common';
+import { useProData, BladeButton, EmptyState, Section, Tabs, Plus, ArrowRight } from './common';
 import { Field, ProviderPage, Status } from './provider';
 import { useMyPlan } from './plan';
 import { FONTS, FONT_KEYS, LAYOUTS, LAYOUT_KEYS, PALETTE, isVideoPath, layoutAllowed, layoutOf, moveItem, parseOptions, sectionsOfWidgets, shortId, widgetsOf, type FontKey } from './customization-model';
-import { pageOf, savePage, uploadMedia, useMediaUrls, useEditablePage, type PageSettings } from './customization-data';
+import { pageOf, uploadMedia, useMediaUrls, useEditablePage, type PageSettings } from './customization-data';
+import { receives } from './model';
 import { BrandScope, BrandLogo, ProviderProfileView, useBrandFont } from './brand';
 import { WidgetBoard } from './widget-board';
 import { LogoTuner } from './logo-tuner';
-import { stepsFor, type BookingModes, type Question, type StepOrder } from '../../supabase/functions/_shared/blade-booking-rules';
+import { allowedModes, stepsFor, type BookingModes, type Question, type StepOrder } from '../../supabase/functions/_shared/blade-booking-rules';
 
 export function ProCustomize() { return <ProviderPage title="Personnalisation">{data => <CustomizeBody providerId={data.provider_id}/>}</ProviderPage>; }
 
@@ -34,6 +35,7 @@ function MediaPicker({ label, url, busy, onPick, onRemove }: { label: string; ur
 }
 
 function CustomizeBody({ providerId }: { providerId: string }) {
+  const { saveMyPage } = useProData();
   const [refresh, setRefresh] = useState(0);
   const state = useEditablePage(providerId, refresh);
   const [draft, setDraft] = useState<PageSettings | null>(null);
@@ -49,6 +51,7 @@ function CustomizeBody({ providerId }: { providerId: string }) {
   if (state.loading && !draft) return <p role="status">Chargement…</p>;
   if (!state.data || !draft) return <EmptyState icon="user" title="Profil indisponible" description={state.error ?? 'Ton compte doit être actif pour personnaliser ton profil.'}/>;
   const name = state.data.name;
+  const showSalon = receives(allowedModes(draft.booking_modes));
   const set = (patch: Partial<PageSettings>) => { setDraft(d => d ? { ...d, ...patch } : d); setMessage(''); };
   const setQ = (i: number, patch: Partial<Question>) => set({ custom_questions: draft.custom_questions.map((q, j) => j === i ? { ...q, ...patch } : q) });
 
@@ -66,7 +69,7 @@ function CustomizeBody({ providerId }: { providerId: string }) {
     setSaving(true); setError(''); setMessage('');
     try {
       const widgets = (draft!.widgets ?? []).map(w => ({ ...w, title: w.title?.trim() || undefined, text: w.text?.trim() || undefined }));
-      await savePage({ ...draft!, widgets, sections: sectionsOfWidgets(widgets), custom_questions: draft!.custom_questions.map(q => ({ id: q.id, label: q.label.trim(), type: q.type, required: q.required, ...(q.type === 'choice' ? { options: q.options } : {}) })) });
+      await saveMyPage({ ...draft!, widgets, sections: sectionsOfWidgets(widgets), custom_questions: draft!.custom_questions.map(q => ({ id: q.id, label: q.label.trim(), type: q.type, required: q.required, ...(q.type === 'choice' ? { options: q.options } : {}) })) });
       setMessage('Enregistré. Ton profil et ta page de réservation sont à jour.'); setRefresh(n => n + 1);
     } catch (e) { setError((e as Error).message); } finally { setSaving(false); }
   }
@@ -121,8 +124,8 @@ function CustomizeBody({ providerId }: { providerId: string }) {
         <div className="blade-fields">
           <div className="blade-field-full"><Field label="Présentation (bio)" type="textarea" value={draft.bio ?? ''} onChange={v => set({ bio: v })}/></div>
           <Field label="Ville" value={draft.city ?? ''} onChange={v => set({ city: v })}/>
-          <Field label="Adresse du salon (sur place)" value={draft.salon_address ?? ''} onChange={v => set({ salon_address: v })}/>
-          {state.data?.page && 'salon_address_visible' in state.data.page && <div className="blade-field-full">
+          {showSalon && <Field label="Adresse du salon (sur place)" value={draft.salon_address ?? ''} onChange={v => set({ salon_address: v })}/>}
+          {showSalon && state.data?.page && 'salon_address_visible' in state.data.page && <div className="blade-field-full">
             <label className="blade-checkbox"><input type="checkbox" checked={draft.salon_address_visible} onChange={e => set({ salon_address_visible: e.target.checked })}/>Afficher mon adresse sur mon profil</label>
             <p className="blade-note">Masquée, elle n'est donnée au client qu'après sa réservation. L'annuaire des salons garde sa propre adresse.</p>
           </div>}

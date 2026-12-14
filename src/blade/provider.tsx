@@ -1,6 +1,8 @@
 import { useEffect, useState, type ReactNode } from 'react';
 import { PlanBanner, PlanGate } from './plan';
 import { PendingProvidersBanner } from './superadmin';
+import { DEFAULT_PRICING } from '../../supabase/functions/_shared/blade-booking-rules';
+import { travels } from './model';
 import { ProTrips } from './trip';
 import { Link } from 'react-router-dom';
 import { useProData, PageHeading, Section, EmptyState, BladeButton, Modal, Tabs, Icon } from './common';
@@ -21,18 +23,46 @@ export function ProviderPage({ title, children }: {title:string;children:(data:P
   const { state, reload } = useProData();
   return <><PageHeading pro title={title}/>{!state.ready||(state.loading&&!state.data)?<p role="status">Chargement…</p>:!state.signedIn?<EmptyState title="Connexion requise" icon="user" action={<BladeButton asChild><Link to="/blade/connexion?espace=pro">Se connecter</Link></BladeButton>}/>:!state.isAdmin?<EmptyState title="Espace professionnel réservé" icon="user"/>:<>{state.error && <><Status error={state.error}/><BladeButton onClick={reload}>Réessayer</BladeButton></>}{state.data && children(state.data,reload)}</>}</>;
 }
-export function ProviderDashboard() { return <ProviderPage title="Dashboard">{data=><><PendingProvidersBanner/><PlanBanner/><ProTrips data={data}/><DashboardBody data={data}/></>}</ProviderPage>; }
+export function ProviderDashboard() { return <ProviderPage title="Dashboard">{data=><><PendingProvidersBanner/><PlanBanner/><DashboardBody data={data}/></>}</ProviderPage>; }
 function DashboardBody({data}:{data:ProviderBundle}) {
+  const showTravel = travels(useProData().modes);
   const [year,setYear]=useState(new Date().getFullYear());const [from,setFrom]=useState(`${year}-01-01`);const [to,setTo]=useState(`${year}-12-31`);
-  const revenue=revenueByMonth(data.bookings,data.work,year); const visits=cityVisits(data.bookings,from,to,isoDate(new Date()));
+  const revenue=revenueByMonth(data.bookings,data.work,year); const visits=showTravel ? cityVisits(data.bookings,from,to,isoDate(new Date())) : [];
   const years=[...new Set([new Date().getFullYear(),...data.bookings.map(b=>Number(b.appointment_date.slice(0,4))),...data.work.map(w=>Number(w.prestation_date.slice(0,4)))])].sort((a,b)=>b-a);
   const max=Math.max(1,...revenue.months.map(m=>m.revenue));
-  return <div className="blade-provider-dashboard"><Section title="Villes fréquentées"><div className="blade-fields"><Field label="Du" value={from} onChange={setFrom} type="date"/><Field label="Au" value={to} onChange={setTo} type="date"/></div><ProviderCityMap cities={visits}/>{visits.length?<ol className="blade-provider-ranking">{visits.map(v=><li key={v.city}><span>{v.city}</span><strong>{v.count} visites</strong>{v.proxy>0&&<small>{v.proxy} confirmées passées (approximation historique)</small>}</li>)}</ol>:<EmptyState compact title="Aucune visite localisée pour cette période" icon="pin"/>}</Section><Section title="Chiffre d’affaires mensuel"><label className="blade-field"><span>Année</span><select value={year} onChange={e=>setYear(Number(e.target.value))}>{years.map(y=><option key={y}>{y}</option>)}</select></label><p className="blade-provider-total">{fmtPrice(revenue.total)} <small>Total {year}</small></p><p className="blade-note">CA des réservations confirmées et prestations réalisées. Ce montant n’est pas un relevé d’encaissements.</p><div className="blade-provider-chart" aria-label="Chiffre d’affaires par mois">{revenue.months.map(m=><div key={m.month}><div className="blade-provider-track"><span style={{height:`${100*m.revenue/max}%`}} title={`${m.month} : ${fmtPrice(m.revenue)}`}/></div><small>{m.month}</small></div>)}</div><dl className="blade-provider-months">{revenue.months.map(m=><div key={m.month}><dt>{m.month}</dt><dd>{fmtPrice(m.revenue)}</dd></div>)}</dl></Section></div>;
+  return <>{showTravel && <ProTrips data={data}/>}
+    <div className="blade-provider-dashboard">
+    {showTravel && <Section title="Villes fréquentées"><div className="blade-fields"><Field label="Du" value={from} onChange={setFrom} type="date"/><Field label="Au" value={to} onChange={setTo} type="date"/></div><ProviderCityMap cities={visits}/>{visits.length?<ol className="blade-provider-ranking">{visits.map(v=><li key={v.city}><span>{v.city}</span><strong>{v.count} visites</strong>{v.proxy>0&&<small>{v.proxy} confirmées passées (approximation historique)</small>}</li>)}</ol>:<EmptyState compact title="Aucune visite localisée pour cette période" icon="pin"/>}</Section>}
+    <Section title="Chiffre d’affaires mensuel"><label className="blade-field"><span>Année</span><select value={year} onChange={e=>setYear(Number(e.target.value))}>{years.map(y=><option key={y}>{y}</option>)}</select></label><p className="blade-provider-total">{fmtPrice(revenue.total)} <small>Total {year}</small></p><p className="blade-note">CA des réservations confirmées et prestations réalisées. Ce montant n’est pas un relevé d’encaissements.</p><div className="blade-provider-chart" aria-label="Chiffre d’affaires par mois">{revenue.months.map(m=><div key={m.month}><div className="blade-provider-track"><span style={{height:`${100*m.revenue/max}%`}} title={`${m.month} : ${fmtPrice(m.revenue)}`}/></div><small>{m.month}</small></div>)}</div><dl className="blade-provider-months">{revenue.months.map(m=><div key={m.month}><dt>{m.month}</dt><dd>{fmtPrice(m.revenue)}</dd></div>)}</dl></Section></div></>;
 }
 export function ProviderPrices() { return <ProviderPage title="Prix">{(data,reload)=><PriceBody data={data} reload={reload}/>}</ProviderPage>; }
 const ruleLabels:Record<string,string>={travel_free_minutes:'Minutes gratuites',travel_interval_minutes:'Durée d’une tranche (minutes)',travel_fee_per_interval:'Prix par tranche (€)',early_hour_threshold:'Seuil du matin (heure)',early_hour_fee:'Supplément matin (€)',late_hour_threshold:'Seuil du soir (heure)',late_hour_fee:'Supplément soir (€)',same_day_fee:'Supplément le jour même (€)',sunday_fee:'Supplément dimanche (€)'};
 function PriceBody({data,reload}:{data:ProviderBundle;reload:()=>void}) {
-  return <>{['Prix des services','Frais de déplacement','Suppléments horaires'].map((title,i)=><Section key={title} title={title}>{i===0?data.services.map(s=><PriceRow key={s.id} label={s.name} value={s.price} save={v=>saveProviderRecord(data.provider_id,'price',s.id,{price:v}).then(reload)}/>):data.pricing.filter(r=>i===1?r.setting_key.startsWith('travel_'):!r.setting_key.startsWith('travel_')).map(r=><PriceRow key={r.id} label={ruleLabels[r.setting_key]||r.setting_key} value={r.setting_value} interval={r.setting_key==='travel_interval_minutes'} hour={r.setting_key.endsWith('_threshold')} save={v=>saveProviderRecord(data.provider_id,'pricing',r.id,{setting_value:v}).then(reload)}/>)}{(i===0?data.services.length:data.pricing.length)===0&&<EmptyState compact title="Données non rattachées"/>}</Section>)}</>;
+  const { modes } = useProData();
+  const travel = data.pricing.filter(r => r.setting_key.startsWith('travel_'));
+  // Matin/soir s'appliquent aussi sur place ; jour même et dimanche seulement en déplacement.
+  const extras = data.pricing.filter(r => !r.setting_key.startsWith('travel_') && (travels(modes) || !['same_day_fee', 'sunday_fee'].includes(r.setting_key)));
+  // blade_save_record ne peut modifier qu'une règle déjà rattachée au pro.
+  const defaults = Object.entries(DEFAULT_PRICING).filter(([key]) => key.startsWith('travel_') && !travel.some(r => r.setting_key === key));
+  const rule = (r: ProviderBundle['pricing'][number]) => <PriceRow key={r.id} label={ruleLabels[r.setting_key] || r.setting_key}
+    value={r.setting_value} interval={r.setting_key === 'travel_interval_minutes'} hour={r.setting_key.endsWith('_threshold')}
+    save={v => saveProviderRecord(data.provider_id, 'pricing', r.id, { setting_value: v }).then(reload)}/>;
+  return <>
+    <Section title="Prix des services">
+      {data.services.map(s => <PriceRow key={s.id} label={s.name} value={s.price} save={v => saveProviderRecord(data.provider_id, 'price', s.id, { price: v }).then(reload)}/>)}
+      {!data.services.length && <EmptyState compact title="Aucune prestation"/>}
+    </Section>
+    {travels(modes) && <>
+      <Section title="Frais de déplacement">
+        {travel.map(rule)}
+        {defaults.length > 0 && <>
+          <p className="blade-note">Ces tarifs par défaut s’appliquent en attendant que les règles correspondantes soient rattachées à ton compte. Tu ne peux pas encore les modifier.</p>
+          <dl className="blade-key-values">{defaults.map(([key, value]) => <div key={key}><dt>{ruleLabels[key]}</dt><dd>{value}</dd></div>)}</dl>
+        </>}
+      </Section>
+    </>}
+    {extras.length > 0 && <Section title="Suppléments horaires">{extras.map(rule)}</Section>}
+  </>;
 }
 function PriceRow({label,value,save,interval=false,hour=false}:{label:string;value:number;save:(v:number)=>Promise<void>;interval?:boolean;hour?:boolean}) {
   const [draft,setDraft]=useState(String(value));const [error,setError]=useState('');const [busy,setBusy]=useState(false);const [message,setMessage]=useState('');useEffect(()=>setDraft(String(value)),[value]);

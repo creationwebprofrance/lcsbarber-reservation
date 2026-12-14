@@ -1,8 +1,8 @@
 // Pure helpers for provider page customization and loyalty cards.
-import { DOMICILE_ADDRESS } from '../../supabase/functions/_shared/blade-booking-rules';
+import { DOMICILE_ADDRESS, type BookingModes } from '../../supabase/functions/_shared/blade-booking-rules';
 
-export function shownAddress(page: { salon_address?: string | null; salon_address_visible?: boolean }, isLcs: boolean): string | null {
-  if (page.salon_address_visible === false) return null;
+export function shownAddress(page: { salon_address?: string | null; salon_address_visible?: boolean; booking_modes?: BookingModes }, isLcs: boolean): string | null {
+  if (page.booking_modes === 'deplacement' || page.salon_address_visible === false) return null;
   return page.salon_address?.trim() || (isLcs ? DOMICILE_ADDRESS : null);
 }
 

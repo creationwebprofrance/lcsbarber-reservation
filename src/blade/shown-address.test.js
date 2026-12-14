@@ -9,6 +9,13 @@ test('Une adresse masquée reste absente même pour LCS', () => {
   }
 });
 
+test('Un pro mobile uniquement ne montre ni son ancienne adresse ni celle par défaut de LCS', () => {
+  expect(shownAddress({ booking_modes: 'deplacement', salon_address: 'Ancien salon' }, false)).toBeNull();
+  expect(shownAddress({ booking_modes: 'deplacement' }, true)).toBeNull();
+  expect(shownAddress({ booking_modes: 'domicile', salon_address: 'Salon' }, false)).toBe('Salon');
+  expect(shownAddress({ booking_modes: 'both' }, true)).toBe(DOMICILE_ADDRESS);
+});
+
 test('L’adresse saisie prime et seul LCS a une adresse par défaut', () => {
   expect(shownAddress({ salon_address: ' Nouvelle adresse ', salon_address_visible: true }, true)).toBe('Nouvelle adresse');
   expect(shownAddress({ salon_address: 'Salon' }, false)).toBe('Salon');

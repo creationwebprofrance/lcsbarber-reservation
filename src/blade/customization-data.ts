@@ -4,7 +4,7 @@ import type { SupabaseClient } from '@supabase/supabase-js';
 import { supabase } from '@/integrations/supabase/client';
 import type { Review, Service } from './data';
 import { DEFAULT_ACCENT, ALL_SECTIONS, type FontKey, type Reward, type SectionKey, type Widget, type LogoStyle, type LayoutKey } from './customization-model';
-import type { BookingModes, Question, StepOrder } from '../../supabase/functions/_shared/blade-booking-rules';
+import { allowedModes, type BookingModes, type Question, type StepOrder } from '../../supabase/functions/_shared/blade-booking-rules';
 
 const db = supabase as SupabaseClient;
 async function rpc<T>(fn: string, args?: Record<string, unknown>): Promise<T> {
@@ -60,6 +60,24 @@ export const useEditablePage = (providerId: string | null, refresh = 0) => useAs
 }, [providerId, refresh]);
 
 export const savePage = (values: Partial<PageSettings>) => rpc<PageSettings>('blade_save_page', { p_values: values });
+
+/** Le menu n'a besoin ni des avis supplémentaires ni de l'adresse privée. */
+export function useMyModes(providerId: string | null) {
+  const [saved, setSaved] = useState<{ id: string; mode: BookingModes } | null>(null);
+  const { data } = useAsync(async () => {
+    if (!providerId) return null;
+    const page = await rpc<PublicPage | null>('blade_public_page', { p_provider: providerId });
+    return page && { id: page.provider_id, mode: page.page?.booking_modes, isLcs: page.is_lcs };
+  }, [providerId]);
+  const current = data?.id === providerId ? data : null;
+  const mode = saved?.id === providerId ? saved.mode : current?.mode;
+  async function saveMyPage(values: Partial<PageSettings>) {
+    const page = await savePage(values);
+    if (providerId) setSaved({ id: providerId, mode: page.booking_modes });
+    return page;
+  }
+  return { modes: allowedModes(mode), isLcs: !!current?.isLcs, saveMyPage };
+}
 
 export const MEDIA_BUCKET = 'blade-provider-media';
 const MEDIA_TYPES: Record<string, string> = { 'image/jpeg': 'jpg', 'image/png': 'png', 'image/webp': 'webp' };

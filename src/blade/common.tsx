@@ -4,8 +4,9 @@ import { ShoppingBag, Search, CalendarDays, MessageSquare, UserRound, House, Use
 import { Button, type ButtonProps } from '@/components/ui/button';
 import { SLOT_REQUESTS_ACTIVE } from './request-model';
 import { signOutToHome, useSession, isoDate, useProviderData, useSlotRequests } from './data';
+import { useMyModes } from './customization-data';
 import { proAccess } from './provider-admin-model';
-import { clientLinks, openRequests, pendingCount, proNav, proSecondaryLinks, type ProNavItem, monthCells, validateLocalValue } from './model';
+import { clientLinks, openRequests, pendingCount, proNav, proNavFor, proSecondaryLinks, type ProNavItem, monthCells, validateLocalValue } from './model';
 import { OpenMap } from './OpenMap';
 import { PreferenceControls, useBladePreferences } from './preferences';
 import type { TextKey } from './translations';
@@ -65,7 +66,7 @@ function ProNavGroup({ item }: { item: ProNavItem }) {
 /** Fondu à chaque changement de page (coupé par la règle globale prefers-reduced-motion). */
 function RouteFade({ children }: { children: ReactNode }) { const { pathname } = useLocation(); return <div key={pathname} className="blade-route">{children}</div>; }
 
-type ProData = {
+type ProData = ReturnType<typeof useMyModes> & {
   provider: ReturnType<typeof useSession>['provider'];
   state: ReturnType<typeof useProviderData>;
   requests: ReturnType<typeof useSlotRequests> | null;
@@ -100,7 +101,8 @@ export function ProLayout() {
   const requests = canReadSlots ? { ...slots, data: slots.data && openRequests(slots.data, bookings) } : null;
   const count = pendingCount(requests?.data?.length ?? 0, bookings, today);
   // Les horaires se gèrent pour tous dans l'agenda (/blade/pro/horaires y redirige).
-  const nav = proNav;
+  const page = useMyModes(active ? provider.id : null);
+  const nav = proNavFor(proNav, page.modes, isSuperadmin || page.isLcs);
   const secondary = isSuperadmin ? [...proSecondaryLinks, { path: '/blade/pro/superadmin', label: 'Superadmin', icon: 'settings' }] : proSecondaryLinks;
   // Signed-out visitors keep each page's own sign-in prompt; signed-in accounts follow their provider status.
   const access = !session || (isAdmin && !provider) ? 'open' : proAccess(provider, isSuperadmin);
@@ -110,7 +112,7 @@ export function ProLayout() {
   const checklistOpen = CHECKLIST_PATHS.includes(location.pathname);
   const content = !mustComplete ? <Outlet /> : checklistOpen ? <><ProfileChecklistBanner c={checklist} /><Outlet /></> : <ProfileChecklistScreen c={checklist} />;
   const onSubPage = nav.some(i => i.children?.some(c => c.path === location.pathname)) || secondary.some(l => l.path === location.pathname);
-  return <SpaceGuard pro><div className="blade-app blade-pro"><a href="#blade-content" className="blade-skip">Aller au contenu</a><AccountHeader pro /><aside className="blade-pro-rail"><nav aria-label="Navigation professionnelle">{nav.filter(item => !item.hidden).map(item => item.children ? <ProNavGroup key={item.label} item={item} /> : <NavItem key={item.path} count={count} item={item as { path: string; label: string; icon: string }} />)}</nav><div className="blade-rail-bottom"><nav aria-label="Compte et réglages">{secondary.map(l => <NavItem key={l.path} item={l} />)}</nav></div></aside><main id="blade-content" className="blade-main" tabIndex={-1}>{access === 'open' ? <ProDataContext.Provider value={{ provider, state, requests, today, reload }}><RouteFade>{content}</RouteFade></ProDataContext.Provider> : <ProviderStatusScreen status={access} />}</main><nav className="blade-bottom blade-pro-bottom" aria-label="Navigation professionnelle"><NavItem item={{ path: '/blade/pro', label: 'Dashboard', icon: 'chart' }} /><NavItem item={{ path: '/blade/pro/prix', label: 'Prix', icon: 'coins' }} /><NavItem item={{ path: '/blade/pro/clients', label: 'Clients', icon: 'users' }} /><BladeButton className={more || onSubPage ? 'active' : ''} onClick={() => setMore(!more)} aria-expanded={more}><Menu size={20} /><span>Menu</span></BladeButton></nav>{more && <Modal title="Menu" onClose={() => setMore(false)}><nav className="blade-more-nav" aria-label="Toutes les rubriques professionnelles">{nav.filter(item => !item.hidden).map(item => item.children ? <div key={item.label} className="blade-more-group"><strong>{item.label}</strong>{item.children.map(c => <NavLink key={c.path} to={c.path} end>{c.label}</NavLink>)}</div> : <NavItem key={item.path} count={count} item={{ ...item, path: item.path ?? "/blade/pro" }} />)}<div className="blade-menu-divider" />{secondary.map(l => <NavLink key={l.path} to={l.path} end><Icon name={l.icon} /><span>{l.label}</span></NavLink>)}</nav></Modal>}</div></SpaceGuard>;
+  return <SpaceGuard pro><div className="blade-app blade-pro"><a href="#blade-content" className="blade-skip">Aller au contenu</a><AccountHeader pro /><aside className="blade-pro-rail"><nav aria-label="Navigation professionnelle">{nav.filter(item => !item.hidden).map(item => item.children ? <ProNavGroup key={item.label} item={item} /> : <NavItem key={item.path} count={count} item={item as { path: string; label: string; icon: string }} />)}</nav><div className="blade-rail-bottom"><nav aria-label="Compte et réglages">{secondary.map(l => <NavItem key={l.path} item={l} />)}</nav></div></aside><main id="blade-content" className="blade-main" tabIndex={-1}>{access === 'open' ? <ProDataContext.Provider value={{ provider, state, requests, today, reload, ...page }}><RouteFade>{content}</RouteFade></ProDataContext.Provider> : <ProviderStatusScreen status={access} />}</main><nav className="blade-bottom blade-pro-bottom" aria-label="Navigation professionnelle"><NavItem item={{ path: '/blade/pro', label: 'Dashboard', icon: 'chart' }} /><NavItem item={{ path: '/blade/pro/prix', label: 'Prix', icon: 'coins' }} /><NavItem item={{ path: '/blade/pro/clients', label: 'Clients', icon: 'users' }} /><BladeButton className={more || onSubPage ? 'active' : ''} onClick={() => setMore(!more)} aria-expanded={more}><Menu size={20} /><span>Menu</span></BladeButton></nav>{more && <Modal title="Menu" onClose={() => setMore(false)}><nav className="blade-more-nav" aria-label="Toutes les rubriques professionnelles">{nav.filter(item => !item.hidden).map(item => item.children ? <div key={item.label} className="blade-more-group"><strong>{item.label}</strong>{item.children.map(c => <NavLink key={c.path} to={c.path} end>{c.label}</NavLink>)}</div> : <NavItem key={item.path} count={count} item={{ ...item, path: item.path ?? "/blade/pro" }} />)}<div className="blade-menu-divider" />{secondary.map(l => <NavLink key={l.path} to={l.path} end><Icon name={l.icon} /><span>{l.label}</span></NavLink>)}</nav></Modal>}</div></SpaceGuard>;
 }
 export function PageHeading({ title, description, action, pro = false }: { title: string; description?: string; action?: ReactNode; pro?: boolean }) { return <div className="blade-page-heading"><div><p className="blade-eyebrow">{pro ? 'Professionnel' : 'Client'} <span>/</span> {title === 'Autour de vous' ? 'Recherche' : title}</p><h1>{title}</h1>{description && <p className="blade-lead">{description}</p>}</div>{action}</div>; }
 export function Section({ title, children, action, className = '' }: { title: string; children: ReactNode; action?: ReactNode; className?: string }) { return <section className={`blade-section ${className}`}><div className="blade-section-heading"><h2>{title}</h2>{action}</div>{children}</section>; }

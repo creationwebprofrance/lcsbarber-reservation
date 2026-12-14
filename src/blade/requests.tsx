@@ -1,15 +1,17 @@
 import { useId, useState, type FormEvent } from 'react';
+import type { Mode } from '../../supabase/functions/_shared/blade-booking-rules';
 import { Link } from 'react-router-dom';
 import { BladeButton, EmptyState, Icon, Modal } from './common';
 import { isoDate, fmtDate, submitSlotRequest, useSlotRequests, useSession, type SlotRequest } from './data';
 import { SLOT_REQUESTS_ACTIVE, slotRequestSchema } from './request-model';
 
-export function RequestSlot({ mode }: { mode: 'domicile' | 'deplacement' }) {
+export function RequestSlot({ mode, modes }: { mode: Mode; modes: readonly Mode[] }) {
   const [open, setOpen] = useState(false);
-  return <><BladeButton variant="default" onClick={() => setOpen(true)}><Icon name="calendar"/>Demander un créneau</BladeButton>{open && <Modal title="Demander un créneau" onClose={() => setOpen(false)}><RequestForm mode={mode}/></Modal>}</>;
+  if (!modes.includes(mode)) return null;
+  return <><BladeButton variant="default" onClick={() => setOpen(true)}><Icon name="calendar"/>Demander un créneau</BladeButton>{open && <Modal title="Demander un créneau" onClose={() => setOpen(false)}><RequestForm key={mode} mode={mode}/></Modal>}</>;
 }
 
-function RequestForm({ mode }: { mode: 'domicile' | 'deplacement' }) {
+function RequestForm({ mode }: { mode: Mode }) {
   const { session, email } = useSession(); const id = useId();
   const [requestId] = useState(() => crypto.randomUUID());
   const [busy, setBusy] = useState(false); const [error, setError] = useState('');

@@ -5,8 +5,10 @@ import type { SupabaseClient } from '@supabase/supabase-js';
 import { supabase } from '@/integrations/supabase/client';
 import { setMyTrades, updateOwnProvider, useSession } from './data';
 import { TRADES, TRADE_KEYS, cleanTrades, type Trade } from './trades-model';
-import { pageOf, savePage, useEditablePage, useAsync } from './customization-data';
-import { BladeButton, Section, Icon, ArrowRight } from './common';
+import { allowedModes, type BookingModes } from '../../supabase/functions/_shared/blade-booking-rules';
+import { receives, travels } from './model';
+import { pageOf, useEditablePage, useAsync } from './customization-data';
+import { useProData, BladeButton, Section, Icon, ArrowRight } from './common';
 
 export type Prefs = { place?: string; channel?: string; hair?: string; travel_conditions?: string; notes?: string; notif_booking?: boolean; notif_payment?: boolean; notif_reminders?: boolean; consent_reminders?: boolean };
 export type MyProfile = { first_name: string | null; last_name: string | null; phone: string | null; address: string | null; prefs: Prefs };
@@ -107,11 +109,20 @@ export function ClientProfileForm() {
   </form>;
 }
 
+const WORK_MODES: [BookingModes, string][] = [
+  ['domicile', 'Je reçois sur place'],
+  ['deplacement', 'Je me déplace chez le client'],
+  ['both', 'Les deux'],
+];
+
 export function ProProfileForm() {
-  const { provider } = useSession();
+  const { provider, saveMyPage } = useProData();
   const { session, loading, draft, set, setPref } = useProfileDraft();
   const page = useEditablePage(provider?.id ?? null);
   const current = page.data && provider && page.data.provider_id === provider.id ? pageOf(page.data) : null;
+  const [choice, setChoice] = useState<BookingModes | null>(null);
+  const booking_modes = choice ?? current?.booking_modes ?? 'both';
+  const modes = allowedModes(booking_modes);
   const [biz, setBiz] = useState({ name: '', bio: '', city: '', salon_address: '' });
   useEffect(() => { if (provider) setBiz(b => ({ ...b, name: provider.display_name ?? '' })); }, [provider?.id, provider?.display_name]);
   const savedTrades = cleanTrades(provider?.trades);
@@ -127,10 +138,13 @@ export function ProProfileForm() {
       const links = provider.opt_payment_links;
       await updateOwnProvider(biz.name.trim(), links ? provider.revolut_url ?? '' : '', links ? provider.stripe_link_url ?? '' : '');
     }
-    if (current) await savePage({ bio: biz.bio.trim() || null, city: biz.city.trim() || null, salon_address: biz.salon_address.trim() || null });
+    if (current) await saveMyPage({
+      booking_modes, bio: biz.bio.trim() || null, city: biz.city.trim() || null,
+      ...(receives(modes) ? { salon_address: biz.salon_address.trim() || null } : {}),
+    });
   });
   if (loading || (provider && page.loading)) return <p role="status">Chargement…</p>;
-  if (provider && page.error) return <p role="alert">{page.error}</p>;
+  if (provider && !current) return <p role="alert">{page.error ?? 'Profil professionnel indisponible.'}</p>;
   if (!session) return <NeedLogin space="pro" />;
   const b = (p: Partial<typeof biz>) => setBiz(x => ({ ...x, ...p }));
   return <form onSubmit={e => submit(e, () => check(draft) || (provider && !biz.name.trim() ? 'Le nom de l’activité est obligatoire.' : '') || (provider && !trades.length ? 'Choisis au moins un métier.' : ''))}>
@@ -148,10 +162,16 @@ export function ProProfileForm() {
     <Section title="Photos et logo"><p className="blade-note">Ton logo, ta photo de couverture et ta galerie se gèrent dans la personnalisation de ton profil.</p><BladeButton asChild><Link to="/blade/pro/personnalisation"><Icon name="palette" />Gérer mes photos</Link></BladeButton></Section>
     <div className="blade-two-columns">
       <Section title="Disponibilités"><p className="blade-note">Tes horaires et tes créneaux se règlent dans l’agenda.</p><Link className="blade-text-link" to="/blade/pro/agenda">Ouvrir l’agenda <ArrowRight size={16} /></Link></Section>
-      <Section title="Zone d’intervention"><div className="blade-fields">
-        {provider && <Text label="Ville" value={biz.city} max={80} onChange={v => b({ city: v })} />}
-        {provider && <Text label="Adresse du salon (sur place)" value={biz.salon_address} max={200} onChange={v => b({ salon_address: v })} />}
-        <Text label="Conditions de déplacement" kind="textarea" full value={draft.prefs.travel_conditions ?? ''} onChange={v => setPref({ travel_conditions: v })} />
+      <Section title={!travels(modes) ? 'Mon salon' : !receives(modes) ? 'Zone de déplacement' : 'Zone d’intervention'}><div className="blade-fields">
+        {provider && <fieldset className="blade-trades blade-field-full">
+          <legend>Comment travailles-tu ?</legend>
+          {WORK_MODES.map(([value, label]) => <label key={value} className="blade-checkbox">
+            <input type="radio" name="booking_modes" value={value} checked={booking_modes === value} onChange={() => setChoice(value)} />{label}
+          </label>)}
+        </fieldset>}
+        {provider && receives(modes) && <Text label="Adresse du salon (sur place)" full value={biz.salon_address} max={200} onChange={v => b({ salon_address: v })} />}
+        {provider && <Text label={receives(modes) ? 'Ville' : 'Ville (zone de déplacement)'} full value={biz.city} max={80} onChange={v => b({ city: v })} />}
+        {travels(modes) && <Text label="Conditions de déplacement" kind="textarea" full value={draft.prefs.travel_conditions ?? ''} onChange={v => setPref({ travel_conditions: v })} />}
       </div></Section>
     </div>
     <Section title="Notifications et préférences"><div className="blade-fields">

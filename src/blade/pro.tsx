@@ -2,7 +2,9 @@ import { useEffect, useRef, useState } from 'react';
 import { ProfessionalRequests } from './requests';
 import { LiveServices, LiveReviews, LiveAvailability, LiveProCard, LiveMyBookings, LiveAdminBookings, LiveClients, RatingSummary } from './live';
 import { Link } from 'react-router-dom';
-import { PageHeading, Section, MetricCard, EmptyState, BladeButton, Icon, PeriodFilter, ResponsiveList, Tabs, LocalMap, LocalField, LocalForm, KeyValues, DisabledAction, SearchField, Modal, StatePreview, ArrowRight, Plus, Check } from './common';
+import { fixedMode } from './model';
+import type { Mode } from '../../supabase/functions/_shared/blade-booking-rules';
+import { useProData, PageHeading, Section, MetricCard, EmptyState, BladeButton, Icon, PeriodFilter, ResponsiveList, Tabs, LocalMap, LocalField, LocalForm, KeyValues, DisabledAction, SearchField, Modal, StatePreview, ArrowRight, Plus, Check } from './common';
 import { useServices, usePricingRules, fmtPrice, defaultPricing, type Service, type PricingRules } from './data';
 import { ProviderPage } from './provider';
 import { searchPlaces, routeBetween } from './trip-sim';
@@ -97,16 +99,18 @@ export function Simulation() {
 
 /** Onglet Simulation de chaque prestataire : ses prestations et ses propres règles tarifaires. */
 export function ProviderSimulation() {
+  const { modes } = useProData();
   return <ProviderPage title="Simulation">{data => {
     const rules = { ...defaultPricing } as Record<string, number>;
     for (const r of data.pricing) if (r.setting_key in rules) rules[r.setting_key] = Number(r.setting_value);
-    return <SimulationBody services={data.services.filter(s => s.is_active)} rules={rules as unknown as PricingRules} providerId={data.provider_id} withHeading={false} />;
+    return <SimulationBody services={data.services.filter(s => s.is_active)} rules={rules as unknown as PricingRules} providerId={data.provider_id} fixed={fixedMode(modes)} withHeading={false} />;
   }}</ProviderPage>;
 }
 
-function SimulationBody({ services, rules, providerId, withHeading = true }: { services: Service[] | null | undefined; rules: PricingRules | null | undefined; providerId?: string; withHeading?: boolean }) {
+function SimulationBody({ services, rules, providerId, fixed, withHeading = true }: { fixed?: Mode | null; services: Service[] | null | undefined; rules: PricingRules | null | undefined; providerId?: string; withHeading?: boolean }) {
   const [serviceId, setServiceId] = useState('');
-  const [mode, setMode] = useState('Chez le professionnel');
+  const [choice, setMode] = useState('Chez le professionnel');
+  const mode = fixed ? (fixed === 'deplacement' ? 'Chez le client' : 'Chez le professionnel') : choice;
   const [date, setDate] = useState('');
   const [time, setTime] = useState('');
   const [address, setAddress] = useState('');
@@ -116,7 +120,7 @@ function SimulationBody({ services, rules, providerId, withHeading = true }: { s
   const [routing, setRouting] = useState(false);
   const [routeInfo, setRouteInfo] = useState('');
   useEffect(() => {
-    if (!providerId) return; let alive = true;
+    if (!providerId || fixed === 'domicile') return; let alive = true;
     (supabase as unknown as SupabaseClient).from('blade_salons').select('address,city,postal_code,lat,lng').eq('provider_id', providerId).maybeSingle().then(({ data }) => {
       if (!alive || !data) return;
       const label = [data.address, data.postal_code, data.city].filter(Boolean).join(' ');
@@ -124,7 +128,7 @@ function SimulationBody({ services, rules, providerId, withHeading = true }: { s
       if (data.lat != null && data.lng != null) setBase({ address: label, center: [Number(data.lng), Number(data.lat)] });
     });
     return () => { alive = false; };
-  }, [providerId]);
+  }, [providerId, fixed]);
   const computeTravel = async () => {
     setRouting(true); setRouteInfo('');
     try {
@@ -151,7 +155,7 @@ function SimulationBody({ services, rules, providerId, withHeading = true }: { s
   if (!date) missing.push('la date');
   if (!time) missing.push('l’heure');
   if (mode === 'Chez le client' && !travelValid) missing.push('le temps de trajet');
-  const hourlySettings = rules ? { earlyHourThreshold: rules.early_hour_threshold, earlyHourFee: rules.early_hour_fee, lateHourThreshold: rules.late_hour_threshold, lateHourFee: rules.late_hour_fee, sameDayFee: rules.same_day_fee, sundayFee: rules.sunday_fee } : undefined;
+  const hourlySettings = rules ? { earlyHourThreshold: rules.early_hour_threshold, earlyHourFee: rules.early_hour_fee, lateHourThreshold: rules.late_hour_threshold, lateHourFee: rules.late_hour_fee, sameDayFee: mode === 'Chez le client' ? rules.same_day_fee : 0, sundayFee: mode === 'Chez le client' ? rules.sunday_fee : 0 } : undefined;
   const result = service && rules && missing.length === 0
     ? calculatePricing(service.price, time, travelFees, hourlySettings, new Date(`${date}T12:00:00`))
     : null;
@@ -163,7 +167,7 @@ function SimulationBody({ services, rules, providerId, withHeading = true }: { s
       <Section title="Le rendez-vous">
         <div className="blade-fields">
           <div className="blade-field blade-field-full"><label htmlFor="blade-sim-service">Prestation</label><select id="blade-sim-service" value={serviceId} onChange={e => setServiceId(e.target.value)}><option value="">Sélectionner une prestation</option>{(services ?? []).map(s => <option key={s.id} value={s.id}>{s.name} — {fmtPrice(s.price)}</option>)}</select></div>
-          <div className="blade-field blade-field-full"><label htmlFor="blade-sim-mode">Mode</label><select id="blade-sim-mode" value={mode} onChange={e => setMode(e.target.value)}><option>Chez le professionnel</option><option>Chez le client</option></select></div>
+          {!fixed && <div className="blade-field blade-field-full"><label htmlFor="blade-sim-mode">Mode</label><select id="blade-sim-mode" value={mode} onChange={e => setMode(e.target.value)}><option>Chez le professionnel</option><option>Chez le client</option></select></div>}
           <div className="blade-field"><label htmlFor="blade-sim-date">Date du rendez-vous</label><input id="blade-sim-date" type="date" value={date} onChange={e => setDate(e.target.value)} /></div>
           <div className="blade-field"><label htmlFor="blade-sim-time">Heure du rendez-vous</label><input id="blade-sim-time" type="time" value={time} onChange={e => setTime(e.target.value)} /></div>
           {mode === 'Chez le client' && <>

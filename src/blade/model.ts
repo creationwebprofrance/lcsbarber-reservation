@@ -1,3 +1,11 @@
+import type { Mode } from '../../supabase/functions/_shared/blade-booking-rules';
+
+// « domicile » désigne le domicile du pro, « deplacement » celui du client.
+export const travels = (modes: readonly Mode[]) => modes.includes('deplacement');
+export const receives = (modes: readonly Mode[]) => modes.includes('domicile');
+export const fixedMode = (modes: readonly Mode[]) => modes.length === 1 ? modes[0] : null;
+export const searchMode = (place: string): Mode => place === 'Près de vous' ? 'domicile' : 'deplacement';
+
 export const clientLinks = [
   { path: '/blade/client', label: 'Recherche', icon: 'search' },
   { path: '/blade/client/rendez-vous', label: 'Rendez-vous', icon: 'calendar' },
@@ -29,6 +37,10 @@ export function pendingCount(slotCount: number, bookings: readonly DatedBooking[
 }
 
 export type ProNavItem = { path?: string; label: string; icon: string; hidden?: boolean; children?: { path: string; label: string }[] };
+export function proNavFor(nav: ProNavItem[], modes: readonly Mode[], isSuperadmin: boolean) {
+  // La simulation chiffre aussi les prestations sur place.
+  return isSuperadmin || travels(modes) ? nav : nav.filter(item => item.path !== '/blade/pro/vehicule');
+}
 export const proNav: ProNavItem[] = [
   { path: '/blade/pro', label: 'Dashboard', icon: 'chart' },
   { path: '/blade/pro/prix', label: 'Prix', icon: 'coins' },

@@ -12,7 +12,7 @@ import { useAsync } from './customization-data';
 import { cancelProviderBooking, fmtPrice, notifyBlade, requestClientReview, statusLabel, type ProviderBundle, type SlotRequest } from './data';
 import { RequestList } from './requests';
 import { PendingBookingList } from './provider-payments';
-import { normalizedEmail, pendingBookings } from './model';
+import { fixedMode, normalizedEmail, pendingBookings } from './model';
 import { LiveAdminBookings } from './live';
 import { DAY_NAMES, MODE_LABELS, rulesFromWeek, type HoursMode, type HoursRange } from './hours-model';
 import { addRange, dayPlan, gridTimes, isoOf, normalizeHours, parseIso, rangeAt, rangeLabel, removeRange, sameRange, shift, suggestedEnd, toMin, visibleDates, weekOf, weekdayOf, type AgendaHours, type AgendaView, type DayPlan } from './agenda-model';
@@ -32,6 +32,10 @@ type Popup =
 
 const VIEWS: AgendaView[] = ['Jour', 'Semaine', 'Mois'];
 const MODES: HoursMode[] = ['both', 'domicile', 'deplacement'];
+function rangeModeLabel(mode: HoursMode, fixed: ReturnType<typeof fixedMode>) {
+  if (fixed && mode !== 'both' && mode !== fixed) return 'Lieu non proposé actuellement';
+  return MODE_LABELS[fixed ?? mode];
+}
 const dayLong = (iso: string) => parseIso(iso).toLocaleDateString('fr-FR', { weekday: 'long', day: 'numeric', month: 'long' });
 const dayShort = (iso: string) => parseIso(iso).toLocaleDateString('fr-FR', { weekday: 'short', day: 'numeric' });
 const weekdayPlural = (iso: string) => `tous les ${DAY_NAMES[weekdayOf(iso)].toLowerCase()}s`;
@@ -71,7 +75,8 @@ function PendingSection({ bundle }: { bundle: ProviderBundle }) {
 }
 
 function AgendaBody({ bundle }: { bundle: ProviderBundle }) {
-  const { reload } = useProData();
+  const { reload, modes } = useProData();
+  const fixed = fixedMode(modes);
   const today = todayIso();
   const [view, setView] = useState<AgendaView>(() => typeof window !== 'undefined' && window.matchMedia?.('(max-width: 767px)').matches ? 'Jour' : 'Semaine');
   const [anchor, setAnchor] = useState(today);
@@ -125,7 +130,7 @@ function AgendaBody({ bundle }: { bundle: ProviderBundle }) {
       </div>
     </div>
     <ul className="blade-pa-legend" aria-label="Légende">
-      <li><i className="blade-pa-swatch open"/>Disponible : tes clients peuvent réserver</li>
+      <li><i className="blade-pa-swatch open"/>Disponible · {fixed ? MODE_LABELS[fixed] : 'Tes clients peuvent réserver'}</li>
       <li><i className="blade-pa-swatch booked"/>Rendez-vous confirmé</li>
       <li><i className="blade-pa-swatch pending"/>En attente d’acompte</li>
     </ul>
@@ -143,6 +148,7 @@ function AgendaBody({ bundle }: { bundle: ProviderBundle }) {
 }
 
 function TimeGrid({ dates, today, plans, byDay, dayActions, onCell, onBooking }: { dates: string[]; today: string; plans: Record<string, DayPlan>; byDay: Record<string, AgendaBooking[]>; dayActions: (d: string) => ReactNode; onCell: (date: string, time: string) => void; onBooking: (b: AgendaBooking) => void }) {
+  const fixed = fixedMode(useProData().modes);
   const times = gridTimes(dates.map(d => plans[d]), dates.flatMap(d => (byDay[d] ?? []).map(b => hm(b.appointment_time))));
   const nowMin = new Date().getHours() * 60 + new Date().getMinutes();
   return <div className="blade-pa-scroll"><div className={`blade-pa-grid ${dates.length === 1 ? 'blade-pa-one' : ''}`} style={{ '--blade-pa-cols': dates.length } as CSSProperties} role="grid" aria-label="Agenda">
@@ -158,7 +164,7 @@ function TimeGrid({ dates, today, plans, byDay, dayActions, onCell, onBooking }:
         const past = d < today || (d === today && toMin(t) + 30 <= nowMin);
         const open = rangeAt(plans[d].ranges, t);
         const here = (byDay[d] ?? []).filter(b => hm(b.appointment_time) === t);
-        const state = here.length ? 'réservé' : open ? `disponible, ${MODE_LABELS[open.mode].toLowerCase()}` : 'sans disponibilité';
+        const state = here.length ? 'réservé' : open ? `disponible, ${rangeModeLabel(open.mode, fixed).toLowerCase()}` : 'sans disponibilité';
         return <div key={d} role="gridcell" className={`blade-pa-cell ${open ? 'open' : ''} ${past ? 'past' : ''}`}>
           {!past && <button type="button" className="blade-pa-hit" onClick={() => onCell(d, t)} aria-label={`${dayLong(d)}, ${t}, ${state}`}/>}
           {here.map((b, i) => <button type="button" key={b.id} className={`blade-pa-booking ${b.status === 'pending' ? 'pending' : ''}`} style={i ? { top: `${i * 6}px` } : undefined} onClick={() => onBooking(b)} aria-label={`Rendez-vous ${t}, ${b.client_name}, ${b.services?.name ?? ''}, ${statusLabel[b.status] ?? b.status}`}>
@@ -199,7 +205,9 @@ function AddPopup({ popup, hours, plan, bundle, onClose, onDone }: { popup: Extr
 }
 
 function DispoForm({ date, time, hours, plan, onClose, onDone }: { date: string; time: string; hours: AgendaHours; plan: DayPlan; onClose: () => void; onDone: (m: string) => void }) {
-  const [range, setRange] = useState<HoursRange>({ start_time: time, end_time: suggestedEnd(plan.ranges, time), mode: plan.ranges[plan.ranges.length - 1]?.mode ?? 'both' });
+  const fixed = fixedMode(useProData().modes);
+  const [draft, setRange] = useState<HoursRange>({ start_time: time, end_time: suggestedEnd(plan.ranges, time), mode: plan.ranges[plan.ranges.length - 1]?.mode ?? 'both' });
+  const range = fixed ? { ...draft, mode: fixed } : draft;
   const [weekly, setWeekly] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
@@ -226,7 +234,7 @@ function DispoForm({ date, time, hours, plan, onClose, onDone }: { date: string;
       <label className="blade-field"><span>Début</span><input type="time" step={1800} value={range.start_time} onChange={e => setRange(r => ({ ...r, start_time: e.target.value }))}/></label>
       <label className="blade-field"><span>Fin</span><input type="time" step={1800} value={range.end_time} onChange={e => setRange(r => ({ ...r, end_time: e.target.value }))}/></label>
     </div>
-    <ModeSelect value={range.mode} onChange={mode => setRange(r => ({ ...r, mode }))}/>
+    {!fixed && <ModeSelect value={range.mode} onChange={mode => setRange(r => ({ ...r, mode }))}/>}
     <label className="blade-pa-check"><input type="checkbox" checked={weekly} onChange={e => setWeekly(e.target.checked)}/> Répéter {weekdayPlural(date)}</label>
     <Status error={error}/>
     <div className="blade-inline"><BladeButton onClick={onClose}>Fermer</BladeButton><BladeButton variant="default" disabled={busy} onClick={save}>{busy ? 'Enregistrement…' : 'Ajouter la disponibilité'}</BladeButton></div>
@@ -247,7 +255,9 @@ function BookingForm({ date, time, bundle, initial, onClose, onDone }: {
   const [name, setName] = useState(initial?.name ?? client?.name ?? '');
   const [phone, setPhone] = useState(client?.phone ?? '');
   const [email, setEmail] = useState(initial?.email ?? client?.email ?? '');
-  const [home, setHome] = useState(initial?.home ?? false);
+  const fixed = fixedMode(useProData().modes);
+  const [homeChoice, setHome] = useState(initial?.home ?? false);
+  const home = fixed ? fixed === 'deplacement' : homeChoice;
   const [address, setAddress] = useState(client?.address ?? '');
   const [busy, setBusy] = useState(false); const [error, setError] = useState('');
   function selectClient(id: string) {
@@ -278,15 +288,16 @@ function BookingForm({ date, time, bundle, initial, onClose, onDone }: {
       <label className="blade-field"><span>Téléphone</span><input type="tel" value={phone} onChange={e => setPhone(e.target.value)} autoComplete="off" maxLength={30}/></label>
     </div>
     <label className="blade-field"><span>Email (le client y reçoit la confirmation)</span><input type="email" value={email} onChange={e => setEmail(e.target.value)} autoComplete="off" maxLength={254}/></label>
-    <label className="blade-field"><span>Lieu</span><select value={home ? 'home' : 'here'} onChange={e => setHome(e.target.value === 'home')}><option value="here">Sur place</option><option value="home">À domicile</option></select></label>
-    {home && <label className="blade-field"><span>Adresse</span><input value={address} onChange={e => setAddress(e.target.value)} maxLength={300}/></label>}
-    <p className="blade-note">Le rendez-vous est confirmé tout de suite, au prix de la prestation, sans frais de déplacement.</p>
+    {!fixed && <label className="blade-field"><span>Lieu</span><select value={home ? 'home' : 'here'} onChange={e => setHome(e.target.value === 'home')}><option value="here">Sur place</option><option value="home">À domicile</option></select></label>}
+    {home && <label className="blade-field"><span>Adresse du client</span><input value={address} onChange={e => setAddress(e.target.value)} maxLength={300}/></label>}
+    <p className="blade-note">Le rendez-vous est confirmé tout de suite, au prix de la prestation{home ? ', sans frais de déplacement' : ''}.</p>
     <Status error={error}/>
     <div className="blade-inline"><BladeButton onClick={onClose}>Fermer</BladeButton><BladeButton variant="default" disabled={busy} onClick={save}>{busy ? 'Création…' : 'Créer le rendez-vous'}</BladeButton></div>
   </div>;
 }
 
 function OpenPopup({ popup, hours, plan, onClose, onDone, onBook }: { popup: Extract<Popup, { kind: 'open' }>; hours: AgendaHours; plan: DayPlan; onClose: () => void; onDone: (m: string) => void; onBook: () => void }) {
+  const fixed = fixedMode(useProData().modes);
   const { date, time, range } = popup;
   const recurring = plan.source === 'week';
   const [scope, setScope] = useState<'day' | 'week'>('day');
@@ -305,7 +316,7 @@ function OpenPopup({ popup, hours, plan, onClose, onDone, onBook }: { popup: Ext
     } catch (e) { setError((e as Error).message); setBusy(false); }
   };
   return <Modal title={`Disponibilité · ${dayLong(date)}`} onClose={onClose}>
-    <p className="blade-lead">{range.start_time} – {range.end_time} · {MODE_LABELS[range.mode]}{recurring ? ` · se répète ${weekdayPlural(date)}` : ' · ce jour seulement'}</p>
+    <p className="blade-lead">{range.start_time} – {range.end_time} · {rangeModeLabel(range.mode, fixed)}{recurring ? ` · se répète ${weekdayPlural(date)}` : ' · ce jour seulement'}</p>
     <div className="blade-inline"><BladeButton variant="default" onClick={onBook}>Ajouter un rendez-vous à {time}</BladeButton></div>
     <fieldset className="blade-pa-scope">
       <legend>Retirer cette disponibilité</legend>

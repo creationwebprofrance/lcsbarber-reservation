@@ -1,5 +1,35 @@
 import { describe, expect, test } from 'bun:test';
+import { allowedModes, stepsFor } from '../../supabase/functions/_shared/blade-booking-rules.ts';
+import { fixedMode, proNav, proNavFor, receives, searchMode, travels } from './model';
 import { bladeRoutes, entryPath, isBladePath, monthCells, openRequests, pendingCount, validateLocalValue } from './model';
+
+describe('Lieux proposés par le professionnel', () => {
+  for (const [setting, salon, mobile] of [
+    ['domicile', true, false], ['deplacement', false, true], ['both', true, true], [undefined, true, true],
+  ]) {
+    test(`${setting ?? 'page non chargée'} : profil, recherche et parcours de réservation`, () => {
+      const modes = allowedModes(setting);
+      expect(receives(modes)).toBe(salon);
+      expect(travels(modes)).toBe(mobile);
+      expect(modes.includes(searchMode('Chez vous'))).toBe(mobile);
+      expect(modes.includes(searchMode('Près de vous'))).toBe(salon);
+      expect(fixedMode(modes)).toBe(salon && mobile ? null : setting);
+      for (const order of ['service', 'place', 'date']) {
+        expect(stepsFor(order, setting).includes('place')).toBe(salon && mobile);
+      }
+    });
+  }
+  test('le salon garde la simulation de prix et le superadmin conserve son menu complet', () => {
+    const salon = proNavFor(proNav, allowedModes('domicile'), false).map(i => i.path);
+    expect(salon).not.toContain('/blade/pro/vehicule');
+    expect(salon).toContain('/blade/pro/simulation');
+    expect(salon).toContain('/blade/pro/prix');
+    expect(proNavFor(proNav, allowedModes('domicile'), true)).toEqual(proNav);
+    for (const mode of ['both', 'deplacement', undefined]) {
+      expect(proNavFor(proNav, allowedModes(mode), false).map(i => i.path)).toContain('/blade/pro/vehicule');
+    }
+  });
+});
 
 describe('BLADE isolation and empty interface rules', () => {
   test('only the /blade boundary selects the isolated application', () => {
