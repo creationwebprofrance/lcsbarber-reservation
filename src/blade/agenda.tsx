@@ -2,17 +2,17 @@
 // Lectures : blade_agenda_hours (ses horaires, ou ceux de LCS Barber pour le superadmin) et ses rendez-vous (RLS).
 // Écritures : uniquement par RPC contrôlées côté serveur (blade_agenda_set_day, blade_agenda_save_week,
 // blade_pro_create_booking, blade_cancel_booking). blade-booking recalcule toujours les créneaux côté serveur.
-import { useEffect, useMemo, useState, type CSSProperties, type ReactNode } from 'react';
+import { useMemo, useState, type CSSProperties, type ReactNode } from 'react';
 import { ArrowLeft, ArrowRight } from 'lucide-react';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { supabase } from '@/integrations/supabase/client';
 import { useProData, BladeButton, EmptyState, Modal, Section, Tabs } from './common';
 import { ProviderPage, Status } from './provider';
 import { useAsync } from './customization-data';
-import { cancelProviderBooking, fmtPrice, notifyBlade, requestClientReview, statusLabel, type ProviderBundle } from './data';
+import { cancelProviderBooking, fmtPrice, notifyBlade, requestClientReview, statusLabel, type ProviderBundle, type SlotRequest } from './data';
 import { RequestList } from './requests';
 import { PendingBookingList } from './provider-payments';
-import { pendingBookings } from './model';
+import { normalizedEmail, pendingBookings } from './model';
 import { LiveAdminBookings } from './live';
 import { DAY_NAMES, MODE_LABELS, rulesFromWeek, type HoursMode, type HoursRange } from './hours-model';
 import { addRange, dayPlan, gridTimes, isoOf, normalizeHours, parseIso, rangeAt, rangeLabel, removeRange, sameRange, shift, suggestedEnd, toMin, visibleDates, weekOf, weekdayOf, type AgendaHours, type AgendaView, type DayPlan } from './agenda-model';
@@ -48,11 +48,23 @@ export function Agenda() {
 
 function PendingSection({ bundle }: { bundle: ProviderBundle }) {
   const { requests, today, reload } = useProData();
+  const [request, setRequest] = useState<SlotRequest | null>(null);
+  const [message, setMessage] = useState('');
+  const close = () => setRequest(null);
+  const client = request && bundle.clients.find(c => !c.is_blacklisted && normalizedEmail(c.email) === normalizedEmail(request.client_email));
   const waiting = pendingBookings(bundle.bookings, today)
     .sort((a, b) => (a.appointment_date + a.appointment_time).localeCompare(b.appointment_date + b.appointment_time));
-  const showRequests = requests && (!requests.data || requests.data.count > 0);
+  const showRequests = requests && (!requests.data || requests.data.length > 0);
   return <Section title="À valider">
-    {showRequests && <><h3>Demandes de créneau</h3><RequestList requests={requests}/></>}
+    <Status message={message}/>
+    {showRequests && <><h3>Demandes de créneau</h3><RequestList requests={requests} onValidate={setRequest}/></>}
+    {request && <Modal title="Valider la demande" onClose={close}>
+      <p className="blade-note">{dayLong(request.requested_date)}</p>
+      {request.message && <p className="blade-note">{request.message}</p>}
+      <BookingForm date={request.requested_date} time={hm(request.requested_time)} bundle={bundle}
+        initial={{ name: request.client_name, email: request.client_email, home: request.mode === 'deplacement', clientId: client?.id }}
+        onClose={close} onDone={m => { close(); setMessage(m); reload(); }}/>
+    </Modal>}
     {waiting.length > 0 && <PendingBookingList waiting={waiting} reload={reload}/>}
     {!showRequests && !waiting.length && <EmptyState title="Aucun rendez-vous à valider" compact/>}
   </Section>;
@@ -222,19 +234,27 @@ function DispoForm({ date, time, hours, plan, onClose, onDone }: { date: string;
 }
 
 const NEW_CLIENT = '__new__';
-function BookingForm({ date, time, bundle, onClose, onDone }: { date: string; time: string; bundle: ProviderBundle; onClose: () => void; onDone: (m: string) => void }) {
+function BookingForm({ date, time, bundle, initial, onClose, onDone }: {
+  date: string; time: string; bundle: ProviderBundle; onClose: () => void; onDone: (m: string) => void;
+  initial?: { name?: string; email?: string; home?: boolean; clientId?: string };
+}) {
   const services = bundle.services.filter(s => s.is_active);
   const clients = useMemo(() => [...bundle.clients].filter(c => !c.is_blacklisted).sort((a, b) => a.name.localeCompare(b.name, 'fr')), [bundle.clients]);
   const [serviceId, setServiceId] = useState(services[0]?.id ?? '');
   const [at, setAt] = useState(time);
-  const [clientId, setClientId] = useState(NEW_CLIENT);
-  const [name, setName] = useState(''); const [phone, setPhone] = useState(''); const [email, setEmail] = useState('');
-  const [home, setHome] = useState(false); const [address, setAddress] = useState('');
+  const client = clients.find(c => c.id === initial?.clientId);
+  const [clientId, setClientId] = useState(client?.id ?? NEW_CLIENT);
+  const [name, setName] = useState(initial?.name ?? client?.name ?? '');
+  const [phone, setPhone] = useState(client?.phone ?? '');
+  const [email, setEmail] = useState(initial?.email ?? client?.email ?? '');
+  const [home, setHome] = useState(initial?.home ?? false);
+  const [address, setAddress] = useState(client?.address ?? '');
   const [busy, setBusy] = useState(false); const [error, setError] = useState('');
-  useEffect(() => {
-    const c = clients.find(x => x.id === clientId);
-    if (c) { setName(c.name); setPhone(c.phone ?? ''); setEmail(c.email); if (c.address) setAddress(c.address); }
-  }, [clientId, clients]);
+  function selectClient(id: string) {
+    setClientId(id);
+    const c = clients.find(x => x.id === id);
+    if (c) { setName(c.name); setPhone(c.phone ?? ''); setEmail(c.email); setAddress(c.address ?? ''); }
+  }
   if (!services.length) return <EmptyState compact icon="scissors" title="Aucune prestation active" description="Ajoute d’abord une prestation dans Prestations."/>;
   const save = async () => {
     if (name.trim().length < 2) { setError('Indique le nom du client'); return; }
@@ -252,7 +272,7 @@ function BookingForm({ date, time, bundle, onClose, onDone }: { date: string; ti
   return <div className="blade-local-form">
     <label className="blade-field"><span>Prestation</span><select value={serviceId} onChange={e => setServiceId(e.target.value)}>{services.map(s => <option key={s.id} value={s.id}>{s.name} · {s.duration_minutes} min · {fmtPrice(s.price)}</option>)}</select></label>
     <label className="blade-field"><span>Heure</span><input type="time" step={1800} value={at} onChange={e => setAt(e.target.value)}/></label>
-    <label className="blade-field"><span>Client</span><select value={clientId} onChange={e => setClientId(e.target.value)}><option value={NEW_CLIENT}>Nouveau client</option>{clients.map(c => <option key={c.id} value={c.id}>{c.name}</option>)}</select></label>
+    <label className="blade-field"><span>Client</span><select value={clientId} onChange={e => selectClient(e.target.value)}><option value={NEW_CLIENT}>Nouveau client</option>{clients.map(c => <option key={c.id} value={c.id}>{c.name}</option>)}</select></label>
     <div className="blade-pa-pair">
       <label className="blade-field"><span>Nom</span><input value={name} onChange={e => setName(e.target.value)} autoComplete="off" maxLength={80}/></label>
       <label className="blade-field"><span>Téléphone</span><input type="tel" value={phone} onChange={e => setPhone(e.target.value)} autoComplete="off" maxLength={30}/></label>

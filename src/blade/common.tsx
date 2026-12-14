@@ -5,7 +5,7 @@ import { Button, type ButtonProps } from '@/components/ui/button';
 import { SLOT_REQUESTS_ACTIVE } from './request-model';
 import { signOutToHome, useSession, isoDate, useProviderData, useSlotRequests } from './data';
 import { proAccess } from './provider-admin-model';
-import { clientLinks, pendingCount, proNav, proSecondaryLinks, type ProNavItem, monthCells, validateLocalValue } from './model';
+import { clientLinks, openRequests, pendingCount, proNav, proSecondaryLinks, type ProNavItem, monthCells, validateLocalValue } from './model';
 import { OpenMap } from './OpenMap';
 import { PreferenceControls, useBladePreferences } from './preferences';
 import type { TextKey } from './translations';
@@ -95,9 +95,10 @@ export function ProLayout() {
   // La RLS de bookings ne permet pas un count direct pour les pros ordinaires.
   const state = useProviderData(account, location.key, refresh);
   const canReadSlots = active && isAdmin && SLOT_REQUESTS_ACTIVE;
-  const slots = useSlotRequests(canReadSlots, today, location.key, refresh, location.pathname.replace(/\/+$/, '') !== agendaPath);
-  const requests = canReadSlots ? slots : null;
-  const count = pendingCount(requests?.data?.count ?? 0, state.data?.bookings ?? [], today);
+  const slots = useSlotRequests(canReadSlots, today, location.key, refresh);
+  const bookings = state.data?.bookings ?? [];
+  const requests = canReadSlots ? { ...slots, data: slots.data && openRequests(slots.data, bookings) } : null;
+  const count = pendingCount(requests?.data?.length ?? 0, bookings, today);
   // Les horaires se gèrent pour tous dans l'agenda (/blade/pro/horaires y redirige).
   const nav = proNav;
   const secondary = isSuperadmin ? [...proSecondaryLinks, { path: '/blade/pro/superadmin', label: 'Superadmin', icon: 'settings' }] : proSecondaryLinks;

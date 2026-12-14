@@ -12,7 +12,18 @@ export function pendingBookings<T extends DatedBooking>(bookings: readonly T[], 
   return bookings.filter(b => b.status === 'pending' && b.appointment_date >= today);
 }
 
-// slot_requests n'a pas de statut. La lecture compte les créneaux à partir d'aujourd'hui.
+export const normalizedEmail = (email: string) => email.trim().toLowerCase();
+
+// Sans statut sur la demande, une annulation libère à nouveau le créneau demandé.
+export function openRequests<T extends { client_email: string; requested_date: string; requested_time: string }>(
+  requests: readonly T[], bookings: readonly (DatedBooking & { client_email: string; appointment_time: string })[],
+) {
+  const key = (email: string, date: string, time: string) => `${date} ${time.slice(0, 5)} ${normalizedEmail(email)}`;
+  const handled = new Set(bookings.filter(b => b.status !== 'cancelled')
+    .map(b => key(b.client_email, b.appointment_date, b.appointment_time)));
+  return requests.filter(r => !handled.has(key(r.client_email, r.requested_date, r.requested_time)));
+}
+
 export function pendingCount(slotCount: number, bookings: readonly DatedBooking[], today: string) {
   return slotCount + pendingBookings(bookings, today).length;
 }

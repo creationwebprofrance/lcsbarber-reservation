@@ -1,7 +1,7 @@
 import { useId, useState, type FormEvent } from 'react';
 import { Link } from 'react-router-dom';
 import { BladeButton, EmptyState, Icon, Modal } from './common';
-import { isoDate, fmtDate, submitSlotRequest, useSlotRequests, useSession } from './data';
+import { isoDate, fmtDate, submitSlotRequest, useSlotRequests, useSession, type SlotRequest } from './data';
 import { SLOT_REQUESTS_ACTIVE, slotRequestSchema } from './request-model';
 
 export function RequestSlot({ mode }: { mode: 'domicile' | 'deplacement' }) {
@@ -46,13 +46,14 @@ function RequestsInbox() {
   return <RequestList requests={useSlotRequests()}/>;
 }
 
-export function RequestList({ requests }: { requests: ReturnType<typeof useSlotRequests> }) {
-  const { loading, error } = requests;
-  const data = requests.data?.rows;
-  if (requests.data?.countOnly || (loading && !data)) return <p role="status" className="blade-note">Chargement des demandes…</p>;
+export function RequestList({ requests, onValidate }: { requests: ReturnType<typeof useSlotRequests>; onValidate?: (request: SlotRequest) => void }) {
+  const { loading, error, data } = requests;
+  if (loading && !data) return <p role="status" className="blade-note">Chargement des demandes…</p>;
   if (error) return <p role="alert" className="blade-error">Impossible de charger les demandes : {error}</p>;
   if (!data?.length) return <EmptyState title="Aucune demande de créneau" compact/>;
-  return <ul className="blade-slot-requests">{data.map(r => <li key={r.id}><header><strong>{r.client_name}</strong><span>Demande de créneau</span></header><p>{fmtDate(r.requested_date)} · {r.requested_time.slice(0,5)} · {r.mode === 'deplacement' ? 'Chez le client' : 'Chez LCS Barber'}</p><a className="blade-text-link" href={`mailto:${r.client_email}`}>{r.client_email}</a>{r.message && <p>{r.message}</p>}<small>Reçue le {new Date(r.created_at).toLocaleString('fr-FR')}</small></li>)}</ul>;
+  return <ul className="blade-slot-requests">{data.map(r => <li key={r.id}><header><strong>{r.client_name}</strong><span>Demande de créneau</span></header><p>{fmtDate(r.requested_date)} · {r.requested_time.slice(0,5)} · {r.mode === 'deplacement' ? 'Chez le client' : 'Chez LCS Barber'}</p><a className="blade-text-link" href={`mailto:${r.client_email}`}>{r.client_email}</a>{r.message && <p>{r.message}</p>}<small>Reçue le {new Date(r.created_at).toLocaleString('fr-FR')}</small>
+    {onValidate && <BladeButton variant="default" onClick={() => onValidate(r)}>Valider</BladeButton>}
+  </li>)}</ul>;
 }
 
 export function ProfessionalRequests() {

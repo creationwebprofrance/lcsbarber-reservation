@@ -280,17 +280,16 @@ export const fmtDate = (iso: string) => new Date(`${iso}T12:00:00`).toLocaleDate
 export const fmtPrice = (n: number) => `${Number(n).toLocaleString('fr-FR')} €`;
 export const statusLabel: Record<string, string> = { confirmed: 'Confirmé', pending: 'En attente', cancelled: 'Annulé', completed: 'Terminé' };
 
-type SlotRequest = Omit<SlotRequestInput, 'request_id'> & { id: string; created_at: string };
+export type SlotRequest = Omit<SlotRequestInput, 'request_id'> & { id: string; created_at: string };
 // The staged table is intentionally not present in generated live schema types yet.
-export const useSlotRequests = (enabled = true, from?: string, navigation = '', refresh = 0, countOnly = false) => useRead(async () => {
-  if (!enabled) return { rows: [], count: 0 };
+export const useSlotRequests = (enabled = true, from?: string, navigation = '', refresh = 0) => useRead(async () => {
+  if (!enabled) return [];
   const query = (supabase as SupabaseClient).from('slot_requests')
-    .select('id,client_name,client_email,mode,requested_date,requested_time,message,created_at', { count: 'exact', head: countOnly });
+    .select('id,client_name,client_email,mode,requested_date,requested_time,message,created_at');
   if (from) query.gte('requested_date', from);
   const result = await query.order('created_at', { ascending: false }).limit(500);
-  const rows = unwrap<SlotRequest[]>(result);
-  return { rows, count: result.count ?? rows.length, countOnly };
-}, [enabled, from, navigation, refresh, countOnly]);
+  return unwrap<SlotRequest[]>(result);
+}, [enabled, from, navigation, refresh]);
 export async function submitSlotRequest(input: SlotRequestInput): Promise<{ email_sent: boolean }> {
   const { data, error } = await supabase.functions.invoke('create-slot-request', { body: input });
   if (error) {

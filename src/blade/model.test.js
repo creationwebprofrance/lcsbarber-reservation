@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test';
-import { bladeRoutes, entryPath, isBladePath, monthCells, pendingCount, validateLocalValue } from './model';
+import { bladeRoutes, entryPath, isBladePath, monthCells, openRequests, pendingCount, validateLocalValue } from './model';
 
 describe('BLADE isolation and empty interface rules', () => {
   test('only the /blade boundary selects the isolated application', () => {
@@ -37,6 +37,26 @@ test('the site root opens BLADE, other LCS Barber addresses stay unchanged', () 
   expect(entryPath('/reservation')).toBe('/reservation');
   expect(entryPath('/lcsbarber')).toBe('/lcsbarber');
   expect(entryPath('/blade/client')).toBe('/blade/client');
+});
+
+describe('Demandes de créneau ouvertes', () => {
+  const request = { client_email: ' Alex@exemple.fr ', requested_date: '2026-12-16', requested_time: '10:30:00' };
+  const booking = { client_email: 'alex@EXEMPLE.fr ', appointment_date: request.requested_date, appointment_time: '10:30', status: 'confirmed' };
+
+  test('compare les emails normalisés et les heures à la minute', () => {
+    expect(openRequests([request], [booking])).toEqual([]);
+    expect(openRequests([request], [{ ...booking, appointment_time: '10:30:45', status: 'completed' }])).toEqual([]);
+  });
+  test('conserve les autres emails, dates et heures', () => {
+    const others = [{ ...request, client_email: 'lea@exemple.fr' }, { ...request, requested_date: '2026-12-17' }, { ...request, requested_time: '10:31' }];
+    expect(openRequests([request, ...others], [booking])).toEqual(others);
+  });
+  test('rouvre après annulation et ne compte qu’une fois un rendez-vous en attente', () => {
+    const cancelled = { ...booking, status: 'cancelled' };
+    expect(openRequests([request], [cancelled])).toEqual([request]);
+    const bookings = [cancelled, { ...booking, status: 'pending' }];
+    expect(pendingCount(openRequests([request], bookings).length, bookings, request.requested_date)).toBe(1);
+  });
 });
 
 test('Agenda additionne les créneaux et les réservations pending dès aujourd’hui, sans limite de 30 jours', () => {
