@@ -7,6 +7,16 @@ export const clientLinks = [
 ] as const;
 /** Salons : fonctionnalité en développement (branche dev/salon-barbers), masquée dans l'application. Les liens publics déjà partagés restent valides. */
 export const SALONS_VISIBLE = false;
+type DatedBooking = { status: string; appointment_date: string };
+export function pendingBookings<T extends DatedBooking>(bookings: readonly T[], today: string) {
+  return bookings.filter(b => b.status === 'pending' && b.appointment_date >= today);
+}
+
+// slot_requests n'a pas de statut. La lecture compte les créneaux à partir d'aujourd'hui.
+export function pendingCount(slotCount: number, bookings: readonly DatedBooking[], today: string) {
+  return slotCount + pendingBookings(bookings, today).length;
+}
+
 export type ProNavItem = { path?: string; label: string; icon: string; hidden?: boolean; children?: { path: string; label: string }[] };
 export const proNav: ProNavItem[] = [
   { path: '/blade/pro', label: 'Dashboard', icon: 'chart' },

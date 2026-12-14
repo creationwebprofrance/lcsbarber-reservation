@@ -14,13 +14,13 @@ type Rule = { day_of_week: number; start_time: string; end_time: string; is_avai
 type Override = { date: string; start_time: string | null; end_time: string | null; is_available: boolean; mode: string };
 
 type State<T> = { data: T | null; loading: boolean; error: string | null };
-function useRead<T>(load: () => Promise<T>, deps: unknown[] = []): State<T> {
+function useRead<T>(load: () => Promise<T>, deps: unknown[] = [], keepOnError = false): State<T> {
   const [state, setState] = useState<State<T>>({ data: null, loading: true, error: null });
   useEffect(() => {
     let alive = true;
     setState(s => ({ ...s, loading: true }));
     load().then(data => alive && setState({ data, loading: false, error: null }))
-      .catch(e => alive && setState({ data: null, loading: false, error: e?.message || 'Erreur de chargement' }));
+      .catch(e => alive && setState(s => ({ data: keepOnError ? s.data : null, loading: false, error: e?.message || 'Erreur de chargement' })));
     return () => { alive = false; };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, deps);
@@ -34,16 +34,16 @@ export type ProviderBooking = Booking & { client_id: string | null; city_normali
 export type ProviderWork = { id: string; name: string; client_name: string | null; client_id: string | null; booking_id: string | null; amount: number; prestation_date: string; notes: string | null };
 export type ProviderTemplate = { id: string; template_type: string; subject: string; html_content: string };
 export type ProviderBundle = { provider_id: string; services: ProviderService[]; categories?: import('./service-categories-model').ServiceCategory[]; pricing: { id:string; setting_key:string; setting_value:number }[]; clients: ProviderClient[]; bookings: ProviderBooking[]; work: ProviderWork[]; templates: ProviderTemplate[]; merges: { merged_email:string; target_email:string; original_client_name:string }[] };
-export function useProviderData(refresh = 0) {
-  const { session, isAdmin: legacyAdmin, provider, ready } = useSession();
+export function useProviderData({ session, provider, ready }: ReturnType<typeof useSession>, navigation: string, refresh: number) {
   const isAdmin = provider?.status === 'active';
   const state = useRead(async () => {
     if (!ready || !session || !isAdmin) return null;
     const { data, error } = await (supabase as SupabaseClient).rpc('blade_provider_bundle');
     if (error) throw new Error('Le rattachement de vos données n’est pas encore disponible. Il nécessite l’acceptation du brouillon et la vérification des anciennes lignes.');
     return data as ProviderBundle;
-  }, [session?.user.id, isAdmin, ready, refresh]);
-  return { ...state, ready, signedIn: Boolean(session), isAdmin, legacyAdmin };
+  }, [session?.user.id, provider?.id, isAdmin, ready, navigation, refresh], true);
+  const data = isAdmin && state.data?.provider_id === provider?.id ? state.data : null;
+  return { ...state, data, ready, signedIn: Boolean(session), isAdmin };
 }
 export async function saveProviderRecord(providerId: string, entity: string, id: string | null, values: Record<string, unknown>) {
   const { error } = await (supabase as SupabaseClient).rpc('blade_save_record', { p_provider: providerId, p_entity: entity, p_id: id, p_values: values });
@@ -282,7 +282,15 @@ export const statusLabel: Record<string, string> = { confirmed: 'Confirmé', pen
 
 type SlotRequest = Omit<SlotRequestInput, 'request_id'> & { id: string; created_at: string };
 // The staged table is intentionally not present in generated live schema types yet.
-export const useSlotRequests = () => useRead(async () => unwrap<SlotRequest[]>(await (supabase as SupabaseClient).from('slot_requests').select('id,client_name,client_email,mode,requested_date,requested_time,message,created_at').order('created_at', { ascending: false }).limit(500)));
+export const useSlotRequests = (enabled = true, from?: string, navigation = '', refresh = 0, countOnly = false) => useRead(async () => {
+  if (!enabled) return { rows: [], count: 0 };
+  const query = (supabase as SupabaseClient).from('slot_requests')
+    .select('id,client_name,client_email,mode,requested_date,requested_time,message,created_at', { count: 'exact', head: countOnly });
+  if (from) query.gte('requested_date', from);
+  const result = await query.order('created_at', { ascending: false }).limit(500);
+  const rows = unwrap<SlotRequest[]>(result);
+  return { rows, count: result.count ?? rows.length, countOnly };
+}, [enabled, from, navigation, refresh, countOnly]);
 export async function submitSlotRequest(input: SlotRequestInput): Promise<{ email_sent: boolean }> {
   const { data, error } = await supabase.functions.invoke('create-slot-request', { body: input });
   if (error) {

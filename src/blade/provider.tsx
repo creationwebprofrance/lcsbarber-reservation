@@ -3,8 +3,8 @@ import { PlanBanner, PlanGate } from './plan';
 import { PendingProvidersBanner } from './superadmin';
 import { ProTrips } from './trip';
 import { Link } from 'react-router-dom';
-import { PageHeading, Section, EmptyState, BladeButton, Modal, Tabs, Icon } from './common';
-import { useSession, useProviderData, useProviderVehicle, saveProviderRecord, saveVehicleReading, saveVehicleMaintenance, sendProviderEmail, fmtPrice, fmtDate, isoDate, type ProviderBundle, type ProviderService, type ProviderTemplate, type ProviderClient } from './data';
+import { useProData, PageHeading, Section, EmptyState, BladeButton, Modal, Tabs, Icon } from './common';
+import { useSession, useProviderVehicle, saveProviderRecord, saveVehicleReading, saveVehicleMaintenance, sendProviderEmail, fmtPrice, fmtDate, isoDate, type ProviderBundle, type ProviderService, type ProviderTemplate, type ProviderClient } from './data';
 import { revenueByMonth, cityVisits, positiveInterval, serviceSchema, clientStats, CLIENT_TIERS, CLIENT_TIER_ORDER, type ClientTier } from './provider-model';
 import { computeDue } from '@/lib/vehicle';
 import { ProviderCityMap } from './provider-map';
@@ -18,8 +18,8 @@ export function Field({ label, value, onChange, type='text', required=false }: {
 }
 export function Status({ error, message }: {error?:string|null;message?:string}) { return error?<p className="blade-form-error" role="alert">{error}</p>:message?<p className="blade-note" role="status">{message}</p>:null; }
 export function ProviderPage({ title, children }: {title:string;children:(data:ProviderBundle,reload:()=>void)=>ReactNode}) {
-  const [refresh,setRefresh]=useState(0);const state=useProviderData(refresh);
-  return <><PageHeading pro title={title}/>{!state.ready||state.loading?<p role="status">Chargement…</p>:!state.signedIn?<EmptyState title="Connexion requise" icon="user" action={<BladeButton asChild><Link to="/blade/connexion?espace=pro">Se connecter</Link></BladeButton>}/>:!state.isAdmin?<EmptyState title="Espace professionnel réservé" icon="user"/>:state.error?<><Status error={state.error}/><BladeButton onClick={()=>setRefresh(n=>n+1)}>Réessayer</BladeButton></>:state.data?children(state.data,()=>setRefresh(n=>n+1)):null}</>;
+  const { state, reload } = useProData();
+  return <><PageHeading pro title={title}/>{!state.ready||(state.loading&&!state.data)?<p role="status">Chargement…</p>:!state.signedIn?<EmptyState title="Connexion requise" icon="user" action={<BladeButton asChild><Link to="/blade/connexion?espace=pro">Se connecter</Link></BladeButton>}/>:!state.isAdmin?<EmptyState title="Espace professionnel réservé" icon="user"/>:<>{state.error && <><Status error={state.error}/><BladeButton onClick={reload}>Réessayer</BladeButton></>}{state.data && children(state.data,reload)}</>}</>;
 }
 export function ProviderDashboard() { return <ProviderPage title="Dashboard">{data=><><PendingProvidersBanner/><PlanBanner/><ProTrips data={data}/><DashboardBody data={data}/></>}</ProviderPage>; }
 function DashboardBody({data}:{data:ProviderBundle}) {

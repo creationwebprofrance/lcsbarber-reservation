@@ -6,11 +6,13 @@ import { useEffect, useMemo, useState, type CSSProperties, type ReactNode } from
 import { ArrowLeft, ArrowRight } from 'lucide-react';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { supabase } from '@/integrations/supabase/client';
-import { BladeButton, EmptyState, Modal, Section, Tabs } from './common';
+import { useProData, BladeButton, EmptyState, Modal, Section, Tabs } from './common';
 import { ProviderPage, Status } from './provider';
 import { useAsync } from './customization-data';
 import { cancelProviderBooking, fmtPrice, notifyBlade, requestClientReview, statusLabel, type ProviderBundle } from './data';
-import { ProfessionalRequests } from './requests';
+import { RequestList } from './requests';
+import { PendingBookingList } from './provider-payments';
+import { pendingBookings } from './model';
 import { LiveAdminBookings } from './live';
 import { DAY_NAMES, MODE_LABELS, rulesFromWeek, type HoursMode, type HoursRange } from './hours-model';
 import { addRange, dayPlan, gridTimes, isoOf, normalizeHours, parseIso, rangeAt, rangeLabel, removeRange, sameRange, shift, suggestedEnd, toMin, visibleDates, weekOf, weekdayOf, type AgendaHours, type AgendaView, type DayPlan } from './agenda-model';
@@ -38,13 +40,26 @@ const todayIso = () => isoOf(new Date());
 
 export function Agenda() {
   return <ProviderPage title="Agenda">{data => <>
+    <PendingSection bundle={data}/>
     <AgendaBody bundle={data}/>
-    <Section title="Demandes de créneau"><ProfessionalRequests/></Section>
     <Section title="30 prochains jours"><LiveAdminBookings days={30} title="Aucun rendez-vous à venir"/></Section>
   </>}</ProviderPage>;
 }
 
+function PendingSection({ bundle }: { bundle: ProviderBundle }) {
+  const { requests, today, reload } = useProData();
+  const waiting = pendingBookings(bundle.bookings, today)
+    .sort((a, b) => (a.appointment_date + a.appointment_time).localeCompare(b.appointment_date + b.appointment_time));
+  const showRequests = requests && (!requests.data || requests.data.count > 0);
+  return <Section title="À valider">
+    {showRequests && <><h3>Demandes de créneau</h3><RequestList requests={requests}/></>}
+    {waiting.length > 0 && <PendingBookingList waiting={waiting} reload={reload}/>}
+    {!showRequests && !waiting.length && <EmptyState title="Aucun rendez-vous à valider" compact/>}
+  </Section>;
+}
+
 function AgendaBody({ bundle }: { bundle: ProviderBundle }) {
+  const { reload } = useProData();
   const today = todayIso();
   const [view, setView] = useState<AgendaView>(() => typeof window !== 'undefined' && window.matchMedia?.('(max-width: 767px)').matches ? 'Jour' : 'Semaine');
   const [anchor, setAnchor] = useState(today);
@@ -54,20 +69,15 @@ function AgendaBody({ bundle }: { bundle: ProviderBundle }) {
   const dates = useMemo(() => visibleDates(view, anchor), [view, anchor]);
   const from = dates[0], to = dates[dates.length - 1];
   const hours = useAsync(async () => normalizeHours(await rpc('blade_agenda_hours', { p_from: from, p_to: to })), [from, to, tick]);
-  // Les rendez-vous du pro viennent de blade_provider_bundle (RPC contrôlée par propriétaire) : la lecture
-  // directe de bookings n'est ouverte qu'au compte admin LCS. Relu après chaque action.
-  const all = useAsync(async () => tick ? (await rpc<ProviderBundle>('blade_provider_bundle')).bookings : bundle.bookings, [tick, bundle]);
   const bookings = useMemo(() => ({
-    error: all.error,
-    data: (all.data ?? [])
+    data: bundle.bookings
       .filter(b => b.appointment_date >= from && b.appointment_date <= to && (b.status === 'pending' || b.status === 'confirmed'))
       .sort((a, b) => a.appointment_time.localeCompare(b.appointment_time)) as AgendaBooking[],
-  }), [all.data, all.error, from, to]);
+  }), [bundle.bookings, from, to]);
   const h = hours.data;
   const plans = useMemo(() => Object.fromEntries(dates.map(d => [d, h ? dayPlan(h, d) : { source: 'week', ranges: [] } as DayPlan])), [dates, h]);
   const byDay = useMemo(() => { const m: Record<string, AgendaBooking[]> = {}; for (const b of bookings.data ?? []) (m[b.appointment_date] ??= []).push(b); return m; }, [bookings.data]);
-  const reload = () => setTick(t => t + 1);
-  const done = (message: string) => { setMsg({ message }); setPopup(null); reload(); };
+  const done = (message: string) => { setMsg({ message }); setPopup(null); setTick(t => t + 1); reload(); };
   const label = view === 'Mois' ? parseIso(anchor).toLocaleDateString('fr-FR', { month: 'long', year: 'numeric' })
     : view === 'Semaine' ? `${parseIso(from).toLocaleDateString('fr-FR', { day: 'numeric', month: 'long' })} – ${parseIso(to).toLocaleDateString('fr-FR', { day: 'numeric', month: 'long', year: 'numeric' })}`
     : dayLong(anchor);
@@ -107,7 +117,7 @@ function AgendaBody({ bundle }: { bundle: ProviderBundle }) {
       <li><i className="blade-pa-swatch booked"/>Rendez-vous confirmé</li>
       <li><i className="blade-pa-swatch pending"/>En attente d’acompte</li>
     </ul>
-    <Status error={msg.error ?? hours.error ?? bookings.error} message={msg.message}/>
+    <Status error={msg.error ?? hours.error} message={msg.message}/>
     {hours.loading && !h ? <p role="status">Chargement…</p> : !h ? null
       : view === 'Mois' ? <MonthGrid dates={dates} anchor={anchor} today={today} plans={plans} byDay={byDay} onPick={d => { setAnchor(d); setView('Jour'); }}/>
       : <TimeGrid dates={dates} today={today} plans={plans} byDay={byDay} dayActions={dayActions} onCell={(date, time) => {

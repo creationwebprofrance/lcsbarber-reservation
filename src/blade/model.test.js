@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test';
-import { bladeRoutes, entryPath, isBladePath, monthCells, validateLocalValue } from './model';
+import { bladeRoutes, entryPath, isBladePath, monthCells, pendingCount, validateLocalValue } from './model';
 
 describe('BLADE isolation and empty interface rules', () => {
   test('only the /blade boundary selects the isolated application', () => {
@@ -37,4 +37,17 @@ test('the site root opens BLADE, other LCS Barber addresses stay unchanged', () 
   expect(entryPath('/reservation')).toBe('/reservation');
   expect(entryPath('/lcsbarber')).toBe('/lcsbarber');
   expect(entryPath('/blade/client')).toBe('/blade/client');
+});
+
+test('Agenda additionne les créneaux et les réservations pending dès aujourd’hui, sans limite de 30 jours', () => {
+  const today = '2026-12-14';
+  expect(pendingCount(0, [], today)).toBe(0);
+  expect(pendingCount(2, [
+    { status: 'pending', appointment_date: '2026-12-13' },
+    { status: 'confirmed', appointment_date: today },
+    { status: 'cancelled', appointment_date: '2026-12-15' },
+    { status: 'pending', appointment_date: today },
+    { status: 'pending', appointment_date: '2027-02-01' },
+  ], today)).toBe(4);
+  expect(pendingCount(12, [], today)).toBe(12);
 });
