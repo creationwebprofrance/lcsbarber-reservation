@@ -5,16 +5,17 @@ import { ThemeProvider } from "next-themes";
 import ScrollToTop from "./components/ScrollToTop";
 
 // Pages hors de /blade : compte (connexion, mot de passe) et pages légales.
-// Les anciennes adresses du site LCS Barber renvoient vers BLADE, pour que les liens déjà envoyés restent utiles.
-const NotFound = lazy(() => import("./pages/NotFound"));
-const MentionsLegales = lazy(() => import("./pages/legal/MentionsLegales"));
-const CGV = lazy(() => import("./pages/legal/CGV"));
-const CGVAbonnement = lazy(() => import("./pages/legal/CGVAbonnement"));
-const Confidentialite = lazy(() => import("./pages/legal/Confidentialite"));
-const Retractation = lazy(() => import("./pages/legal/Retractation"));
-const Auth = lazy(() => import("./pages/Auth").then(m => ({ default: m.Auth })));
-const ResetPassword = lazy(() => import("./pages/ResetPassword"));
-const ForgotPassword = lazy(() => import("./pages/ForgotPassword"));
+// Les anciennes adresses du site LCS Barber renvoient vers BLADE, pour que les liens déjà envoyés restent utiles.
+import { retryImport } from "@/lib/lazy-retry";
+const NotFound = lazy(() => retryImport(() => import("./pages/NotFound")));
+const MentionsLegales = lazy(() => retryImport(() => import("./pages/legal/MentionsLegales")));
+const CGV = lazy(() => retryImport(() => import("./pages/legal/CGV")));
+const CGVAbonnement = lazy(() => retryImport(() => import("./pages/legal/CGVAbonnement")));
+const Confidentialite = lazy(() => retryImport(() => import("./pages/legal/Confidentialite")));
+const Retractation = lazy(() => retryImport(() => import("./pages/legal/Retractation")));
+const Auth = lazy(() => retryImport(() => import("./pages/Auth").then(m => ({ default: m.Auth }))));
+const ResetPassword = lazy(() => retryImport(() => import("./pages/ResetPassword")));
+const ForgotPassword = lazy(() => retryImport(() => import("./pages/ForgotPassword")));
 
 /** Anciennes adresses LCS Barber → page BLADE équivalente (rechargement complet : BLADE a sa propre application). */
 const LEGACY_REDIRECTS: Record<string, string> = {

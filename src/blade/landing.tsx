@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { supabase } from '@/integrations/supabase/client';
 import { clearProIntent, markProIntent, useReviews, useSession } from './data';
-import { ArrowRight, Pause, Play, Home, MapPin, Check, Star, BadgeCheck, Car } from 'lucide-react';
+import { ArrowRight, Pause, Play, MapPin, Star, BadgeCheck, Car } from 'lucide-react';
 import { HowItWorks, TripShowcase, IdfBand, ProBand, Faq, useScrollReveal } from './landing-sections';
 import { BladeIntro } from './intro';
 import { ReviewsBand } from './reviews-band';
@@ -63,14 +63,13 @@ function HeroVisual() {
 export function Landing() {
   const {t}=useBladePreferences();const {session,isPro:isAdmin}=useSession();useHashScroll();useScrollReveal();
   const navigate = useNavigate();
-  const [mode, setMode] = useState<'chez' | 'pres'>('chez');
   const [city, setCity] = useState('');
   const { language } = useBladePreferences();
   const hero = HERO[language as keyof typeof HERO] ?? HERO.fr;
   const { data: reviews } = useReviews();
   const rated = (reviews ?? []).filter(r => r.rating > 0);
   const avg = rated.length ? rated.reduce((s, r) => s + r.rating, 0) / rated.length : null;
-  const go = (e?: React.FormEvent) => { e?.preventDefault(); const p = new URLSearchParams({ mode: mode === 'chez' ? 'Chez vous' : 'Près de vous' }); if (city.trim()) p.set('q', city.trim()); navigate(`/blade/client?${p}`); };
+  const go = (e?: React.FormEvent) => { e?.preventDefault(); const p = new URLSearchParams(); if (city.trim()) p.set('q', city.trim()); navigate(`/blade/client?${p}`); };
   return <div className="bl-landing bl2 blade-app">
     <BladeIntro/>
     <a href="#bl-main" className="blade-skip">Aller au contenu</a>
@@ -81,10 +80,6 @@ export function Landing() {
           <h1>{t('slogan1')}<br /><span className="bl2-accent">{t('slogan2')}</span></h1>
           <p className="bl2-lead">{t('lead')}</p>
           <form className="bl2-search" onSubmit={go}>
-            <div className="bl2-modes" role="radiogroup" aria-label="Lieu de prestation">
-              <BladeButton type="button" role="radio" aria-checked={mode === 'chez'} className={`bl2-mode ${mode === 'chez' ? 'active' : ''}`} onClick={() => setMode('chez')}><Home size={26} aria-hidden="true" /><span>{t('home')}</span>{mode === 'chez' && <i className="bl2-check"><Check size={16} /></i>}</BladeButton>
-              <BladeButton type="button" role="radio" aria-checked={mode === 'pres'} className={`bl2-mode ${mode === 'pres' ? 'active' : ''}`} onClick={() => setMode('pres')}><MapPin size={26} aria-hidden="true" /><span>{t('near')}</span>{mode === 'pres' && <i className="bl2-check"><Check size={16} /></i>}</BladeButton>
-            </div>
             <div className="bl2-row">
               <label className="bl2-input"><MapPin size={22} aria-hidden="true" /><span className="sr-only">{t('city')}</span><input value={city} onChange={e => setCity(e.target.value)} placeholder={t('city')} /></label>
               <BladeButton type="submit" variant="default" className="bl2-submit">{t('find')} <ArrowRight size={20} aria-hidden="true" /></BladeButton>
