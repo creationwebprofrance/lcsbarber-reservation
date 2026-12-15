@@ -11,8 +11,8 @@ const SNAP_HANDLE = /^@?[A-Za-z0-9._-]{1,30}$/; // Snapchat accepte aussi le tir
 
 export function BecomeProvider() {
   const { ready, session, provider, isAdmin, firstName } = useSession();
-  const [form, setForm] = useState<ProviderSignup>({ displayName: '', firstName: '', lastName: '', phone: '', instagram: '', snapchat: '', tiktok: '' });
-  const set = (k: keyof ProviderSignup) => (e: React.ChangeEvent<HTMLInputElement>) => setForm(f => ({ ...f, [k]: e.target.value }));
+  const [form, setForm] = useState<ProviderSignup>({ displayName: '', firstName: '', lastName: '', phone: '', instagram: '', snapchat: '', tiktok: '', previousMethod: '', switchReason: '' });
+  const set = (k: keyof ProviderSignup) => (e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement>) => setForm(f => ({ ...f, [k]: e.target.value }));
   const [busy, setBusy] = useState(false); const [error, setError] = useState('');
   const [trades, setTrades] = useState<Trade[]>([]);
   const toggle = (t: Trade) => setTrades(l => l.includes(t) ? l.filter(x => x !== t) : TRADE_KEYS.filter(k => k === t || l.includes(k)));
@@ -31,6 +31,8 @@ export function BecomeProvider() {
     for (const [k, label] of [['instagram', 'Instagram'], ['snapchat', 'Snapchat'], ['tiktok', 'TikTok']] as const) {
       const h = form[k].trim(); const snap = k === 'snapchat'; if (h && !(snap ? SNAP_HANDLE : HANDLE).test(h)) { setError(`Pseudo ${label} invalide : lettres, chiffres, point${snap ? ', tiret' : ''} ou tiret bas (30 caractères au plus).`); return; }
     }
+    if (form.previousMethod.trim().length < 3) { setError('Explique comment tu prenais tes rendez-vous avant.'); return; }
+    if (form.switchReason.trim().length < 3) { setError('Explique pourquoi tu as décidé de changer.'); return; }
     setBusy(true); setError('');
     try { await registerProvider(form, trades); } catch (err) { setError(err instanceof Error ? err.message : 'Inscription impossible'); } finally { setBusy(false); }
   }
@@ -50,12 +52,16 @@ export function BecomeProvider() {
             {TRADE_KEYS.map(t => <label key={t} className="blade-checkbox"><input type="checkbox" checked={trades.includes(t)} onChange={() => toggle(t)}/>{TRADES[t]}</label>)}
             <p className="blade-note">Les clients te trouvent dans l’onglet correspondant de la recherche.</p>
           </fieldset>
+          <fieldset className="blade-local-form"><legend>Pour valider ton inscription</legend>
+            <label className="blade-field"><span>Comment prenais-tu tes rendez-vous avant BLADE ?</span><textarea value={form.previousMethod} onChange={set('previousMethod')} placeholder="Ex. : par téléphone, Instagram, Planity, un carnet…" required minLength={3} maxLength={600} rows={3}/></label>
+            <label className="blade-field"><span>Pourquoi as-tu décidé de changer ?</span><textarea value={form.switchReason} onChange={set('switchReason')} required minLength={3} maxLength={600} rows={3}/></label>
+          </fieldset>
           <fieldset className="blade-fields blade-socials"><legend>Réseaux sociaux (facultatif)</legend>
             <label className="blade-field"><span>Instagram</span><input value={form.instagram} onChange={set('instagram')} placeholder="@tonpseudo" autoCapitalize="none" spellCheck={false} maxLength={31}/></label>
             <label className="blade-field"><span>Snapchat</span><input value={form.snapchat} onChange={set('snapchat')} placeholder="@tonpseudo" autoCapitalize="none" spellCheck={false} maxLength={31}/></label>
             <label className="blade-field"><span>TikTok</span><input value={form.tiktok} onChange={set('tiktok')} placeholder="@tonpseudo" autoCapitalize="none" spellCheck={false} maxLength={31}/></label>
           </fieldset>
-          <p className="blade-note">Ton prénom, ton nom, ton téléphone et tes réseaux sont traités par Lucas Chipan, éditeur de BLADE, pour étudier ta demande d’inscription et te contacter (mesures précontractuelles). Seuls toi et l’équipe BLADE les voient : ils n’apparaissent pas sur ta page publique. Ils sont conservés tant que ton compte prestataire existe ; si ta demande est refusée, tu peux en obtenir la suppression sur simple demande. Tes droits : <a className="blade-text-link" href="/politique-de-confidentialite">politique de confidentialité</a>.</p>
+          <p className="blade-note">Ton prénom, ton nom, ton téléphone, tes réseaux et tes réponses sont traités par Lucas Chipan, éditeur de BLADE, pour étudier ta demande d’inscription et te contacter (mesures précontractuelles). Seuls toi et l’équipe BLADE les voient : ils n’apparaissent pas sur ta page publique. Ils sont conservés tant que ton compte prestataire existe ; si ta demande est refusée, tu peux en obtenir la suppression sur simple demande. Tes droits : <a className="blade-text-link" href="/politique-de-confidentialite">politique de confidentialité</a>.</p>
           {error && <p className="blade-form-error" role="alert">{error}</p>}
           <BladeButton type="submit" variant="default" disabled={busy}>{busy ? 'Envoi…' : 'Créer mon compte prestataire'}</BladeButton>
           <BladeButton type="button" variant="ghost" disabled={busy} onClick={() => { void asClient(); }}>Continuer comme client</BladeButton>

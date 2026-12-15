@@ -323,12 +323,14 @@ export async function requestClientReview(bookingId: string): Promise<'sent' | '
   return reason === 'already' || reason === 'optout' || reason === 'not_past' ? reason : reason === 'emails_disabled' ? 'disabled' : 'failed';
 }
 /** Informations demandées à l'inscription d'un prestataire (lisibles par lui et par le superadmin seulement). */
-export type ProviderSignup = { displayName: string; firstName: string; lastName: string; phone: string; instagram: string; snapchat: string; tiktok: string };
+export type ProviderSignup = { displayName: string; firstName: string; lastName: string; phone: string; instagram: string; snapchat: string; tiktok: string; previousMethod: string; switchReason: string };
 export async function registerProvider(v: ProviderSignup, trades: import('./trades-model').Trade[] = []) {
   const handle = (x: string) => x.trim().replace(/^@+/, '') || null;
   await rpc('blade_register_provider', { p_display_name: v.displayName.trim(), p_first_name: v.firstName.trim(), p_last_name: v.lastName.trim(), p_phone: v.phone.trim(), p_instagram: handle(v.instagram), p_snapchat: handle(v.snapchat), p_tiktok: handle(v.tiktok) });
   // Métier enregistré avant le rafraîchissement du compte (qui quitte la page d'inscription) ; un échec n'annule pas l'inscription.
   if (trades.length) await rpc('blade_set_my_trades', { p_trades: trades }).catch(() => undefined);
+  // Réponses aux deux questions de validation ; un échec n'annule pas l'inscription.
+  await rpc('blade_save_signup_answers', { p_previous: v.previousMethod.trim(), p_reason: v.switchReason.trim() }).catch(() => undefined);
   clearProIntent();
   await notifyBlade({ event: 'provider_registered' });
   refreshAccount();
@@ -345,6 +347,13 @@ export async function updateOwnProvider(displayName: string, revolut: string, st
 export type AdminProvider = { id: string; display_name: string | null; email: string | null; status: 'pending' | 'active' | 'suspended'; created_at: string; validated_at: string | null; last_active_at: string; opt_payment_links: boolean; opt_auto_emails: boolean; opt_searchable: boolean; has_revolut: boolean; has_stripe_link: boolean; is_self: boolean; clients: number; bookings: number; honored: number; first_name?: string | null; last_name?: string | null; phone?: string | null; instagram?: string | null; snapchat?: string | null; tiktok?: string | null };
 export type AdminClient = { id: string; name: string; email: string; phone: string | null; created_at: string; provider_id: string | null; provider_name: string | null; honored: number };
 export type AdminOverview = { providers: AdminProvider[]; clients: AdminClient[]; unattributed_clients: number; unattributed_bookings: number; honored_total: number; honored_clients: number };
+export type SignupAnswers = Record<string, { previous_method: string | null; switch_reason: string | null }>;
+/** Réponses aux questions d'inscription (superadmin) ; vide tant que la migration n'est pas appliquée. */
+export const useSignupAnswers = (enabled: boolean, refresh = 0) => useRead(async () => {
+  if (!enabled) return {} as SignupAnswers;
+  const rows = await rpc<{ provider_id: string; previous_method: string | null; switch_reason: string | null }[]>('blade_admin_signup_answers').catch(() => []);
+  return Object.fromEntries((rows ?? []).map(r => [r.provider_id, r])) as SignupAnswers;
+}, [enabled, refresh]);
 export const useAdminOverview = (enabled: boolean, refresh = 0) => useRead(async () => enabled ? rpc<AdminOverview>('blade_admin_overview') : null, [enabled, refresh]);
 /** Totaux calculés comme l'ancien admin LCS Barber (onglet Clients). */
 export type LcsTotals = { clients: number; bookings: number; revenue: number; pending: number };

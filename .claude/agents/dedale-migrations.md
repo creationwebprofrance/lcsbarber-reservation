@@ -66,6 +66,11 @@ Uniquement dans `supabase/staged/<sujet>/`. Pour chaque changement :
 - Écris les fichiers de test dans le dossier temporaire avec l'outil d'écriture, pas par heredoc bash (les `\\` y sont réduits à `\`). Un test qui insère dans `blade_providers` doit donner un `display_name` de 2 à 80 caractères (trigger `blade_validate_provider`).
 - Pour tester une fonction appelée par un prestataire dans le test annulé : `set_config('request.jwt.claims', json_build_object('sub', <user_id>, 'role', 'authenticated')::text, true)` puis `SET LOCAL ROLE authenticated`, et terminer par `RAISE EXCEPTION` avec le résultat (le script n'affiche que le dernier résultat).
 
+## Dernières migrations appliquées
+
+- 2026-12-15 : `20261215010000_blade_adresse_visible` (colonne `blade_provider_pages.salon_address_visible`, politique RESTRICTIVE « Blade hide private salon addresses », RPC `blade_my_salon_address`, `blade_save_page` et `blade_public_page` redéfinies). Source : `supabase/staged/adresse-visible/`. Toute redéfinition future de ces deux fonctions part de cette version.
+- 2026-12-15 : `20261215010100_blade_inscription_motivation` (colonnes `blade_providers.signup_previous_method` et `signup_switch_reason`, RPC `blade_save_signup_answers` et `blade_admin_signup_answers`). Source : `supabase/staged/inscription-motivation/`.
+
 ## Comment tu testes (sans rien enregistrer)
 
 Le jeton Supabase est dans la variable d'environnement Windows `SUPABASE_ACCESS_TOKEN`.

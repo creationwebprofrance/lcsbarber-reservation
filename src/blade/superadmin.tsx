@@ -1,10 +1,21 @@
 // Superadmin (LCS Barber only): every provider and client, validation and per-provider options, subscription prices and subscribers.
-import { useMemo, useState } from 'react';
+import { createContext, useContext, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { BladeButton, EmptyState, Icon, PageHeading, Section, Tabs, ArrowRight } from './common';
-import { adminSetProvider, fmtDate, useAdminOverview, useLcsTotals, useSession, type AdminProvider } from './data';
+import { adminSetProvider, fmtDate, useAdminOverview, useLcsTotals, useSession, useSignupAnswers, type AdminProvider, type SignupAnswers } from './data';
 import { isInactive, providerStatusLabel } from './provider-admin-model';
 import { SubscriptionsTab } from './superadmin-subscriptions';
+
+const AnswersContext = createContext<SignupAnswers>({});
+/** Réponses aux deux questions posées à l'inscription. */
+function SignupAnswersView({ id }: { id: string }) {
+  const a = useContext(AnswersContext)[id];
+  if (!a?.previous_method && !a?.switch_reason) return null;
+  return <dl className="blade-note blade-signup-answers">
+    {a.previous_method && <><dt>Avant BLADE</dt><dd>{a.previous_method}</dd></>}
+    {a.switch_reason && <><dt>Pourquoi changer</dt><dd>{a.switch_reason}</dd></>}
+  </dl>;
+}
 
 /** Coordonnées données à l'inscription (superadmin seulement). Les pseudos sont validés par le serveur (lettres, chiffres, . et _). */
 function ProviderContact({ p }: { p: AdminProvider }) {
@@ -45,7 +56,7 @@ function ProviderRow({ p, onSaved }: { p: AdminProvider; onSaved: () => void }) 
     <div>
       <h3>{p.display_name || p.email || 'Sans nom'}{p.is_self ? ' (toi)' : ''}</h3>
       <p>{p.email ?? '—'}</p>
-      <ProviderContact p={p} />
+      <ProviderContact p={p} /><SignupAnswersView id={p.id} />
       <p className="blade-note">Inscrit le {day(p.created_at)} · {p.clients} clients · {p.bookings} rendez-vous · <strong>{p.honored} prestation{p.honored > 1 ? 's' : ''} honorée{p.honored > 1 ? 's' : ''}</strong> · dernière activité {day(p.last_active_at)}{inactive ? ' · inactif depuis plus d’un mois' : ''}</p>
       <p className="blade-note">Liens enregistrés : {p.has_revolut ? 'Revolut' : ''}{p.has_revolut && p.has_stripe_link ? ' + ' : ''}{p.has_stripe_link ? 'Stripe' : ''}{!p.has_revolut && !p.has_stripe_link ? 'aucun' : ''}</p>
     </div>
@@ -71,7 +82,7 @@ function RequestCard({ p, onSaved }: { p: AdminProvider; onSaved: () => void }) 
   }
   return <article className="blade-request-card" aria-busy={!!busy}>
     <span className="blade-request-avatar" aria-hidden="true">{(p.display_name || p.email || '?').trim().slice(0, 1).toUpperCase()}</span>
-    <div><h3>{p.display_name || 'Sans nom'}</h3><p>{p.email ?? '—'}</p><ProviderContact p={p} /><small>Demande du {day(p.created_at)}</small></div>
+    <div><h3>{p.display_name || 'Sans nom'}</h3><p>{p.email ?? '—'}</p><ProviderContact p={p} /><SignupAnswersView id={p.id} /><small>Demande du {day(p.created_at)}</small></div>
     <div className="blade-request-actions">
       <BladeButton variant="default" disabled={!!busy} onClick={() => decide('active')}>{busy === 'active' ? 'Validation…' : 'Valider l’accès'}</BladeButton>
       <BladeButton disabled={!!busy} onClick={() => decide('suspended')}>Refuser</BladeButton>
@@ -98,6 +109,7 @@ export function Superadmin() {
   const [refresh, setRefresh] = useState(0); const [tab, setTab] = useState('Prestataires'); const [query, setQuery] = useState('');
   const { data, loading, error } = useAdminOverview(ready && isSuperadmin, refresh);
   const { data: lcs } = useLcsTotals(ready && isSuperadmin, refresh);
+  const answers = useSignupAnswers(ready && isSuperadmin, refresh).data ?? {};
   const clients = useMemo(() => {
     const q = query.trim().toLowerCase();
     return (data?.clients ?? []).filter(c => !q || `${c.name} ${c.email} ${c.provider_name ?? ''}`.toLowerCase().includes(q));
@@ -105,7 +117,7 @@ export function Superadmin() {
   if (!ready) return <p role="status" className="blade-note">Chargement…</p>;
   if (!isSuperadmin) return <><PageHeading pro title="Superadmin"/><EmptyState icon="user" title="Accès réservé au superadmin LCS Barber"/></>;
   const pending = (data?.providers ?? []).filter(p => p.status === 'pending').length;
-  return <>
+  return <AnswersContext.Provider value={answers}>
     <PageHeading pro title="Superadmin" description="Tous les prestataires et tous les clients de BLADE"/>
     {data && <div className="blade-kpis">
       <Kpi icon="scissors" value={lcs?.bookings ?? data.honored_total} label="Prestations" hint={lcs ? `${data.honored_total} honorées · ${lcs.pending} en attente` : 'Terminées, ou confirmées et passées'} />
@@ -131,5 +143,5 @@ export function Superadmin() {
             {clients.map(c => <div role="row" className="blade-live-row" key={c.id}><span role="cell" data-label="Client">{c.name}</span><span role="cell" data-label="Email">{c.email}</span><span role="cell" data-label="Téléphone">{c.phone ?? '—'}</span><span role="cell" data-label="Prestataire">{c.provider_name ?? 'LCS Barber (non rattaché)'}</span><span role="cell" data-label="Prestations honorées">{c.honored}</span></div>)}
           </div> : <EmptyState title="Aucun client" compact/>}
         </Section>}
-  </>;
+  </AnswersContext.Provider>;
 }

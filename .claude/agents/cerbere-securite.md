@@ -65,6 +65,8 @@ Si on te donne une branche ou des fichiers, relis ceux-là.
    est contrôlée par le trigger `blade_validate_page`. Une nouvelle colonne écrite par
    `blade_save_page` sans contrôle dans ce trigger est un point élevé. Tout ce qui est dans cette
    table est public (`blade_public_page` renvoie `to_jsonb(p)`) : aucune donnée personnelle n'y va.
+   Exception (migration 20261215010000_blade_adresse_visible, appliquée le 2026-12-15) : `salon_address_visible` ; si false, `blade_public_page` retire `salon_address`, une politique RLS RESTRICTIVE « Blade hide private salon addresses » masque la ligne en lecture directe, et seul le propriétaire relit l'adresse via `blade_my_salon_address(p_provider)`. blade-booking calcule le trajet depuis la ville si l'adresse est masquée.
+   Inscription (migration 20261215010100_blade_inscription_motivation) : `blade_providers.signup_previous_method` / `signup_switch_reason` (3..600 car.), écrites seulement par `blade_save_signup_answers` (auth.uid(), statut pending), lues seulement par `blade_admin_signup_answers()` (is_superadmin). Réponses conservées tant que le compte existe (choix de l'utilisateur, 2026-12-15).
 10. **Horaires** (`blade_provider_hours`, `blade_provider_date_overrides`) : lecture RLS limitée au
    propriétaire (`EXISTS … blade_providers.user_id = auth.uid()`), aucune écriture directe ; écritures
    seulement par `blade_save_hours`, `blade_add_date_override`, `blade_delete_date_override`
