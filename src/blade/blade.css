@@ -1090,7 +1090,7 @@ html[data-blade-theme=dark] .bl-idf-map,html[data-blade-theme=dark] .bl-idf-leaf
 .blade-save-bar .blade-form-error{margin:0}
 @media(max-width:767px){.blade-save-bar{bottom:calc(76px + env(safe-area-inset-bottom))}}
 .bl-show-brand{position:absolute;top:12px;left:12px;right:70px;z-index:1;display:flex;align-items:center;gap:9px;min-width:0}
-.bl-show-brand .blade-brand-logo{width:42px;height:42px;border-width:2px;font-size:17px;box-shadow:0 6px 16px -6px rgb(0 0 0/.6)}
+.bl-show-brand .blade-brand-logo{width:32px;height:32px;border-width:2px;font-size:17px;box-shadow:0 6px 16px -6px rgb(0 0 0/.6)}
 .blade-app .bl-show-brand strong{font-family:'Outfit',sans-serif;font-size:16px;font-weight:700;color:#fff;text-shadow:0 1px 8px rgb(0 0 0/.6);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .bl-show-card:not(.is-soon)::before{content:'';position:absolute;inset:0 0 auto;height:42%;z-index:1;pointer-events:none;background:linear-gradient(180deg,rgb(0 0 0/.5),transparent)}
 
@@ -1515,3 +1515,19 @@ html[data-blade-theme=dark] .blade-app,html[data-blade-theme=dark] .blade-modal{
 
 .blade-nav-icon{position:relative;display:inline-flex}.blade-agenda-count{position:absolute;top:-7px;right:-9px;display:inline-flex;align-items:center;justify-content:center;height:16px;min-width:16px;padding:0 4px;border-radius:999px;background:hsl(0 72% 48%);color:#fff;box-shadow:0 0 0 2px hsl(var(--blade-navigation));font:600 10px/1 Arial,sans-serif;font-variant-numeric:tabular-nums}
 .blade-signup-answers{display:grid;grid-template-columns:auto 1fr;gap:4px 12px;margin:8px 0}.blade-signup-answers dt{font-weight:600}.blade-signup-answers dd{margin:0;white-space:pre-line;overflow-wrap:anywhere}
+
+/* Lecteur vidéo plein écran de la vitrine */
+button.bl-show-card{border:0;padding:0;font:inherit;text-align:left;cursor:pointer}
+.bl-viewer{position:fixed;inset:0;width:100vw;height:100dvh;max-width:none;max-height:none;margin:0;padding:0;border:0;background:rgb(0 0 0/.92);color:#fff}
+.bl-viewer::backdrop{background:rgb(0 0 0/.92)}
+.bl-viewer-frame{position:relative;height:100%;max-width:min(100vw,calc(100dvh*9/16));margin:0 auto;display:grid;place-items:center}
+.bl-viewer-frame video{width:100%;max-height:100dvh;object-fit:contain;background:#000}
+.bl-viewer-brand{position:absolute;top:16px;left:16px;right:64px;display:flex;align-items:center;gap:8px;min-width:0}
+.bl-viewer-brand .blade-brand-logo{width:32px;height:32px;border-width:2px;font-size:14px}
+.blade-app .bl-viewer-brand strong{font-family:'Outfit',sans-serif;font-size:15px;font-weight:600;color:#fff;text-shadow:0 1px 8px rgb(0 0 0/.6);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.bl-viewer-close{position:absolute;top:12px;right:12px;width:40px;height:40px;border-radius:50%;border:0;display:grid;place-items:center;background:rgb(0 0 0/.55);color:#fff;cursor:pointer}
+.bl-viewer-close:focus-visible,.bl-viewer-profile:focus-visible{outline:2px solid #fff;outline-offset:2px}
+.blade-app .bl-viewer .bl-viewer-profile,.bl-viewer .bl-viewer-profile{position:absolute;left:16px;bottom:72px;display:inline-flex;align-items:center;gap:6px;padding:10px 16px;border-radius:999px;background:#fff;color:#1a120d !important;font-size:15px;font-weight:600;text-decoration:none}
+.bl-show-brand .blade-brand-logo,.bl-viewer-brand .blade-brand-logo{overflow:hidden;contain:paint}
+.bl-show-brand .blade-brand-logo img,.bl-viewer-brand .blade-brand-logo img{transform:none;object-fit:contain;width:100%;height:100%}
+.bl-become-pro{margin:0 auto 24px}

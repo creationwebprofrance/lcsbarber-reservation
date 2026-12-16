@@ -1,10 +1,10 @@
 // Sections de la page d'accueil BLADE : étapes, trajet estimé, Île-de-France, barbers, FAQ, appel final.
-import { lazy, Suspense, useEffect, useState } from 'react';
+import { lazy, Suspense, useEffect, useRef, useState } from 'react';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { supabase } from '@/integrations/supabase/client';
 import { useMediaUrls } from './customization-data';
 import { Link } from 'react-router-dom';
-import { ArrowRight, BadgeCheck, CalendarCheck, Calculator, Car, ChevronDown, Clapperboard, Gift, Play } from 'lucide-react';
+import { ArrowRight, BadgeCheck, CalendarCheck, Calculator, Car, ChevronDown, Clapperboard, Gift, Play, X } from 'lucide-react';
 import { useBladePreferences, type Language } from './preferences';
 import { Carousel } from './carousel';
 import { cleanLogoStyle, logoStyleVars, type LogoStyle } from './customization-model';
@@ -41,36 +41,52 @@ function ShowLogo({ url, name, logoStyle }: { url?: string; name: string; logoSt
   return <span className={`blade-brand-logo ${bg ? 'has-bg' : ''}`} style={url ? logoStyleVars(logoStyle) as React.CSSProperties : undefined} aria-hidden="true">{url ? <img src={url} alt="" draggable={false} /> : name.trim().slice(0, 1).toUpperCase() || 'B'}</span>;
 }
 
+/** Vidéo d'un pro en plein écran, avec le son, son logo en haut à gauche et l'accès à son profil. */
+function VideoViewer({ item, url, logoUrl, see, onClose }: { item: ShowItem; url: string; logoUrl?: string; see: string; onClose: () => void }) {
+  const ref = useRef<HTMLDialogElement>(null);
+  useEffect(() => { const d = ref.current; if (d && !d.open) d.showModal(); const prev = document.body.style.overflow; document.body.style.overflow = 'hidden'; return () => { document.body.style.overflow = prev; }; }, []);
+  return <dialog ref={ref} className="bl-viewer" aria-label={`Vidéo de ${item.name}`} onClose={onClose} onClick={e => { if (e.target === e.currentTarget) onClose(); }}>
+    <div className="bl-viewer-frame">
+      <video src={url} autoPlay loop playsInline controls />
+      <span className="bl-viewer-brand"><ShowLogo url={logoUrl} name={item.name} logoStyle={item.logo_style} /><strong>{item.name}</strong></span>
+      <button type="button" className="bl-viewer-close" onClick={onClose} aria-label="Fermer la vidéo"><X size={22} aria-hidden="true" /></button>
+      <Link to={`/blade/profil/${item.provider_id}`} className="bl-viewer-profile" onClick={onClose}>{see} <ArrowRight size={16} aria-hidden="true" /></Link>
+    </div>
+  </dialog>;
+}
+
 function ProShowcase({ label, soon, soonText, see }: { label: string; soon: string; soonText: string; see: string }) {
   const [items, setItems] = useState<ShowItem[] | null>(null);
+  const [open, setOpen] = useState<ShowItem | null>(null);
   useEffect(() => { db.rpc('blade_public_showcase').then(({ data }) => setItems((data as ShowItem[] | null) ?? []), () => setItems([])); }, []);
   const urls = useMediaUrls((items ?? []).flatMap(i => [i.path, i.logo_path]));
   const ready = (items ?? []).filter(i => urls[i.path]);
   if (items === null) return <div className="bl-show-skeleton" aria-hidden="true" />;
   const soonCard = (k: string) => <li key={k}><div className="bl-show-card is-soon"><Clapperboard size={30} aria-hidden="true" /><strong>{soon}</strong><span>{soonText}</span></div></li>;
   if (!ready.length) return <div className="bl-show-empty"><Clapperboard size={34} aria-hidden="true" /><strong>{soon}</strong><span>{soonText}</span></div>;
-  return <Carousel label={label} className="bl-show">
-    {ready.map(i => <li key={i.path}>
-      <Link to={`/blade/profil/${i.provider_id}`} className="bl-show-card">
+  return <><Carousel label={label} className="bl-show">
+    {ready.map(i => { const inside = <>
         {i.kind === 'video' ? <video src={urls[i.path]} muted loop playsInline autoPlay preload="metadata" aria-hidden="true" /> : <img src={urls[i.path]} alt={`Réalisation de ${i.name}`} loading="lazy" />}
         {i.kind === 'video' && <span className="bl-show-badge"><Play size={12} aria-hidden="true" />Vidéo</span>}
         <span className="bl-show-brand"><ShowLogo url={i.logo_path ? urls[i.logo_path] : undefined} name={i.name} logoStyle={i.logo_style} /><strong>{i.name}</strong></span>
         <span className="bl-show-meta"><em>{see} <ArrowRight size={14} aria-hidden="true" /></em></span>
-      </Link>
-    </li>)}
+      </>;
+      return <li key={i.path}>{i.kind === 'video'
+        ? <button type="button" className="bl-show-card" onClick={() => setOpen(i)} aria-label={`Ouvrir la vidéo de ${i.name}`}>{inside}</button>
+        : <Link to={`/blade/profil/${i.provider_id}`} className="bl-show-card">{inside}</Link>}</li>; })}
     {ready.length < 4 && Array.from({ length: 4 - ready.length }, (_, k) => soonCard(`soon-${k}`))}
-  </Carousel>;
+  </Carousel>{open && urls[open.path] && <VideoViewer item={open} url={urls[open.path]} logoUrl={open.logo_path ? urls[open.logo_path] : undefined} see={see} onClose={() => setOpen(null)} />}</>;
 }
 
 export function HowItWorks() {
   const { language } = useBladePreferences();
   const c = L(language, {
-    fr: { eyebrow: 'Le travail de nos pros', title: 'Toute la coiffure, chez toi ou près de toi', soon: 'Le contenu arrive bientôt !', soonText: 'Les photos et vidéos de nos pros de la coiffure arrivent très vite.', see: 'Voir le profil', stepsTitle: 'Ta coupe en trois étapes', steps: [['Cherche', 'Ta ville, à domicile ou près de toi.'], ['Choisis', 'Profils, avis et prix affichés.'], ['Ton pro arrive', 'Suis son trajet jusqu’à ta porte.']] },
-    en: { eyebrow: 'Our pros’ work', title: 'Every hair service, at home or nearby', soon: 'Content coming soon!', soonText: 'Photos and videos from our hair pros are on their way.', see: 'See profile', stepsTitle: 'Your haircut in three steps', steps: [['Search', 'Your city, at home or nearby.'], ['Choose', 'Profiles, reviews and prices shown.'], ['Your pro arrives', 'Follow their trip to your door.']] },
-    es: { eyebrow: 'El trabajo de nuestros pros', title: 'Toda la peluquería, en casa o cerca', soon: '¡El contenido llega pronto!', soonText: 'Las fotos y vídeos de nuestros profesionales llegan muy pronto.', see: 'Ver perfil', stepsTitle: 'Tu corte en tres pasos', steps: [['Busca', 'Tu ciudad, a domicilio o cerca.'], ['Elige', 'Perfiles, opiniones y precios.'], ['Tu profesional llega', 'Sigue su trayecto hasta tu puerta.']] },
+    fr: { eyebrow: 'Le travail de nos pros', title: 'Toute la coiffure, chez toi ou près de toi', soon: 'Le contenu arrive bientôt !', soonText: 'Les photos et vidéos de nos pros de la coiffure arrivent très vite.', see: 'Voir le profil', becomePro: 'Tu es coiffeur ? Deviens pro sur BLADE', stepsTitle: 'Ta coupe en trois étapes', steps: [['Cherche', 'Ta ville, à domicile ou près de toi.'], ['Choisis', 'Profils, avis et prix affichés.'], ['Ton pro arrive', 'Suis son trajet jusqu’à ta porte.']] },
+    en: { eyebrow: 'Our pros’ work', title: 'Every hair service, at home or nearby', soon: 'Content coming soon!', soonText: 'Photos and videos from our hair pros are on their way.', see: 'See profile', becomePro: 'Hairstylist? Join BLADE as a pro', stepsTitle: 'Your haircut in three steps', steps: [['Search', 'Your city, at home or nearby.'], ['Choose', 'Profiles, reviews and prices shown.'], ['Your pro arrives', 'Follow their trip to your door.']] },
+    es: { eyebrow: 'El trabajo de nuestros pros', title: 'Toda la peluquería, en casa o cerca', soon: '¡El contenido llega pronto!', soonText: 'Las fotos y vídeos de nuestros profesionales llegan muy pronto.', see: 'Ver perfil', becomePro: '¿Peluquero? Únete a BLADE como pro', stepsTitle: 'Tu corte en tres pasos', steps: [['Busca', 'Tu ciudad, a domicilio o cerca.'], ['Elige', 'Perfiles, opiniones y precios.'], ['Tu profesional llega', 'Sigue su trayecto hasta tu puerta.']] },
   });
   return <section id="blade-gallery" className="bl-section bl-how" aria-labelledby="bl-how-title">
-    <div className="bl-head bl-reveal"><p className="bl-eyebrow">{c.eyebrow}</p><h2 id="bl-how-title">{c.title}</h2></div>
+    <div className="bl-head bl-reveal"><Link to="/blade/tarifs" className="bl3-btn bl3-btn-solid bl-become-pro">{c.becomePro} <ArrowRight size={16} aria-hidden="true" /></Link><p className="bl-eyebrow">{c.eyebrow}</p><h2 id="bl-how-title">{c.title}</h2></div>
     <ProShowcase label={c.eyebrow} soon={c.soon} soonText={c.soonText} see={c.see} />
   </section>;
 }
