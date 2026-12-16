@@ -1552,3 +1552,4 @@ button.bl-show-card{border:0;padding:0;font:inherit;text-align:left;cursor:point
 .bl-social-empty,.bl-social-msg{margin:0 0 12px;font-size:14px;color:rgb(255 255 255/.75)}
 .bl-social-pro{margin-left:6px;padding:1px 6px;border-radius:999px;background:rgb(255 255 255/.16);font-size:11px;font-weight:600}
 .bl-social-note{margin:8px 0 0;font-size:12px;color:rgb(255 255 255/.6)}
+.bl-viewer-frame:has(.bl-social.is-open) .bl-viewer-profile{display:none}
