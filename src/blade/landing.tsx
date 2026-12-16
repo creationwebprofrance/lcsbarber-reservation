@@ -139,7 +139,6 @@ export function DemoLogin() {
     <main className="bl-main bl-demo">
       <article className={`bl-card ${pro ? 'bl-card-dark' : ''}`}>
         <h1>{title}</h1>
-        <p>Mêmes comptes que LCS Barber.</p>
         <button type="button" className="bl-btn bl-btn-outline" onClick={google} disabled={busy}><GoogleMark />Continuer avec Google</button>
         <form className="bl-demo-form" onSubmit={submit}>
           <label>E-mail<input type="email" autoComplete="email" required value={email} onChange={e => setEmail(e.target.value)} /></label>
