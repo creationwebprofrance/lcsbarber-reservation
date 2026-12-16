@@ -43,9 +43,15 @@ function ShowLogo({ url, name, logoStyle }: { url?: string; name: string; logoSt
 
 /** Vidéo d'un pro en plein écran, avec le son, son logo en haut à gauche et l'accès à son profil. */
 function VideoViewer({ item, url, logoUrl, see, onClose }: { item: ShowItem; url: string; logoUrl?: string; see: string; onClose: () => void }) {
-  const ref = useRef<HTMLDialogElement>(null);
-  useEffect(() => { const d = ref.current; if (d && !d.open) d.showModal(); const prev = document.body.style.overflow; document.body.style.overflow = 'hidden'; return () => { document.body.style.overflow = prev; }; }, []);
-  return <dialog ref={ref} className="bl-viewer" aria-label={`Vidéo de ${item.name}`} onClose={onClose} onClick={e => { if (e.target === e.currentTarget) onClose(); }}>
+  const ref = useRef<HTMLDialogElement>(null); const closeRef = useRef(onClose); closeRef.current = onClose;
+  useEffect(() => {
+    const d = ref.current; if (!d) return;
+    // Échap ferme la fenêtre native : on prévient React pour couper la vidéo et rendre le défilement.
+    const closed = () => closeRef.current(); d.addEventListener('close', closed); if (!d.open) d.showModal();
+    const prev = document.body.style.overflow; document.body.style.overflow = 'hidden';
+    return () => { d.removeEventListener('close', closed); document.body.style.overflow = prev; };
+  }, []);
+  return <dialog ref={ref} className="bl-viewer" aria-label={`Vidéo de ${item.name}`} onClick={e => { if (e.target === e.currentTarget) onClose(); }}>
     <div className="bl-viewer-frame">
       <video src={url} autoPlay loop playsInline controls />
       <span className="bl-viewer-brand"><ShowLogo url={logoUrl} name={item.name} logoStyle={item.logo_style} /><strong>{item.name}</strong></span>
