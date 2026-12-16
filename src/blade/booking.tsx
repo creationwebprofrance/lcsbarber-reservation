@@ -4,7 +4,7 @@ import { useEffect, useState, type FormEvent } from 'react';
 import { Link, Navigate, useNavigate, useSearchParams } from 'react-router-dom';
 import { BladeButton, EmptyState, Icon, PageHeading, Section, ArrowRight } from './common';
 import { Field } from './provider';
-import { bladeBooking, fmtDate, fmtPrice, useAvailability, useSession, type BookingCreated, type BookingQuote, type Service } from './data';
+import { bladeBooking, fmtDate, fmtPrice, useSession, type BookingCreated, type BookingQuote, type Service } from './data';
 import { fixedMode } from './model';
 import { shownAddress } from './customization-model';
 import { DOMICILE_OFFERS, PHONE_OK, allowedModes, checkAnswers, modeLabel, stepsFor, type Mode, type StepKey } from '../../supabase/functions/_shared/blade-booking-rules';
@@ -53,24 +53,23 @@ function BookingFlow({ data, initialService }: { data: PublicPage; initialServic
   const [notes, setNotes] = useState('');
   const [answers, setAnswers] = useState<Record<string, string>>({});
   const [rulesAck, setRulesAck] = useState(false);
-  const [slots, setSlots] = useState<{ loading: boolean; list: string[]; error: string | null }>({ loading: false, list: [], error: null });
+  const [slots, setSlots] = useState<{ loading: boolean; list: string[]; error: string | null; maxDuration?: Record<string, number> }>({ loading: false, list: [], error: null });
+  const dateFirst = settings.step_order === 'date';
+  const slotService = dateFirst ? undefined : service?.id;
   const [quote, setQuote] = useState<{ loading: boolean; data: BookingQuote | null; error: string | null }>({ loading: false, data: null, error: null });
   const [sending, setSending] = useState(false);
   const [sendError, setSendError] = useState<string | null>(null);
-  const days = useAvailability(mode ?? 'domicile');
-  // Other providers: open days come from their own hours, computed by blade-booking.
+  // Même contrôle des indisponibilités pour les horaires historiques LCS et les autres agendas.
   const [proDays, setProDays] = useState<{ loading: boolean; list: { date: string }[]; error: string | null }>({ loading: false, list: [], error: null });
   useEffect(() => {
-    if (isLcs || step !== 'date' || !mode) return;
+    if (step !== 'date' || !mode) return;
     let alive = true; setProDays({ loading: true, list: [], error: null });
-    bladeBooking<{ days: string[] }>({ action: 'days', provider_id: data.provider_id, mode })
+    bladeBooking<{ days: string[] }>({ action: 'days', provider_id: data.provider_id, service_id: slotService, mode })
       .then(r => alive && setProDays({ loading: false, list: r.days.map(date => ({ date })), error: null }))
       .catch(e => alive && setProDays({ loading: false, list: [], error: e.message }));
     return () => { alive = false; };
-  }, [isLcs, step, mode, data.provider_id]);
-  const dayList = isLcs ? days.data ?? [] : proDays.list;
-  const daysLoading = isLcs ? days.loading : proDays.loading;
-  const daysError = isLcs ? days.error : proDays.error;
+  }, [step, mode, data.provider_id, slotService]);
+  const { list: dayList, loading: daysLoading, error: daysError } = proDays;
   const salon = shownAddress(settings, isLcs) || settings.city || 'Adresse communiquée à la réservation';
 
   useEffect(() => { if (!name && (meta.full_name || meta.name)) setName(meta.full_name || meta.name); }, [meta.full_name, meta.name, name]);
@@ -78,11 +77,11 @@ function BookingFlow({ data, initialService }: { data: PublicPage; initialServic
   useEffect(() => {
     if (step !== 'time' || !mode || !date) return;
     let alive = true; setSlots({ loading: true, list: [], error: null });
-    bladeBooking<{ slots: string[] }>({ action: 'slots', provider_id: data.provider_id, service_id: service?.id, mode, date })
-      .then(r => alive && setSlots({ loading: false, list: r.slots, error: null }))
+    bladeBooking<{ slots: string[]; maxDuration?: Record<string, number> }>({ action: 'slots', provider_id: data.provider_id, service_id: slotService, mode, date })
+      .then(r => alive && setSlots({ loading: false, list: r.slots, maxDuration: r.maxDuration, error: null }))
       .catch(e => alive && setSlots({ loading: false, list: [], error: e.message }));
     return () => { alive = false; };
-  }, [step, service, mode, date, data.provider_id]);
+  }, [step, slotService, mode, date, data.provider_id]);
 
   const needsAddress = mode === 'deplacement' && !addressOk;
   useEffect(() => {
@@ -132,8 +131,11 @@ function BookingFlow({ data, initialService }: { data: PublicPage; initialServic
     <div className="blade-two-columns">
       <Section key={step} className="blade-step-panel" title={STEP_LABEL[step]}>
         {step === 'service' && (!data.services.length ? <EmptyState icon="scissors" title="Aucune prestation disponible" compact/> :
-          <ServiceGroups data={data}>{list => <div className="blade-choices">{list.map(s => { const ok = offeredHere(s, mode); return <button type="button" key={s.id} disabled={!ok} className={`blade-choice ${service?.id === s.id ? 'active' : ''}`} aria-pressed={service?.id === s.id} onClick={() => { setService(s); next('service'); }}>
-            <strong>{s.name}</strong>{s.description && <small>{s.description}</small>}<span>{ok ? `${fmtPrice(priceOf(s))} · ${s.duration_minutes} min` : 'Non proposé pour ce lieu'}</span>
+          <ServiceGroups data={data}>{list => <div className="blade-choices">{list.map(s => {
+            const tooLong = dateFirst && time && s.duration_minutes > (slots.maxDuration?.[time] ?? Infinity);
+            const ok = offeredHere(s, mode) && !tooLong;
+            return <button type="button" key={s.id} disabled={!ok} className={`blade-choice ${service?.id === s.id ? 'active' : ''}`} aria-pressed={service?.id === s.id} onClick={() => { setService(s); next('service'); }}>
+            <strong>{s.name}</strong>{s.description && <small>{s.description}</small>}<span>{ok ? `${fmtPrice(priceOf(s))} · ${s.duration_minutes} min` : tooLong ? 'Créneau trop court' : 'Non proposé pour ce lieu'}</span>
           </button>; })}</div>}</ServiceGroups>)}
 
         {!fixed && step === 'place' && <>
@@ -150,6 +152,7 @@ function BookingFlow({ data, initialService }: { data: PublicPage; initialServic
           {mode === 'deplacement' && addressField}
         </>}
 
+        {step === 'date' && mode && isLcs && !daysLoading && dayList.length > 0 && <RequestSlot mode={mode} modes={modes}/>}
         {step === 'date' && mode && (daysLoading ? <p role="status">Chargement des disponibilités…</p> : daysError ? <p role="alert">{daysError}</p> : !dayList.length
           ? (isLcs ? <><EmptyState title="Aucune disponibilité ouverte" description={`Envoie une demande de créneau, ${data.name} te recontacte.`} compact/><RequestSlot mode={mode} modes={modes}/></>
             : <EmptyState title="Aucune disponibilité ouverte" description={`${data.name} n’a pas de créneau libre dans les 3 prochains mois. Contacte-le directement.`} compact/>)
@@ -157,7 +160,7 @@ function BookingFlow({ data, initialService }: { data: PublicPage; initialServic
 
         {step === 'time' && (slots.loading ? <p role="status">Chargement des horaires…</p> : slots.error ? <p role="alert">{slots.error}</p> : !slots.list.length
           ? <EmptyState title="Plus aucun horaire libre ce jour" description="Choisis une autre date." compact action={<BladeButton onClick={() => setStep('date')}>Changer de date</BladeButton>}/>
-          : <div className="blade-choices blade-choices-small">{slots.list.map(t => <button type="button" key={t} className={`blade-choice ${time === t ? 'active' : ''}`} aria-pressed={time === t} onClick={() => { setTime(t); next('time'); }}><strong>{t}</strong></button>)}</div>)}
+          : <div className="blade-choices blade-choices-small">{slots.list.map(t => <button type="button" key={t} className={`blade-choice ${time === t ? 'active' : ''}`} aria-pressed={time === t} onClick={() => { if (dateFirst) setService(null); setTime(t); next('time'); }}><strong>{t}</strong></button>)}</div>)}
 
         {step === 'recap' && <form className="blade-local-form" onSubmit={submit}>
           {needsAddress ? addressField : quote.loading ? <p role="status">Calcul du prix…</p> : quote.error ? <p role="alert">{quote.error}</p> : quote.data && <dl className="blade-key-values">

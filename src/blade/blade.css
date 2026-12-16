@@ -306,6 +306,9 @@ html[data-blade-theme=dark] .bl2 .bl2-pill-outline{color:hsl(var(--foreground));
 .blade-choice:hover:not(:disabled){border-color:hsl(var(--foreground))}
 .blade-choice.active{border-color:hsl(var(--foreground));box-shadow:inset 0 0 0 1px hsl(var(--foreground))}
 .blade-choice:disabled{opacity:.5;cursor:not-allowed}
+.blade-request-week{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:4px}
+.blade-request-week .blade-choice{align-items:center;justify-content:center;padding:6px 0;min-width:0}
+.blade-request-week .blade-choice:disabled,.blade-request-week + .blade-choices .blade-choice:disabled{background:hsl(var(--muted));color:hsl(var(--muted-foreground))}
 .blade-choice:focus-visible{outline:2px solid hsl(var(--ring));outline-offset:2px}
 .blade-error{color:hsl(var(--destructive))}
 /* ---- Provider branding (accent + font chosen by each provider) ---- */

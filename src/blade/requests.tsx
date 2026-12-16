@@ -1,8 +1,8 @@
 import { useId, useState, type FormEvent } from 'react';
-import type { Mode } from '../../supabase/functions/_shared/blade-booking-rules';
+import { addDaysIso, parisClock, requestDays, weekday, type Mode } from '../../supabase/functions/_shared/blade-booking-rules';
 import { Link, useParams } from 'react-router-dom';
 import { BladeButton, EmptyState, Icon, Modal, PageHeading, Section } from './common';
-import { completeSlotRequest, decideSlotRequest, isoDate, fmtDate, submitSlotRequest, useMySlotRequest, useSlotRequests, useSession, type SlotAction, type SlotRequest } from './data';
+import { completeSlotRequest, decideSlotRequest, useRequestCalendar, fmtDate, submitSlotRequest, useMySlotRequest, useSlotRequests, useSession, type SlotAction, type SlotRequest } from './data';
 import { SLOT_REQUESTS_ACTIVE, slotRequestSchema } from './request-model';
 
 export function RequestSlot({ mode, modes }: { mode: Mode; modes: readonly Mode[] }) {
@@ -16,31 +16,70 @@ function RequestForm({ mode }: { mode: Mode }) {
   const [requestId] = useState(() => crypto.randomUUID());
   const [busy, setBusy] = useState(false); const [error, setError] = useState('');
   const [result, setResult] = useState<{ email_sent: boolean } | null>(null);
-  const today = isoDate(new Date());
+  const now = new Date();
+  const today = parisClock(now).date;
+  const monday = addDaysIso(today, -((weekday(today) + 6) % 7));
+  const [week, setWeek] = useState(monday);
+  const [date, setDate] = useState(''), [time, setTime] = useState('');
+  const [refresh, setRefresh] = useState(0);
+  const calendar = useRequestCalendar(week, addDaysIso(week, 6), refresh);
+  const legacy = calendar.data === 'legacy';
+  const days = calendar.data && calendar.data !== 'legacy' && !calendar.loading
+    ? requestDays(calendar.data, mode, now) : [];
+  const selected = days.find(d => d.date === date && !d.disabled);
+  const ready = legacy || selected?.slots.some(s => s.time === time && !s.disabled);
+  function moveWeek(delta: number) {
+    setWeek(addDaysIso(week, delta)); setDate(''); setTime(''); setError('');
+  }
   async function submit(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault(); if (busy || !SLOT_REQUESTS_ACTIVE || !session) return;
+    event.preventDefault(); if (busy || !ready || !SLOT_REQUESTS_ACTIVE || !session) return;
     const fields = Object.fromEntries(new FormData(event.currentTarget));
     const parsed = slotRequestSchema.safeParse({ ...fields, mode, request_id: requestId });
-    if (!parsed.success) { setError(parsed.error.issues[0]?.message ?? 'Vérifiez les informations.'); return; }
-    if (parsed.data.requested_date < today) { setError('Choisissez une date à partir d’aujourd’hui.'); return; }
+    if (!parsed.success) { setError('Vérifie ton nom, ton e-mail, la date et l’heure.'); return; }
+    if (parsed.data.requested_date < today) { setError('Choisis une date à partir d’aujourd’hui.'); return; }
     setBusy(true); setError('');
-    try { setResult(await submitSlotRequest(parsed.data)); } catch (e) { setError(e instanceof Error ? e.message : 'Demande non envoyée. Réessayez.'); } finally { setBusy(false); }
+    try { setResult(await submitSlotRequest(parsed.data)); } catch (e) {
+      setError(e instanceof Error ? e.message : 'Demande non envoyée. Réessaie.');
+      if (!legacy) setRefresh(n => n + 1);
+    } finally { setBusy(false); }
   }
-  if (result) return <EmptyState title="Demande enregistrée" description={result.email_sent ? 'Le coiffeur a reçu votre demande dans son espace et par e-mail. Ce n’est pas une réservation confirmée.' : 'Votre demande est visible dans l’espace du coiffeur, mais la notification e-mail n’a pas pu être envoyée. Ce n’est pas une réservation confirmée.'} compact/>;
+  if (result) return <EmptyState title="Demande enregistrée" description={result.email_sent ? 'Le coiffeur a reçu ta demande dans son espace et par e-mail. Ce n’est pas une réservation confirmée.' : 'Ta demande est visible dans l’espace du coiffeur, mais la notification e-mail n’a pas pu être envoyée. Ce n’est pas une réservation confirmée.'} compact/>;
   return <form className="blade-local-form" onSubmit={submit}>
-    <p className="blade-note"><Icon name={mode === 'deplacement' ? 'home' : 'pin'}/> {mode === 'deplacement' ? 'Chez vous — LCS Barber se déplace' : 'Près de vous — vous venez chez LCS Barber'}</p>
+    <p className="blade-note"><Icon name={mode === 'deplacement' ? 'home' : 'pin'}/> {mode === 'deplacement' ? 'Chez toi — LCS Barber se déplace' : 'Tu viens chez LCS Barber'}</p>
     <div className="blade-fields">
       <div className="blade-field"><label htmlFor={`${id}-name`}>Nom</label><input id={`${id}-name`} name="client_name" autoComplete="name" required minLength={2} maxLength={100} defaultValue={session?.user.user_metadata.full_name ?? ''}/></div>
       <div className="blade-field"><label htmlFor={`${id}-email`}>E-mail</label><input id={`${id}-email`} name="client_email" type="email" autoComplete="email" required maxLength={255} defaultValue={email}/></div>
-      <div className="blade-field"><label htmlFor={`${id}-date`}>Date souhaitée</label><input id={`${id}-date`} name="requested_date" type="date" min={today} required/></div>
-      <div className="blade-field"><label htmlFor={`${id}-time`}>Horaire souhaité</label><input id={`${id}-time`} name="requested_time" type="time" required/></div>
+      {legacy ? <>
+        <div className="blade-field"><label htmlFor={`${id}-date`}>Date souhaitée</label><input id={`${id}-date`} name="requested_date" type="date" min={today} required/></div>
+        <div className="blade-field"><label htmlFor={`${id}-time`}>Horaire souhaité</label><input id={`${id}-time`} name="requested_time" type="time" required/></div>
+      </> : <fieldset className="blade-field-full grid gap-3 min-w-0" disabled={busy}>
+        <legend>Choisis un jour et une heure (Paris)</legend>
+        <div className="flex items-center justify-between gap-2">
+          <BladeButton type="button" aria-label="Semaine précédente" disabled={week <= monday} onClick={() => moveWeek(-7)}>←</BladeButton>
+          <strong aria-live="polite" className="text-center text-sm">{fmtDate(week)} – {fmtDate(addDaysIso(week, 6))}</strong>
+          <BladeButton type="button" aria-label="Semaine suivante" onClick={() => moveWeek(7)}>→</BladeButton>
+        </div>
+        {calendar.loading ? <p role="status">Chargement des horaires…</p> : calendar.error ? <p role="alert">Horaires inaccessibles. <BladeButton type="button" onClick={() => setRefresh(n => n + 1)}>Réessayer</BladeButton></p> : <>
+          <div className="blade-request-week">{days.map((day, i) =>
+            <button type="button" key={day.date} disabled={day.disabled} aria-pressed={selected === day} aria-label={fmtDate(day.date)}
+              className={`blade-choice ${selected === day ? 'active' : ''}`} onClick={() => { setDate(day.date); setTime(''); setError(''); }}>
+              <small>{['Lu','Ma','Me','Je','Ve','Sa','Di'][i]}</small><strong>{day.date.slice(-2)}</strong>
+            </button>)}</div>
+          {days.every(d => d.disabled) && <p role="status">Aucun créneau disponible cette semaine.</p>}
+          {selected && <div className="blade-choices blade-choices-small">{selected.slots.map(slot =>
+            <button type="button" key={slot.time} disabled={slot.disabled} aria-pressed={time === slot.time}
+              className={`blade-choice ${time === slot.time ? 'active' : ''}`} onClick={() => { setTime(slot.time); setError(''); }}>{slot.time}</button>)}</div>}
+        </>}
+        <input type="hidden" name="requested_date" value={date}/>
+        <input type="hidden" name="requested_time" value={time}/>
+      </fieldset>}
       <div className="blade-field blade-field-full"><label htmlFor={`${id}-message`}>Message (facultatif)</label><textarea id={`${id}-message`} name="message" maxLength={1000}/></div>
     </div>
     <p className="blade-note">La demande ne confirme pas de rendez-vous.</p>
     {!SLOT_REQUESTS_ACTIVE && <p className="blade-note" role="status">L’envoi des demandes sera disponible après activation de BLADE.</p>}
     {!session && <BladeButton asChild><Link to="/blade/connexion?espace=client">Se connecter pour envoyer une demande</Link></BladeButton>}
     {error && <p role="alert" className="blade-error">{error}</p>}
-    <BladeButton type="submit" variant="default" disabled={!SLOT_REQUESTS_ACTIVE || !session || busy}>{busy ? 'Envoi…' : 'Envoyer la demande'}</BladeButton>
+    <BladeButton type="submit" variant="default" disabled={!ready || !SLOT_REQUESTS_ACTIVE || !session || busy}>{busy ? 'Envoi…' : 'Envoyer la demande'}</BladeButton>
   </form>;
 }
 

@@ -1,4 +1,37 @@
 import { describe, expect, test } from 'bun:test';
+import { requestDays } from '../../supabase/functions/_shared/blade-booking-rules.ts';
+
+describe('Indisponibilités en heure de Paris', () => {
+  const date = '2026-07-14';
+  const now = new Date('2026-07-13T21:59:00Z');
+  const ranges = [{ start: '09:00', end: '11:10', mode: 'domicile' }, { start: '13:00', end: '14:00', mode: 'deplacement' }];
+  const busy = [{ starts_at: '2026-07-14T07:45:00Z', ends_at: '2026-07-14T08:30:00Z' }];
+  const calendar = { days: [{ date, ranges }], busy };
+  test('filtre par lieu, conserve les heures grisées et exclut une fin de plage trop courte', () => {
+    const [day] = requestDays(calendar, 'domicile', now);
+    expect(day.slots.map(s => [s.time, s.disabled])).toEqual([['09:00', false], ['09:30', true], ['10:00', true], ['10:30', false]]);
+    expect(day.disabled).toBe(false);
+  });
+  test('une prestation plus longue peut chevaucher le début sans y démarrer', () => {
+    expect(bookableSlots(['09:00', '10:30'], [], date, date, 0, busy, 60)).toEqual(['10:30']);
+    expect(bookableSlots(['09:00'], [], date, date, 0, busy, 45)).toEqual(['09:00']);
+  });
+  test('jour passé, heure passée et jour fermé', () => {
+    expect(requestDays(calendar, 'domicile', new Date('2026-07-14T22:01:00Z'))[0].disabled).toBe(true);
+    expect(requestDays(calendar, 'domicile', new Date('2026-07-14T07:00:00Z'))[0].slots[0].disabled).toBe(true);
+    expect(requestDays({ days: [{ date, ranges: [] }], busy: [] }, 'domicile', now)[0].disabled).toBe(true);
+  });
+  test('journée entière de 25 heures, jusqu’à minuit inclus côté ouverture', () => {
+    const days = [{ date: '2026-10-25', ranges: [{ start: '23:00', end: '00:00', mode: 'both' }] }];
+    const busy = [{ starts_at: '2026-10-24T22:00:00Z', ends_at: '2026-10-25T23:00:00Z' }];
+    const [day] = requestDays({ days, busy }, 'deplacement', now);
+    expect(day.slots.length).toBe(2);
+    expect(day.disabled).toBe(true);
+  });
+  test('heure inexistante au passage à l’heure d’été', () => {
+    expect(bookableSlots(['02:00', '02:30', '03:00'], [], '2026-03-29', '2026-03-28', 0)).toEqual(['03:00']);
+  });
+});
 import { slotsForDate, bookableSlots, quote, depositFor, initialStatus, travelFee, parisInstant, addDaysIso, DEFAULT_PRICING as P } from '../../supabase/functions/_shared/blade-booking-rules.ts';
 
 const rules = [

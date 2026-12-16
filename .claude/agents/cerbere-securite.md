@@ -16,6 +16,8 @@ Si on te donne une branche ou des fichiers, relis ceux-là.
 
 ## Points de contrôle propres à BLADE
 
+- Indisponibilités (lis `supabase/staged/indisponibilites/`) : les notes de `blade_provider_unavailability` restent privées. Vérifie le périmètre propriétaire, la visibilité de `blade_public_busy` (prestataire visible ou LCS) et le refus des chevauchements dans `blade-booking` et `create-slot-request`.
+
 1. **Isolation entre prestataires (RLS)** : chaque table métier (bookings, clients, services,
    prestations, pricing_settings, email_templates, client_merges, blade_*) doit être protégée par
    une politique RESTRICTIVE « Blade scoped … » qui utilise `blade_owns_provider`.

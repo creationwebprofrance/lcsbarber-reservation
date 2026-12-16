@@ -5,6 +5,7 @@ import { corsHeaders } from 'npm:@supabase/supabase-js@2/cors';
 import { z } from 'npm:zod@4';
 import { BLADE_SITE, detailRows, esc, frDate, layout, sendEmail } from '../_shared/blade-email.ts';
 import { allowRequest } from '../_shared/rate-limit.ts';
+import { parisInstant, type BusyInterval } from '../_shared/blade-booking-rules.ts';
 import { DEFAULT_PRICING, DOMICILE_ADDRESS, DOMICILE_OFFERS, PHONE_OK, allowedModes, bookableSlots, checkAnswers, depositFor, initialStatus, modeLabel, quote, slotsForDate, type BookingModes, type Mode, type Override, type Pricing, type Question, type Rule } from '../_shared/blade-booking-rules.ts';
 
 // Public Mapbox token already shipped to browsers (domain-restricted).
@@ -16,7 +17,7 @@ const Iso = z.string().regex(/^\d{4}-\d{2}-\d{2}$/);
 const Time = z.string().regex(/^\d{2}:\d{2}$/);
 const ModeS = z.enum(['domicile', 'deplacement']);
 const Body = z.discriminatedUnion('action', [
-  z.object({ action: z.literal('days'), provider_id: z.uuid(), mode: ModeS }),
+  z.object({ action: z.literal('days'), provider_id: z.uuid(), service_id: z.uuid().optional(), mode: ModeS }),
   z.object({ action: z.literal('slots'), service_id: z.uuid().optional(), provider_id: z.uuid().optional(), mode: ModeS, date: Iso }),
   z.object({ action: z.literal('quote'), service_id: z.uuid(), mode: ModeS, date: Iso, time: Time, address: z.string().max(300).optional() }),
   z.object({ action: z.literal('create'), service_id: z.uuid(), mode: ModeS, date: Iso, time: Time, address: z.string().max(300).optional(),
@@ -79,7 +80,7 @@ Deno.serve(async req => {
       service = data;
     }
     const providerId = service?.provider_id ?? (input.action === 'slots' || input.action === 'days' ? input.provider_id : undefined);
-    if (!providerId || (input.action === 'slots' && input.provider_id && service && input.provider_id !== service.provider_id)) return res({ error: 'Professionnel introuvable' }, 404);
+    if (!providerId || ('provider_id' in input && input.provider_id && service && input.provider_id !== service.provider_id)) return res({ error: 'Professionnel introuvable' }, 404);
     const { data: provider } = await db.from('blade_providers').select('id,user_id,status,display_name,email,opt_auto_emails,opt_payment_links,revolut_url,stripe_link_url').eq('id', providerId).maybeSingle();
     if (!provider || provider.status !== 'active') return res({ error: 'Ce professionnel ne prend pas de rendez-vous pour le moment' }, 409);
     // Provider booking page settings: offered places, questions, conditions, "sur place" address.
@@ -109,23 +110,55 @@ Deno.serve(async req => {
         overrides: (overrides ?? []).map(o => ({ ...o, start_time: hhmm(o.start_time), end_time: hhmm(o.end_time) })) as Override[],
       };
     };
+    // Dans le parcours « date d’abord », au moins une prestation proposée doit tenir.
+    const durationOf = (s: { duration_minutes: number }) => s.duration_minutes > 0 ? s.duration_minutes : 30;
+    let durations: number[];
+    if (service) durations = [durationOf(service)];
+    else {
+      const { data: offers, error } = await db.from('services').select('name,duration_minutes')
+        .eq('provider_id', provider.id).eq('is_active', true);
+      if (error) throw error;
+      durations = [...new Set(offers.filter(s => !hasCalendar || mode !== 'domicile' || DOMICILE_OFFERS[s.name])
+        .map(durationOf))].sort((a, b) => a - b);
+      if (!durations.length) return res(input.action === 'days' ? { days: [] } : { slots: [] });
+    }
+    const duration = durations[0];
+    const loadBlocks = async (from: string, to: string): Promise<BusyInterval[]> => {
+      const until = parisInstant(addDays(to, 1), '00:00').getTime() + durations[durations.length - 1] * 60000;
+      const { data, error, count } = await db.from('blade_provider_unavailability')
+        .select('starts_at,ends_at', { count: 'exact' }).eq('provider_id', provider.id)
+        .gt('ends_at', parisInstant(from, '00:00').toISOString()).lt('starts_at', new Date(until).toISOString());
+      if (error || !data || count !== data.length) throw new Error('Disponibilités incomplètes');
+      return data;
+    };
     if (input.action === 'days') {
       const last = addDays(today, 92);
-      const { rules, overrides } = await loadHours(today, last);
+      const [{ rules, overrides }, blocks] = await Promise.all([loadHours(today, last), loadBlocks(today, last)]);
       const days: string[] = [];
-      for (let d = today; d <= last; d = addDays(d, 1)) if (slotsForDate(rules, overrides, mode, d).length) days.push(d);
+      for (let d = today; d <= last; d = addDays(d, 1)) {
+        if (bookableSlots(slotsForDate(rules, overrides, mode, d), [], d, today, minutes, blocks, duration).length) days.push(d);
+      }
       return res({ days });
     }
 
     if (input.date < today || input.date > addDays(today, 92)) return res({ error: 'Date hors des disponibilités' }, 400);
-    const [{ rules, overrides }, { data: taken }] = await Promise.all([
+    const [{ rules, overrides }, { data: taken, error: takenError }, blocks] = await Promise.all([
       loadHours(input.date, input.date),
       db.from('bookings').select('appointment_time,client_email').eq('provider_id', provider.id).eq('appointment_date', input.date).in('status', ['pending', 'confirmed']),
+      loadBlocks(input.date, input.date),
     ]);
+    if (takenError) throw takenError;
     const open = slotsForDate(rules, overrides, mode, input.date);
     const takenByOthers = (taken ?? []).filter(b => String(b.client_email).toLowerCase() !== user.email!.toLowerCase()).map(b => String(b.appointment_time));
-    const slots = bookableSlots(open, takenByOthers, input.date, today, minutes);
-    if (input.action === 'slots') return res({ slots });
+    const slots = bookableSlots(open, takenByOthers, input.date, today, minutes, blocks, duration);
+    if (input.action === 'slots') {
+      if (service) return res({ slots });
+      const maxDuration: Record<string, number> = {};
+      for (const length of durations) {
+        for (const t of bookableSlots(slots, [], input.date, today, minutes, blocks, length)) maxDuration[t] = length;
+      }
+      return res({ slots, maxDuration });
+    }
     if (!service) return res({ error: 'Choisis une prestation' }, 400);
 
     if (!slots.includes(input.time)) return res({ error: 'Ce créneau n’est plus disponible. Choisis-en un autre.' }, 409);
@@ -185,12 +218,17 @@ Deno.serve(async req => {
     if ((hour ?? 0) >= 3 || (day ?? 0) >= 5) return res({ error: 'Trop de réservations récentes. Réessaie plus tard.' }, 429);
 
     const notes = [`Réservé via BLADE · ${modeLabel(mode, proName)}`, deposit ? `Acompte attendu : ${deposit} €` : null, ...answers.map(a => `${a.label} : ${a.answer}`), input.notes || null].filter(Boolean).join('\n');
+    // Le calcul du trajet peut avoir pris plusieurs secondes.
+    const fresh = parisNow();
+    if (!bookableSlots([input.time], [], input.date, fresh.today, fresh.minutes, await loadBlocks(input.date, input.date), duration).length) {
+      return res({ error: 'Ce créneau n’est plus disponible. Choisis-en un autre.' }, 409);
+    }
     const { data: booking, error } = await db.from('bookings').insert({
       service_id: service.id, provider_id: provider.id, client_name: input.name, client_email: user.email, client_phone: input.phone,
       client_address: address, appointment_date: input.date, appointment_time: input.time, status, total_price: q.total,
       travel_fee: q.travel, deposit_paid: false, notes, answers: answers.length ? answers : null,
     }).select('id,status').single();
-    if (error || !booking) { console.error('insert', error); return res({ error: 'La réservation n’a pas pu être enregistrée' }, 500); }
+    if (error || !booking) { console.error('insert', error?.code); return res({ error: 'La réservation n’a pas pu être enregistrée' }, 500); }
 
     const { data: existing } = await db.from('clients').select('id').ilike('email', user.email).limit(1);
     if (!existing?.length) await db.from('clients').insert({ email: user.email, name: input.name, phone: input.phone, address: mode === 'deplacement' ? address : null, provider_id: provider.id });
@@ -207,8 +245,8 @@ Deno.serve(async req => {
       emailSent = a || b;
     }
     return res({ booking_id: booking.id, status: booking.status, total: q.total, deposit, email_sent: emailSent });
-  } catch (e) {
-    console.error('blade-booking', e);
+  } catch {
+    console.error('Échec de blade-booking');
     return res({ error: 'Erreur serveur' }, 500);
   }
 });

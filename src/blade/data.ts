@@ -3,6 +3,7 @@ import { useEffect, useState } from 'react';
 import type { Session } from '@supabase/supabase-js';
 import { FunctionsHttpError, type SupabaseClient } from '@supabase/supabase-js';
 import type { SlotRequestInput } from './request-model';
+import { addDaysIso, parisClock, requestDays, type BusyCalendar, type BusyInterval } from '../../supabase/functions/_shared/blade-booking-rules';
 import type { ProviderAccount } from './provider-admin-model';
 import { supabase } from '@/integrations/supabase/client';
 
@@ -260,6 +261,14 @@ export function computeSlots(rules: Rule[], overrides: Override[], mode: 'domici
 }
 export const useAvailability = (mode: 'domicile' | 'deplacement') => useRead(async () => {
   const today = new Date();
+  const first = parisClock(today).date;
+  const calendars = await Promise.all([0, 46].map(offset =>
+    loadRequestCalendar(addDaysIso(first, offset), addDaysIso(first, offset + 45))));
+  if (!calendars.includes('legacy')) {
+    return calendars.flatMap(calendar => calendar === 'legacy' ? [] : requestDays(calendar, mode, today))
+      .filter(day => !day.disabled)
+      .map(day => ({ date: day.date, times: day.slots.filter(slot => !slot.disabled).map(slot => slot.time) }));
+  }
   const [rules, overrides] = await Promise.all([
     supabase.from('calendar_settings').select('day_of_week,start_time,end_time,is_available,mode').then(unwrap<Rule[]>),
     supabase.from('date_overrides').select('date,start_time,end_time,is_available,mode').gte('date', isoDate(today)).then(unwrap<Override[]>),
@@ -309,12 +318,31 @@ export const useSlotRequests = (enabled = true, from?: string, navigation = '', 
   const result = await query.order('created_at', { ascending: false }).limit(500);
   return unwrap<SlotRequest[]>(result);
 }, [enabled, from, navigation, refresh]);
+// Le serveur résout le destinataire LCS des demandes, sans exposer son identifiant de compte.
+async function loadRequestCalendar(from: string, to: string): Promise<BusyCalendar | 'legacy'> {
+  const { data, error } = await (supabase as SupabaseClient).rpc('blade_public_busy', {
+    p_provider: null, p_from: from, p_to: to,
+  });
+  if (error?.code === 'PGRST202' || (error?.code === '42883' && error.message.includes('blade_public_busy'))) return 'legacy';
+  if (error || !data) throw new Error('Impossible de charger les horaires.');
+  return data as BusyCalendar;
+}
+export const useRequestCalendar = (from: string, to: string, refresh: number) =>
+  useRead(() => loadRequestCalendar(from, to), [from, to, refresh]);
+
+export type Unavailability = BusyInterval & { id: string; note: string | null };
+export const useUnavailability = (refresh: number) =>
+  useRead(() => rpc<Unavailability[]>('blade_my_unavailability'), [refresh]);
+export const addUnavailability = (date: string, start: string | null, end: string | null, note: string) =>
+  rpc<string>('blade_add_unavailability', { p_date: date, p_start: start, p_end: end, p_note: note });
+export const removeUnavailability = (id: string) => rpc<void>('blade_remove_unavailability', { p_id: id });
+
 export async function submitSlotRequest(input: SlotRequestInput): Promise<{ email_sent: boolean }> {
   const { data, error } = await supabase.functions.invoke('create-slot-request', { body: input });
   if (error) {
     if (error instanceof FunctionsHttpError) {
       const details = await error.context.json().catch(() => null);
-      throw new Error(details?.error ?? 'Demande non envoyée. Réessayez.');
+      throw new Error(details?.error ?? 'Demande non envoyée. Réessaie.');
     }
     throw new Error(error.message);
   }

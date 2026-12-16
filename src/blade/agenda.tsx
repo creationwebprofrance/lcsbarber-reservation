@@ -11,6 +11,8 @@ import { ProviderPage, Status } from './provider';
 import { useAsync } from './customization-data';
 import { cancelProviderBooking, fmtPrice, notifyBlade, requestClientReview, statusLabel, type ProviderBundle, type SlotRequest } from './data';
 import { RequestList } from './requests';
+import { addUnavailability, removeUnavailability, useUnavailability, type Unavailability } from './data';
+import { parisClock, addDaysIso } from '../../supabase/functions/_shared/blade-booking-rules';
 import { PendingBookingList } from './provider-payments';
 import { fixedMode, normalizedEmail, pendingBookings } from './model';
 import { LiveAdminBookings } from './live';
@@ -46,8 +48,79 @@ export function Agenda() {
   return <ProviderPage title="Agenda">{data => <>
     <PendingSection bundle={data}/>
     <AgendaBody bundle={data}/>
+    <UnavailabilitySection key={data.provider_id}/>
     <Section title="30 prochains jours"><LiveAdminBookings days={30} title="Aucun rendez-vous à venir"/></Section>
   </>}</ProviderPage>;
+}
+
+function blockLabel(block: Unavailability) {
+  const start = parisClock(new Date(block.starts_at)), end = parisClock(new Date(block.ends_at));
+  const whole = start.time === '00:00' && end.time === '00:00' && end.date === addDaysIso(start.date, 1);
+  return `${dayLong(start.date)} ${start.date.slice(0, 4)} · ${whole ? 'Journée entière' : start.time + ' – ' + end.time}`;
+}
+
+function UnavailabilitySection() {
+  const [refresh, setRefresh] = useState(0);
+  const { data, loading, error } = useUnavailability(refresh);
+  const [whole, setWhole] = useState(false);
+  const [pending, setPending] = useState<Unavailability | null>(null);
+  const [saving, setSaving] = useState(false);
+  const [failure, setFailure] = useState('');
+  const today = parisClock(new Date()).date;
+
+  async function save(form?: HTMLFormElement) {
+    if (saving) return;
+    setSaving(true); setFailure('');
+    try {
+      if (form) {
+        const fields = new FormData(form);
+        const start = String(fields.get('start')), end = String(fields.get('end'));
+        if (!whole && end <= start && !(end === '00:00' && start !== end)) {
+          setFailure('Choisis une heure de fin après le début.'); return;
+        }
+        await addUnavailability(String(fields.get('date')), whole ? null : start, whole ? null : end, String(fields.get('note')));
+        form.reset(); setWhole(false);
+      } else if (pending) {
+        await removeUnavailability(pending.id);
+        setPending(null);
+      }
+      setRefresh(n => n + 1);
+    } catch {
+      setFailure(form ? 'Ajout impossible. Vérifie que la plage est valide et pas déjà terminée.' : 'Suppression impossible. Réessaie.');
+    } finally { setSaving(false); }
+  }
+  const close = () => { if (!saving) { setPending(null); setFailure(''); } };
+  return <Section title="Mes indisponibilités">
+    <p className="blade-note">Heure de Paris. Les rendez-vous déjà pris restent en place.</p>
+    <form className="blade-local-form" onSubmit={event => { event.preventDefault(); void save(event.currentTarget); }}>
+      <fieldset className="blade-fields" disabled={saving || loading || !!error}>
+        <label className="blade-field">Date<input name="date" type="date" min={today} defaultValue={today} required/></label>
+        <label className="flex items-center gap-2"><input type="checkbox" checked={whole} onChange={e => setWhole(e.target.checked)}/>Journée entière</label>
+        {!whole && <>
+          <label className="blade-field">Début<input type="time" name="start" required/></label>
+          <label className="blade-field">Fin<input type="time" name="end" required/></label>
+        </>}
+        <label className="blade-field blade-field-full">Note privée (facultative, 200 caractères max.)<textarea name="note" maxLength={200}/></label>
+        <BladeButton type="submit" variant="default">Ajouter une indisponibilité</BladeButton>
+      </fieldset>
+      {!pending && failure && <p role="alert" className="blade-error">{failure}</p>}
+    </form>
+    {loading ? <p role="status">Chargement…</p> : error ? <p role="alert">Indisponibilités inaccessibles. <BladeButton onClick={() => setRefresh(n => n + 1)}>Réessayer</BladeButton></p>
+      : !data?.length ? <p className="blade-note">Aucune indisponibilité à venir.</p>
+      : <ul className="blade-slot-requests">{data.map(block => <li key={block.id}>
+        <strong>{blockLabel(block)}</strong>
+        {block.note && <p className="break-words">{block.note}</p>}
+        <BladeButton disabled={saving} onClick={() => { setFailure(''); setPending(block); }}>Supprimer</BladeButton>
+      </li>)}</ul>}
+    {pending && <Modal title="Supprimer cette indisponibilité ?" onClose={close}>
+      <p>{blockLabel(pending)}</p>
+      {failure && <p role="alert" className="blade-error">{failure}</p>}
+      <div className="flex flex-wrap justify-end gap-2 mt-4">
+        <BladeButton disabled={saving} onClick={close}>Annuler</BladeButton>
+        <BladeButton disabled={saving} variant="default" onClick={() => save()}>Supprimer</BladeButton>
+      </div>
+    </Modal>}
+  </Section>;
 }
 
 function PendingSection({ bundle }: { bundle: ProviderBundle }) {

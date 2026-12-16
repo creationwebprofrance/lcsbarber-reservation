@@ -31,11 +31,15 @@ const toTime = (m: number) => `${String(Math.floor(m / 60) % 24).padStart(2, '0'
 /** Weekday (0 = Sunday) of an ISO date, independent of the runtime timezone. */
 export const weekday = (iso: string) => new Date(`${iso}T12:00:00Z`).getUTCDay();
 
-/** Minutes Europe/Paris is ahead of UTC at a given instant (60 in winter, 120 in summer). */
-function parisOffsetMinutes(at: Date): number {
-  const parts = new Intl.DateTimeFormat('en-US', { timeZone: 'Europe/Paris', hourCycle: 'h23', year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit' })
+const parisFormat = new Intl.DateTimeFormat('en-US', { timeZone: 'Europe/Paris', hourCycle: 'h23', year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit' });
+export function parisClock(at: Date) {
+  const parts = parisFormat
     .formatToParts(at).reduce<Record<string, string>>((acc, p) => { acc[p.type] = p.value; return acc; }, {});
-  const wall = Date.UTC(+parts.year, +parts.month - 1, +parts.day, +parts.hour, +parts.minute);
+  return { date: `${parts.year}-${parts.month}-${parts.day}`, time: `${parts.hour}:${parts.minute}` };
+}
+function parisOffsetMinutes(at: Date): number {
+  const { date, time } = parisClock(at);
+  const wall = Date.parse(`${date}T${time}:00Z`);
   return Math.round((wall - Math.floor(at.getTime() / 60000) * 60000) / 60000);
 }
 
@@ -68,10 +72,44 @@ export function slotsForDate(rules: Rule[], overrides: Override[], mode: Mode, i
   return [...out].sort();
 }
 
-/** Slots still bookable: open, not taken, and (for today) not already past. */
-export function bookableSlots(open: string[], taken: string[], iso: string, todayIso: string, nowMinutes: number): string[] {
+export type BusyInterval = { starts_at: string; ends_at: string };
+export type BusyCalendar = {
+  busy: BusyInterval[];
+  days: { date: string; ranges: { start: string; end: string; mode: BookingModes }[] }[];
+};
+
+// Intervalles semi-ouverts : finir au début d’une absence reste possible.
+export function bookableSlots(open: string[], taken: string[], iso: string, todayIso: string, nowMinutes: number,
+  intervals: BusyInterval[] = [], duration = 30): string[] {
+  if (!open.length || iso < todayIso) return [];
   const busy = new Set(taken.map(t => t.slice(0, 5)));
-  return open.filter(t => !busy.has(t) && (iso > todayIso || (iso === todayIso && toMin(t) > nowMinutes)));
+  const blocks = intervals.map(b => [Date.parse(b.starts_at), Date.parse(b.ends_at)]);
+  // Sur trois mois, réserver les conversions Intl par créneau aux jours de changement d’heure.
+  const midnight = parisInstant(iso, '00:00').getTime();
+  const next = parisInstant(addDaysIso(iso, 1), '00:00').getTime();
+  const regular = next - midnight === 86400000;
+  return open.filter(t => {
+    if (busy.has(t) || (iso === todayIso && toMin(t) <= nowMinutes)) return false;
+    const start = regular ? midnight + toMin(t) * 60000 : parisInstant(iso, t).getTime();
+    if (!regular && parisClock(new Date(start)).time !== t) return false;
+    const end = start + duration * 60000;
+    return !blocks.some(([a, b]) => start < b && end > a);
+  });
+}
+
+export function requestDays(calendar: BusyCalendar, mode: Mode, now: Date) {
+  const today = parisClock(now);
+  return calendar.days.map(({ date, ranges }) => {
+    const times = new Set<string>();
+    for (const range of ranges) {
+      if (!fits(range.mode, mode)) continue;
+      const end = toMin(range.end) || 1440;
+      for (let m = toMin(range.start); m + 30 <= end; m += 30) times.add(toTime(m));
+    }
+    const open = [...times].sort();
+    const free = new Set(bookableSlots(open, [], date, today.date, toMin(today.time), calendar.busy));
+    return { date, disabled: !free.size, slots: open.map(time => ({ time, disabled: !free.has(time) })) };
+  });
 }
 
 export function travelFee(durationMinutes: number, p: Pricing): number {

@@ -18,6 +18,8 @@ Uniquement dans `supabase/staged/<sujet>/`. Pour chaque changement :
 
 ## Règles
 
+- Indisponibilités (préparées dans `supabase/staged/indisponibilites/`) : lis les RPC propriétaire et `blade_public_busy` avant de modifier les horaires. La migration précède les fonctions Edge `blade-booking` et `create-slot-request`. Inverse cet ordre au retour arrière.
+
 - Jamais de `DROP TABLE`, de `DROP COLUMN`, de `TRUNCATE`, ni de `DELETE` sans `WHERE` limitant.
   Si une suppression semble nécessaire, propose plutôt de renommer ou de désactiver, et signale-le.
 - Toute nouvelle table a RLS activée et une politique RESTRICTIVE « Blade scoped … » qui utilise
