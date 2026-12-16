@@ -1531,3 +1531,24 @@ button.bl-show-card{border:0;padding:0;font:inherit;text-align:left;cursor:point
 .bl-show-brand .blade-brand-logo,.bl-viewer-brand .blade-brand-logo{overflow:hidden;contain:paint}
 .bl-show-brand .blade-brand-logo,.bl-viewer-brand .blade-brand-logo{width:44px;height:44px;border:2px solid #f3efe9;background:var(--logo-bg,#fff);box-shadow:0 4px 14px -4px rgb(0 0 0/.55)}
 .bl-become-pro{margin:0 auto 24px}
+.bl-social{position:absolute;right:12px;bottom:120px;display:flex;flex-direction:column;align-items:flex-end;gap:12px;max-width:calc(100% - 24px)}
+.bl-social-actions{display:flex;flex-direction:column;gap:16px;align-items:center}
+.bl-viewer .bl-social-btn{display:flex;flex-direction:column;align-items:center;gap:2px;border:0;background:none;color:#fff!important;cursor:pointer;text-decoration:none;filter:drop-shadow(0 1px 6px rgb(0 0 0/.6));font-size:13px;font-weight:600}
+.bl-viewer .bl-social-btn.is-liked{color:#ff3b5c!important}
+.bl-social-btn:focus-visible,.bl-social-panel button:focus-visible{outline:2px solid #fff;outline-offset:2px;border-radius:8px}
+.bl-social.is-open{left:12px;right:12px;bottom:12px}
+.bl-social.is-open .bl-social-actions{flex-direction:row}
+.bl-social-panel{width:100%;max-height:55dvh;overflow:auto;background:rgb(18 13 10/.94);border-radius:16px;padding:16px;color:#fff}
+.bl-social-panel h3{margin:0 0 12px;font-size:15px;font-weight:600}
+.bl-social-panel ul{list-style:none;margin:0 0 12px;padding:0;display:grid;gap:12px}
+.bl-social-panel li{position:relative;padding-right:28px;font-size:14px;line-height:1.4;overflow-wrap:anywhere}
+.bl-social-panel li p{margin:0}.bl-social-panel small{color:rgb(255 255 255/.6)}
+.bl-social-del{position:absolute;top:0;right:0;border:0;background:none;color:rgb(255 255 255/.7);cursor:pointer}
+.bl-social-panel form{display:flex;gap:8px}
+.bl-social-panel input{flex:1;min-width:0;height:40px;border-radius:999px;border:1px solid rgb(255 255 255/.2);background:rgb(255 255 255/.08);color:#fff;padding:0 14px;font:inherit;font-size:14px}
+.bl-social-panel form button{width:40px;height:40px;border-radius:50%;border:0;background:#fff;color:#1a120d;display:grid;place-items:center;cursor:pointer}
+.bl-social-panel form button:disabled{opacity:.5;cursor:default}
+.bl-viewer .bl-social-login{color:#fff!important;font-size:14px;text-decoration:underline}
+.bl-social-empty,.bl-social-msg{margin:0 0 12px;font-size:14px;color:rgb(255 255 255/.75)}
+.bl-social-pro{margin-left:6px;padding:1px 6px;border-radius:999px;background:rgb(255 255 255/.16);font-size:11px;font-weight:600}
+.bl-social-note{margin:8px 0 0;font-size:12px;color:rgb(255 255 255/.6)}

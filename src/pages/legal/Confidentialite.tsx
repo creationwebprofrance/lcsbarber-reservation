@@ -39,6 +39,11 @@ export default function Confidentialite() {
           continu. Le lien de suivi envoyé au client est lisible par toute personne qui le possède :
           ne le partagez pas.
         </p>
+        <p>
+          Likes et commentaires sur les photos et vidéos des professionnels : le texte du commentaire
+          et le prénom du compte (ou le nom du salon pour un professionnel) sont publics ; l'adresse
+          électronique n'est jamais affichée.
+        </p>
       </section>
 
       <section>
@@ -91,7 +96,8 @@ export default function Confidentialite() {
           professionnel : tant que son compte prestataire existe ; en cas de refus de la demande,
           supprimées sur simple demande. Historique des rendez-vous et pièces
           comptables : 10 ans conformément aux obligations légales. Trajet estimé : supprimé
-          automatiquement 7 jours après le rendez-vous.
+          automatiquement 7 jours après le rendez-vous. Likes et commentaires : tant que le compte
+          existe ; un commentaire supprimé n'est plus visible et est effacé sur simple demande.
         </p>
       </section>
 

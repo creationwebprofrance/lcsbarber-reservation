@@ -70,6 +70,7 @@ Uniquement dans `supabase/staged/<sujet>/`. Pour chaque changement :
 
 - 2026-12-15 : `20261215010000_blade_adresse_visible` (colonne `blade_provider_pages.salon_address_visible`, politique RESTRICTIVE « Blade hide private salon addresses », RPC `blade_my_salon_address`, `blade_save_page` et `blade_public_page` redéfinies). Source : `supabase/staged/adresse-visible/`. Toute redéfinition future de ces deux fonctions part de cette version.
 - 2026-12-15 : `20261215010100_blade_inscription_motivation` (colonnes `blade_providers.signup_previous_method` et `signup_switch_reason`, RPC `blade_save_signup_answers` et `blade_admin_signup_answers`). Source : `supabase/staged/inscription-motivation/`.
+- 2026-12-16 : `20261216120000_blade_video_likes_commentaires` (tables `blade_media_likes`, `blade_media_comments`, RPC `blade_media_exists` interne, `blade_media_social`, `blade_media_like`, `blade_media_comment`, `blade_media_comment_delete`). Source : `supabase/staged/video-likes-commentaires/`. Attention : Supabase donne EXECUTE à anon par défaut, toujours `REVOKE … FROM PUBLIC, anon, authenticated` avant les GRANT.
 
 ## Comment tu testes (sans rien enregistrer)
 

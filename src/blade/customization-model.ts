@@ -1,9 +1,11 @@
 // Pure helpers for provider page customization and loyalty cards.
-import { DOMICILE_ADDRESS, type BookingModes } from '../../supabase/functions/_shared/blade-booking-rules';
+import type { BookingModes } from '../../supabase/functions/_shared/blade-booking-rules';
 
 export function shownAddress(page: { salon_address?: string | null; salon_address_visible?: boolean; booking_modes?: BookingModes }, isLcs: boolean): string | null {
   if (page.booking_modes === 'deplacement' || page.salon_address_visible === false) return null;
-  return page.salon_address?.trim() || (isLcs ? DOMICILE_ADDRESS : null);
+  // Seule une adresse saisie par le pro s'affiche ; sinon le profil montre sa ville.
+  void isLcs;
+  return page.salon_address?.trim() || null;
 }
 
 export const FONTS = {

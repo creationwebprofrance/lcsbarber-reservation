@@ -7,6 +7,7 @@ import { Link } from 'react-router-dom';
 import { ArrowRight, BadgeCheck, CalendarCheck, Calculator, Car, ChevronDown, Clapperboard, Gift, Play, X } from 'lucide-react';
 import { useBladePreferences, type Language } from './preferences';
 import { Carousel } from './carousel';
+import { MediaSocial } from './media-social';
 import { cleanLogoStyle, logoStyleVars, type LogoStyle } from './customization-model';
 
 const IdfMap = lazy(() => import('./idf-map'));
@@ -56,6 +57,7 @@ function VideoViewer({ item, url, logoUrl, see, onClose }: { item: ShowItem; url
       <video src={url} autoPlay loop playsInline controls />
       <span className="bl-viewer-brand"><ShowLogo url={logoUrl} name={item.name} logoStyle={item.logo_style} /><strong>{item.name}</strong></span>
       <button type="button" className="bl-viewer-close" onClick={onClose} aria-label="Fermer la vidéo"><X size={22} aria-hidden="true" /></button>
+      <MediaSocial providerId={item.provider_id} path={item.path} />
       <Link to={`/blade/profil/${item.provider_id}`} className="bl-viewer-profile" onClick={onClose}>{see} <ArrowRight size={16} aria-hidden="true" /></Link>
     </div>
   </dialog>;
