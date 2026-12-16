@@ -22,14 +22,15 @@ export function pendingBookings<T extends DatedBooking>(bookings: readonly T[], 
 
 export const normalizedEmail = (email: string) => email.trim().toLowerCase();
 
-// Sans statut sur la demande, une annulation libère à nouveau le créneau demandé.
-export function openRequests<T extends { client_email: string; requested_date: string; requested_time: string }>(
+// Avant la migration, les demandes n'ont pas encore de statut.
+export function openRequests<T extends { client_email: string; requested_date: string; requested_time: string; status?: string }>(
   requests: readonly T[], bookings: readonly (DatedBooking & { client_email: string; appointment_time: string })[],
 ) {
   const key = (email: string, date: string, time: string) => `${date} ${time.slice(0, 5)} ${normalizedEmail(email)}`;
   const handled = new Set(bookings.filter(b => b.status !== 'cancelled')
     .map(b => key(b.client_email, b.appointment_date, b.appointment_time)));
-  return requests.filter(r => !handled.has(key(r.client_email, r.requested_date, r.requested_time)));
+  return requests.filter(r => (r.status == null || r.status === 'open' || r.status === 'completed')
+    && !handled.has(key(r.client_email, r.requested_date, r.requested_time)));
 }
 
 export function pendingCount(slotCount: number, bookings: readonly DatedBooking[], today: string) {
@@ -60,7 +61,7 @@ export const proNav: ProNavItem[] = [
 ];
 export const proSecondaryLinks: {path:string;label:string;icon:string}[] = [{path:'/blade/pro/messages',label:'Messages',icon:'message'},{path:'/blade/pro/abonnement',label:'Abonnement',icon:'card'}];
 export const proLinks = proNav.flatMap(item => item.path ? [{ path:item.path,label:item.label,icon:item.icon }] : []);
-export const bladeRoutes = [...clientLinks.map(x => x.path), '/blade/client/profil-professionnel', '/blade/client/reserver', '/blade/client/recapitulatif', '/blade/client/confirmation', ...proLinks.map(x => x.path), ...proSecondaryLinks.map(x=>x.path)];
+export const bladeRoutes = [...clientLinks.map(x => x.path), '/blade/client/demande/:id', '/blade/client/profil-professionnel', '/blade/client/reserver', '/blade/client/recapitulatif', '/blade/client/confirmation', ...proLinks.map(x => x.path), ...proSecondaryLinks.map(x=>x.path)];
 export function isBladePath(path: string) { return path === '/blade' || path.startsWith('/blade/'); }
 /** The site root opens BLADE; the former LCS Barber home lives at LCS_HOME. */
 export const LCS_HOME = '/lcsbarber';

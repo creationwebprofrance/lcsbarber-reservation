@@ -61,10 +61,12 @@ function PendingSection({ bundle }: { bundle: ProviderBundle }) {
   const showRequests = requests && (!requests.data || requests.data.length > 0);
   return <Section title="À valider">
     <Status message={message}/>
-    {showRequests && <><h3>Demandes de créneau</h3><RequestList requests={requests} onValidate={setRequest}/></>}
+    {showRequests && <><h3>Demandes de créneau</h3><RequestList requests={requests} onValidate={setRequest}
+      onDecided={sent => { setMessage(sent ? 'Décision enregistrée et client prévenu.' : 'Décision enregistrée. Le client n’a pas été prévenu par e-mail.'); reload(); }}/></>}
     {request && <Modal title="Valider la demande" onClose={close}>
       <p className="blade-note">{dayLong(request.requested_date)}</p>
       {request.message && <p className="blade-note">{request.message}</p>}
+      {request.client_reply && <p className="blade-note">Réponse du client — {request.client_reply}</p>}
       <BookingForm date={request.requested_date} time={hm(request.requested_time)} bundle={bundle}
         initial={{ name: request.client_name, email: request.client_email, home: request.mode === 'deplacement', clientId: client?.id }}
         onClose={close} onDone={m => { close(); setMessage(m); reload(); }}/>

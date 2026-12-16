@@ -73,6 +73,16 @@ describe('Demandes de créneau ouvertes', () => {
   const request = { client_email: ' Alex@exemple.fr ', requested_date: '2026-12-16', requested_time: '10:30:00' };
   const booking = { client_email: 'alex@EXEMPLE.fr ', appointment_date: request.requested_date, appointment_time: '10:30', status: 'confirmed' };
 
+  test('le badge inclut les demandes anciennes, ouvertes et complétées uniquement', () => {
+    const open = { ...request, status: 'open' };
+    const completed = { ...request, status: 'completed', client_reply: 'Précisions' };
+    const hidden = ['refused', 'info_requested'].map(status => ({ ...request, status }));
+    const visible = openRequests([request, open, ...hidden, completed], []);
+    expect(visible).toEqual([request, open, completed]);
+    expect(pendingCount(visible.length, [], request.requested_date)).toBe(3);
+    expect(openRequests([completed], [booking])).toEqual([]);
+    expect(openRequests([...hidden, completed], [{ ...booking, status: 'cancelled' }])).toEqual([completed]);
+  });
   test('compare les emails normalisés et les heures à la minute', () => {
     expect(openRequests([request], [booking])).toEqual([]);
     expect(openRequests([request], [{ ...booking, appointment_time: '10:30:45', status: 'completed' }])).toEqual([]);

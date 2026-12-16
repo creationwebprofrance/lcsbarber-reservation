@@ -88,7 +88,7 @@ export async function sendEmail(to: string[], subject: string, html: string, ide
     body: JSON.stringify({ from: BLADE_SENDER, to: recipients, subject: subject.slice(0, 150), html, text: htmlToText(html), ...(replyTo ? { reply_to: replyTo } : {}), ...(extraHeaders ? { headers: extraHeaders } : {}),
       ...(html.includes(`cid:${BLADE_LOGO_CID}`) ? { attachments: [{ filename: 'blade-logo.png', content: BLADE_LOGO_PNG_BASE64, content_id: BLADE_LOGO_CID }] } : {}) }),
   }).catch(() => null);
-  if (!r?.ok) { console.error('Resend failed', r?.status, await r?.text().catch(() => '')); return false; }
+  if (!r?.ok) { console.error('Resend failed', r?.status); return false; }
   return true;
 }
 

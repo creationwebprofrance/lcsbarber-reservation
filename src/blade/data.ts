@@ -280,12 +280,31 @@ export const fmtDate = (iso: string) => new Date(`${iso}T12:00:00`).toLocaleDate
 export const fmtPrice = (n: number) => `${Number(n).toLocaleString('fr-FR')} €`;
 export const statusLabel: Record<string, string> = { confirmed: 'Confirmé', pending: 'En attente', cancelled: 'Annulé', completed: 'Terminé' };
 
-export type SlotRequest = Omit<SlotRequestInput, 'request_id'> & { id: string; created_at: string };
+type SlotStatus = 'open' | 'refused' | 'info_requested' | 'completed';
+export type SlotRequest = Omit<SlotRequestInput, 'request_id'> & {
+  id: string; created_at: string; status?: SlotStatus; pro_note?: string | null; client_reply?: string | null;
+};
+type MySlotRequest = Pick<SlotRequest, 'requested_date' | 'requested_time' | 'mode' | 'message' | 'pro_note' | 'client_reply'> & { status: SlotStatus };
+export type SlotAction = 'refuse' | 'ask_info';
+export const useMySlotRequest = (id: string) => useRead(async () => {
+  const { data, error } = await (supabase as SupabaseClient).rpc('blade_my_slot_request', { p_id: id });
+  if (error || !data) throw new Error('Demande introuvable ou inaccessible avec ce compte.');
+  return data as MySlotRequest;
+}, [id]);
+
+export async function decideSlotRequest(id: string, action: SlotAction, note: string) {
+  await rpc<void>('blade_slot_request_decide', { p_id: id, p_action: action, p_note: note || null });
+  return notifyBlade({ event: action === 'refuse' ? 'slot_request_refused' : 'slot_request_info', request_id: id }).catch(() => false);
+}
+export async function completeSlotRequest(id: string, reply: string) {
+  await rpc<void>('blade_slot_request_complete', { p_id: id, p_reply: reply });
+  return notifyBlade({ event: 'slot_request_completed', request_id: id }).catch(() => false);
+}
 // The staged table is intentionally not present in generated live schema types yet.
 export const useSlotRequests = (enabled = true, from?: string, navigation = '', refresh = 0) => useRead(async () => {
   if (!enabled) return [];
   const query = (supabase as SupabaseClient).from('slot_requests')
-    .select('id,client_name,client_email,mode,requested_date,requested_time,message,created_at');
+    .select('*');
   if (from) query.gte('requested_date', from);
   const result = await query.order('created_at', { ascending: false }).limit(500);
   return unwrap<SlotRequest[]>(result);

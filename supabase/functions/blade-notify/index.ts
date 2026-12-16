@@ -6,8 +6,12 @@ import { z } from 'npm:zod@4';
 import { BLADE_SITE, detailRows, esc, frDate, layout, loyaltyCardHtml, sendEmail, superadminEmails } from '../_shared/blade-email.ts';
 import { appointmentEnded, requestReview, type ReviewBooking } from '../_shared/blade-reviews.ts';
 import { allowRequest } from '../_shared/rate-limit.ts';
+import { LCS_PROVIDER_USER } from '../_shared/slot-requests.ts';
 
 const Body = z.discriminatedUnion('event', [
+  z.object({ event: z.literal('slot_request_refused'), request_id: z.uuid() }),
+  z.object({ event: z.literal('slot_request_info'), request_id: z.uuid() }),
+  z.object({ event: z.literal('slot_request_completed'), request_id: z.uuid() }),
   z.object({ event: z.literal('provider_registered') }),
   z.object({ event: z.literal('provider_status'), provider_id: z.uuid() }),
   z.object({ event: z.literal('booking_confirmed'), booking_id: z.uuid() }),
@@ -65,6 +69,42 @@ Deno.serve(async req => {
           ? `<p>Bonjour ${esc(p.display_name)},</p><p>L’équipe BLADE a validé ton compte. Tu peux gérer ton profil, tes prestations, tes prix et tes rendez-vous depuis ton espace professionnel.</p>`
           : `<p>Bonjour ${esc(p.display_name)},</p><p>Ton compte prestataire a été suspendu par l’équipe BLADE. Ton profil n'apparaît plus dans la recherche. Contacte l’équipe BLADE pour en savoir plus.</p>`,
           active ? { label: 'Ouvrir mon espace', url: `${BLADE_SITE}/pro` } : undefined));
+      return res({ email_sent: sent });
+    }
+
+    if ('request_id' in input) {
+      if (!(await allowRequest(req, 'slot-request-notify', 30, 3600))) return res({ error: 'Trop de demandes.' }, 429);
+      const completed = input.event === 'slot_request_completed';
+      const info = input.event === 'slot_request_info';
+      if (!completed) {
+        // Même condition que has_role(auth.uid(), 'admin') dans « Admin reads slot requests ».
+        const { data: admin } = await db.from('user_roles').select('id').eq('user_id', user.id).eq('role', 'admin').maybeSingle();
+        if (!admin) return res({ error: 'Accès refusé' }, 403);
+      }
+      const query = db.from('slot_requests')
+        .select('id,client_name,client_email,requested_date,requested_time,status,pro_note,client_reply,decided_at,completed_at')
+        .eq('id', input.request_id);
+      if (completed) query.eq('user_id', user.id);
+      const { data: slot } = await query.maybeSingle();
+      if (!slot) return res({ error: 'Demande introuvable' }, 404);
+      const expected = completed ? 'completed' : info ? 'info_requested' : 'refused';
+      if (slot.status !== expected) return res({ email_sent: false, reason: 'wrong_status' });
+      const p = await providerOf({ user_id: LCS_PROVIDER_USER });
+      if (p?.status !== 'active' || !p.opt_auto_emails) return res({ email_sent: false, reason: 'emails_disabled' });
+
+      const rows = detailRows([['Date souhaitée', frDate(slot.requested_date)], ['Heure', slot.requested_time.slice(0, 5)]]);
+      const key = `blade-${input.event}-${slot.id}-${completed ? slot.completed_at : slot.decided_at}`;
+      if (completed) {
+        const sent = await sendEmail([p.email ?? ''], 'BLADE — Demande de créneau complétée',
+          layout('Demande de créneau complétée', `<p>${esc(slot.client_name)} a répondu à ta question.</p>${rows}<p style="white-space:pre-wrap">${esc(slot.client_reply)}</p>`,
+            { label: 'Ouvrir mon agenda', url: `${BLADE_SITE}/pro/agenda` }), key);
+        return res({ email_sent: sent });
+      }
+      const title = info ? 'Informations nécessaires pour ta demande de créneau' : 'Demande de créneau refusée';
+      const note = slot.pro_note ? `<p style="white-space:pre-wrap">${esc(slot.pro_note)}</p>` : '';
+      const sent = await sendEmail([slot.client_email], `BLADE — ${title}`,
+        layout(title, `<p>Bonjour ${esc(slot.client_name)},</p><p>${esc(p.display_name ?? 'LCS Barber')} ${info ? 'a besoin de précisions sur ta demande.' : 'ne peut pas accepter ta demande.'}</p>${rows}${note}`,
+          info ? { label: 'Compléter ma demande', url: `${BLADE_SITE}/client/demande/${slot.id}` } : undefined), key, p.email ?? undefined);
       return res({ email_sent: sent });
     }
 
@@ -144,8 +184,8 @@ Deno.serve(async req => {
         { label: 'Répondre', url: `${BLADE_SITE}/pro/chat` }), `blade-reply-${reply.id}`);
     if (sent) await db.from('blade_offer_replies').update({ notified_at: new Date().toISOString() }).eq('id', reply.id);
     return res({ email_sent: sent });
-  } catch (e) {
-    console.error('blade-notify error', e);
+  } catch {
+    console.error('blade-notify error', input.event);
     return res({ error: 'Service indisponible' }, 500);
   }
 });

@@ -4,9 +4,7 @@ import { createClient } from 'npm:@supabase/supabase-js@2';
 import { corsHeaders } from 'npm:@supabase/supabase-js@2/cors';
 import { z } from 'npm:zod@4';
 import { BLADE_SITE, detailRows, esc, frDate, layout, sendEmail } from '../_shared/blade-email.ts';
-
-// Slot requests currently target the LCS Barber provider account.
-const LCS_PROVIDER_USER = 'da0b2f45-1ee1-441e-a06d-3bd046615ca8';
+import { LCS_PROVIDER_USER } from '../_shared/slot-requests.ts';
 
 const schema = z.object({
   request_id: z.string().uuid(), client_name: z.string().trim().min(2).max(100),

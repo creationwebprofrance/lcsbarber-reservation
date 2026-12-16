@@ -1,8 +1,8 @@
 import { useId, useState, type FormEvent } from 'react';
 import type { Mode } from '../../supabase/functions/_shared/blade-booking-rules';
-import { Link } from 'react-router-dom';
-import { BladeButton, EmptyState, Icon, Modal } from './common';
-import { isoDate, fmtDate, submitSlotRequest, useSlotRequests, useSession, type SlotRequest } from './data';
+import { Link, useParams } from 'react-router-dom';
+import { BladeButton, EmptyState, Icon, Modal, PageHeading, Section } from './common';
+import { completeSlotRequest, decideSlotRequest, isoDate, fmtDate, submitSlotRequest, useMySlotRequest, useSlotRequests, useSession, type SlotAction, type SlotRequest } from './data';
 import { SLOT_REQUESTS_ACTIVE, slotRequestSchema } from './request-model';
 
 export function RequestSlot({ mode, modes }: { mode: Mode; modes: readonly Mode[] }) {
@@ -48,14 +48,107 @@ function RequestsInbox() {
   return <RequestList requests={useSlotRequests()}/>;
 }
 
-export function RequestList({ requests, onValidate }: { requests: ReturnType<typeof useSlotRequests>; onValidate?: (request: SlotRequest) => void }) {
+export function RequestList({ requests, onValidate, onDecided }: {
+  requests: ReturnType<typeof useSlotRequests>;
+  onValidate?: (request: SlotRequest) => void;
+  onDecided?: (sent: boolean) => void;
+}) {
+  const [decision, setDecision] = useState<{ request: SlotRequest; action: SlotAction } | null>(null);
   const { loading, error, data } = requests;
   if (loading && !data) return <p role="status" className="blade-note">Chargement des demandes…</p>;
   if (error) return <p role="alert" className="blade-error">Impossible de charger les demandes : {error}</p>;
   if (!data?.length) return <EmptyState title="Aucune demande de créneau" compact/>;
-  return <ul className="blade-slot-requests">{data.map(r => <li key={r.id}><header><strong>{r.client_name}</strong><span>Demande de créneau</span></header><p>{fmtDate(r.requested_date)} · {r.requested_time.slice(0,5)} · {r.mode === 'deplacement' ? 'Chez le client' : 'Chez LCS Barber'}</p><a className="blade-text-link" href={`mailto:${r.client_email}`}>{r.client_email}</a>{r.message && <p>{r.message}</p>}<small>Reçue le {new Date(r.created_at).toLocaleString('fr-FR')}</small>
-    {onValidate && <BladeButton variant="default" onClick={() => onValidate(r)}>Valider</BladeButton>}
-  </li>)}</ul>;
+  return <><ul className="blade-slot-requests">{data.map(r => <li key={r.id}>
+    <header><strong>{r.client_name}</strong><span>{r.status === 'completed' ? 'Complétée' : 'Demande de créneau'}</span></header>
+    <p>{fmtDate(r.requested_date)} · {r.requested_time.slice(0,5)} · {r.mode === 'deplacement' ? 'Chez le client' : 'Chez LCS Barber'}</p>
+    <span>{r.client_email}</span>
+    {r.message && <p>{r.message}</p>}
+    {r.status === 'completed' && <>
+      <p><strong>Ta question</strong> — {r.pro_note}</p>
+      <p><strong>Réponse du client</strong> — {r.client_reply}</p>
+    </>}
+    <small>Reçue le {new Date(r.created_at).toLocaleString('fr-FR')}</small>
+    {onValidate && <div className="flex flex-wrap justify-end gap-2 mt-4">
+      <BladeButton variant="default" onClick={() => onValidate(r)}>Valider</BladeButton>
+      {onDecided && r.status && <>
+        <BladeButton variant="outline" onClick={() => setDecision({ request: r, action: 'ask_info' })}>Demander des infos</BladeButton>
+        <BladeButton variant="outline" onClick={() => setDecision({ request: r, action: 'refuse' })}>Refuser</BladeButton>
+      </>}
+    </div>}
+  </li>)}</ul>
+  {decision && onDecided && <Modal title={decision.action === 'refuse' ? 'Refuser la demande' : 'Demander des infos'} onClose={() => setDecision(null)}>
+    <p className="blade-note">{decision.request.client_name} · {fmtDate(decision.request.requested_date)} · {decision.request.requested_time.slice(0, 5)}</p>
+    <RequestMessage action={decision.action} save={async note => {
+      const sent = await decideSlotRequest(decision.request.id, decision.action, note);
+      setDecision(null);
+      onDecided(sent);
+    }}/>
+  </Modal>}</>;
+}
+
+function RequestMessage({ action, save }: { action: SlotAction | 'complete'; save: (text: string) => Promise<void> }) {
+  const id = useId();
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
+  const optional = action === 'refuse';
+  const max = action === 'complete' ? 1000 : 500;
+  const label = optional ? 'Motif (facultatif)' : action === 'complete' ? 'Ta réponse' : 'Message au client';
+  async function submit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (busy) return;
+    const text = String(new FormData(event.currentTarget).get('text') ?? '').trim();
+    if (!optional && Array.from(text).length < 3) return setError('Écris au moins 3 caractères.');
+    setBusy(true);
+    setError('');
+    try { await save(text); }
+    catch { setError('Enregistrement impossible. Recharge la page pour vérifier la demande.'); }
+    finally { setBusy(false); }
+  }
+  return <form className="blade-local-form" onSubmit={submit}>
+    <div className="blade-field">
+      <label htmlFor={id}>{label} · {optional ? '500 caractères maximum' : `3 à ${max} caractères`}</label>
+      <textarea id={id} name="text" required={!optional} maxLength={max} disabled={busy}/>
+    </div>
+    {error && <p role="alert" className="blade-error">{error}</p>}
+    <BladeButton type="submit" variant="default" disabled={busy}>{busy ? 'Envoi…' : optional ? 'Refuser la demande' : 'Envoyer'}</BladeButton>
+  </form>;
+}
+
+export function ClientSlotRequest() {
+  const { id = '' } = useParams();
+  const { session, ready } = useSession();
+  if (!ready) return <p role="status">Chargement…</p>;
+  if (!slotRequestSchema.shape.request_id.safeParse(id).success) return <EmptyState title="Lien de demande invalide"/>;
+  if (!session) return <EmptyState title="Connecte-toi pour voir ta demande" action={<BladeButton asChild>
+    <Link to={`/blade/connexion?espace=client&next=${encodeURIComponent('/blade/client/demande/' + id)}`}>Se connecter</Link>
+  </BladeButton>}/>;
+  return <ClientRequestDetails key={session.user.id + id} id={id}/>;
+}
+
+function ClientRequestDetails({ id }: { id: string }) {
+  const { data: request, loading, error } = useMySlotRequest(id);
+  const [reply, setReply] = useState<{ text: string; sent: boolean } | null>(null);
+  if (loading) return <p role="status">Chargement de la demande…</p>;
+  if (!request) return <EmptyState title={error ?? 'Demande introuvable'}/>;
+  const status = reply ? 'completed' : request.status;
+  return <>
+    <PageHeading title="Ma demande de créneau"/>
+    <Section title="LCS Barber">
+      <p>{fmtDate(request.requested_date)} · {request.requested_time.slice(0, 5)} · {request.mode === 'deplacement' ? 'Chez toi' : 'Chez LCS Barber'}</p>
+      {request.message && <p className="break-words">{request.message}</p>}
+      {request.pro_note && <p className="break-words"><strong>Message du professionnel</strong> — {request.pro_note}</p>}
+      {status === 'info_requested' && <RequestMessage action="complete" save={async text => {
+        const sent = await completeSlotRequest(id, text);
+        setReply({ text, sent });
+      }}/>}
+      {status === 'completed' && <>
+        <p className="break-words"><strong>Ta réponse</strong> — {reply?.text ?? request.client_reply}</p>
+        <p role="status">Demande complétée. Ta réponse est enregistrée. {reply?.sent === false && 'Le professionnel n’a pas été prévenu par e-mail. '}Le rendez-vous reste à confirmer.</p>
+      </>}
+      {status === 'refused' && <p>Ta demande n’a pas pu être acceptée.</p>}
+      {status === 'open' && <p>Ta demande attend la validation du professionnel.</p>}
+    </Section>
+  </>;
 }
 
 export function ProfessionalRequests() {
