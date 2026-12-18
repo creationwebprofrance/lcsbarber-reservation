@@ -3,7 +3,8 @@
 import { createClient } from 'npm:@supabase/supabase-js@2';
 import { corsHeaders } from 'npm:@supabase/supabase-js@2/cors';
 import { z } from 'npm:zod@4';
-import { BLADE_SITE, detailRows, esc, frDate, layout, loyaltyCardHtml, sendEmail, superadminEmails } from '../_shared/blade-email.ts';
+import { mediaEmail } from '../_shared/blade-media-email.ts';
+import { sendReservedMedia, BLADE_SITE, detailRows, esc, frDate, layout, loyaltyCardHtml, sendEmail, superadminEmails } from '../_shared/blade-email.ts';
 import { appointmentEnded, requestReview, type ReviewBooking } from '../_shared/blade-reviews.ts';
 import { allowRequest } from '../_shared/rate-limit.ts';
 import { LCS_PROVIDER_USER } from '../_shared/slot-requests.ts';
@@ -20,6 +21,7 @@ const Body = z.discriminatedUnion('event', [
   z.object({ event: z.literal('booking_cancelled'), booking_id: z.uuid() }),
   z.object({ event: z.literal('offer_reply'), reply_id: z.uuid() }),
   z.object({ event: z.literal('loyalty_card'), card_id: z.uuid() }),
+  z.object({ event: z.literal('media_comment'), comment_id: z.uuid() }).strict(),
   z.object({ event: z.literal('review_request'), booking_id: z.uuid() }),
 ]);
 const res = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status, headers: { ...corsHeaders, 'Content-Type': 'application/json' } });
@@ -48,6 +50,18 @@ Deno.serve(async req => {
   const isSuperadmin = async () => { const { data } = await db.from('user_roles').select('id').eq('user_id', user.id).eq('role', 'superadmin'); return !!data?.length; };
 
   try {
+    if (input.event === 'media_comment') {
+      if (!(await allowRequest(req, 'media-comment', 60, 3600))) return res({ error: 'Trop de demandes, réessaie plus tard.' }, 429);
+      if (!Deno.env.get('RESEND_API_KEY')) return res({ error: 'Service indisponible' }, 503);
+      const { data, error } = await db.rpc('blade_claim_media_comment', {
+        p_comment: input.comment_id, p_actor: user.id,
+      });
+      if (error) return res({ error: 'Service indisponible' }, 503);
+      const sent = data && await sendReservedMedia(data.email, mediaEmail(BLADE_SITE, data), 'blade-comment-' + input.comment_id);
+      console.info({ comments: Number(!!sent) });
+      // Ne pas révéler la préférence du destinataire à l'auteur.
+      return res({ ok: true });
+    }
     if (input.event === 'profile_incomplete_reminder') {
       if (!(await isSuperadmin())) return res({ error: 'Accès refusé' }, 403);
       const { data: reservation, error } = await db.rpc('blade_reserve_profile_reminder', {

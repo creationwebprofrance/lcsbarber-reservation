@@ -1,4 +1,5 @@
 // Provider-branded views: accent color + font scope and the public profile.
+import { GalleryMedia } from './gallery-media';
 import { useEffect, useState, type CSSProperties, type ReactNode } from 'react';
 import { Link } from 'react-router-dom';
 import { Star } from 'lucide-react';
@@ -87,7 +88,7 @@ export function ProviderProfileView({ data, preview = false, intro = !preview, l
         {page.tiktok && <a href={`https://www.tiktok.com/@${page.tiktok}`} target="_blank" rel="noopener noreferrer">TikTok @{page.tiktok}</a>}
       </p></Section> : null;
       case 'services': return <Section title={t('Prestations')}>{data.services.length ? <ServiceGroups data={data}>{list => <div className="blade-provider-list">{list.map(s => <article key={s.id}><div><h3>{s.name}</h3>{s.description && <p>{s.description}</p>}<small>{s.duration_minutes} min</small></div><strong>{fmtPrice(s.price)}</strong>{bookable && !preview && <BladeButton asChild variant="default"><Link to={`${book}&prestation=${s.id}`}>Réserver</Link></BladeButton>}</article>)}</div>}</ServiceGroups> : <EmptyState icon="scissors" title="Aucune prestation en ligne" compact />}</Section>;
-      case 'gallery': return page.gallery_paths.length ? <Section title={t('Galerie')}><div className="blade-gallery-grid">{gallery.map(p => <figure key={p}>{isVideoPath(p) ? <video src={urls[p]} muted loop playsInline autoPlay controls preload="metadata" aria-label={`Vidéo de ${data.name}`} /> : <img src={urls[p]} alt={`Réalisation de ${data.name}`} loading="lazy" />}</figure>)}</div></Section> : null;
+      case 'gallery': return page.gallery_paths.length ? <Section title={t('Galerie')}><div className="blade-gallery-grid">{gallery.map(p => <figure key={p}><GalleryMedia path={p} url={urls[p]} label={`Réalisation de ${data.name}`} settings={page.gallery_media[p]}/></figure>)}</div></Section> : null;
       case 'reviews': return <Section title={t('Avis clients')}>{data.reviews.length ? <ul className="blade-live-reviews">{data.reviews.map(r => <li key={r.id}><div><strong>{r.client_name}</strong><span aria-label={`${r.rating} sur 5`}><Stars value={r.rating} /></span></div>{r.comment && <p>{r.comment}</p>}<small>{new Date(r.created_at).toLocaleDateString('fr-FR')}</small></li>)}</ul> : <EmptyState icon="message" title="Pas encore d’avis" compact />}</Section>;
       case 'hours': return data.hours.length ? <Section title={t('Horaires')}><Hours hours={data.hours} /></Section> : null;
       case 'map': return <Section title={t('Adresse et zone')}><dl className="blade-key-values">
@@ -154,8 +155,7 @@ function PlaceFacts({ c }: { c: LayoutCtx }) {
   </>;
 }
 function Media({ c, path }: { c: LayoutCtx; path: string }) {
-  return isVideoPath(path) ? <video src={c.urls[path]} muted loop playsInline autoPlay preload="metadata" aria-label={`Vidéo de ${c.data.name}`} />
-    : <img src={c.urls[path]} alt={`Réalisation de ${c.data.name}`} loading="lazy" />;
+  return <GalleryMedia path={path} url={c.urls[path]} label={`Réalisation de ${c.data.name}`} settings={c.page.gallery_media[path]}/>;
 }
 function priceRange(c: LayoutCtx) {
   const p = c.data.services.map(s => Number(s.price)).filter(n => Number.isFinite(n));
@@ -246,7 +246,7 @@ function SalonLayout(c: LayoutCtx) {
     <header className="blade-ls-head">
       <h1>{data.name}</h1>{data.is_premium && <VerifiedBadge />}
       <p className="blade-ls-line"><Rating c={c} />{address && <span>{address}</span>}{c.modes.includes('deplacement') && <span>Se déplace à domicile</span>}</p>
-      {photos.length > 0 && <div className={`blade-ls-photos n-${photos.length}`}>{photos.map(p => <figure key={p}><img src={urls[p]} alt="" loading={p === photos[0] ? "eager" : "lazy"} fetchPriority={p === photos[0] ? "high" : "auto"} /></figure>)}</div>}
+      {photos.length > 0 && <div className={`blade-ls-photos n-${photos.length}`}>{photos.map(p => <figure key={p}>{page.gallery_media[p]?.music ? <GalleryMedia path={p} url={urls[p]} label={`Réalisation de ${data.name}`} settings={page.gallery_media[p]}/> : <img src={urls[p]} alt="" loading={p === photos[0] ? "eager" : "lazy"} fetchPriority={p === photos[0] ? "high" : "auto"} />}</figure>)}</div>}
     </header>
     <nav className="blade-ls-tabs" aria-label="Sections"><a href="#prestations">Prestations</a>{showReviews && <a href="#avis">Avis</a>}{extra.length > 0 && <a href="#a-propos">À propos</a>}</nav>
     <div className="blade-ls-grid">

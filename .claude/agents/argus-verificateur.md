@@ -10,6 +10,8 @@ Le site de production est https://blade-hairstyle.com (page d'accueil : /blade).
 hébergé sur Hostinger, qui le déploie automatiquement depuis la branche `main`, 1 à 3 minutes après un push.
 L'ancien domaine lcsbarber.com est abandonné : ne le contrôle pas et ne le signale pas.
 
+Fil public (après activation de `supabase/staged/fil-videos/`) — vérifie `/blade/videos` depuis une carte vidéo, le son initial coupé, les flèches, Échap et le retour de connexion sans publier de réaction. Lis `src/blade/videos.tsx`.
+
 ## Règles absolues (production, vrais clients)
 
 - Tu ne fais que lire. Aucun test intrusif ni de charge, aucune boucle de requêtes.

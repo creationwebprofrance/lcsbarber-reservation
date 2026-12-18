@@ -1,5 +1,5 @@
 // Shared BLADE email helpers: black & white layout, HTML escaping, Resend delivery.
-import type { SupabaseClient } from 'npm:@supabase/supabase-js@2';
+import { createClient, type SupabaseClient } from 'npm:@supabase/supabase-js@2';
 import { BLADE_LOGO_CID, BLADE_LOGO_PNG_BASE64 } from './blade-email-logo.ts';
 
 export const BLADE_SENDER = 'BLADE <noreply@blade-hairstyle.com>';
@@ -69,7 +69,7 @@ export function htmlToText(html: string) {
   return html
     .replace(/<(style|script|head)[^>]*>[\s\S]*?<\/\1>/gi, '')
     .replace(/<img[^>]*alt="([^"]*)"[^>]*>/gi, '$1')
-    .replace(/<a [^>]*href="([^"]+)"[^>]*>([\s\S]*?)<\/a>/gi, (_m, href, label) => `${label.replace(/<[^>]+>/g, '').trim()} : ${href}`)
+    .replace(/<a [^>]*href="([^"]+)"[^>]*>([\s\S]*?)<\/a>/gi, (_m, href, label) => label === href ? href : `${label.replace(/<[^>]+>/g, '').trim()} : ${href}`)
     .replace(/<\/td>\s*<td[^>]*>/gi, ' : ')
     .replace(/<br\s*\/?>|<\/(p|h1|h2|h3|tr|div|li)>/gi, '\n')
     .replace(/<[^>]+>/g, '')
@@ -78,6 +78,22 @@ export function htmlToText(html: string) {
 }
 
 export async function sendEmail(to: string[], subject: string, html: string, idempotencyKey?: string, replyTo?: string, extraHeaders?: Record<string, string>, throwOnUncertain = false): Promise<boolean> {
+  const count = new Set(to.filter(Boolean).map(e => e.toLowerCase())).size;
+  if (!count || !Deno.env.get('RESEND_API_KEY')) return false;
+  const url = Deno.env.get('SUPABASE_URL'), key = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY');
+  if (!url || !key) return false;
+  const db = createClient(url, key, { auth: { persistSession: false } });
+  const { data, error } = await db.rpc('blade_reserve_email_quota', { p_count: count, p_media: false, p_key: idempotencyKey?.slice(0, 256) || null });
+  if (error || data !== true) return false;
+  return deliver(to, subject, html, idempotencyKey, replyTo, extraHeaders, throwOnUncertain);
+}
+
+// Exclusivement après blade_claim_media_* qui réserve déjà le destinataire dans la même transaction.
+export function sendReservedMedia(email: string, message: { subject: string; html: string }, idempotencyKey?: string) {
+  return deliver([email], message.subject, message.html, idempotencyKey);
+}
+
+async function deliver(to: string[], subject: string, html: string, idempotencyKey?: string, replyTo?: string, extraHeaders?: Record<string, string>, throwOnUncertain = false) {
   const key = Deno.env.get('RESEND_API_KEY');
   const recipients = [...new Set(to.filter(Boolean).map(e => e.toLowerCase()))];
   if (!key || !recipients.length) return false;

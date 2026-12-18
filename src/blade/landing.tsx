@@ -106,7 +106,7 @@ export function Landing() {
 
 // Retour après connexion : seules ces adresses fixes sont acceptées (jamais de redirection vers une adresse libre).
 const UUID = '[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}';
-const SAFE_NEXT = new RegExp(`^/blade/client/(?:reserver[?]pro=${UUID}(&prestation=${UUID})?|demande/${UUID})$`, 'i');
+const SAFE_NEXT = new RegExp(`^/blade/(?:videos(?:[?]v=[a-z0-9._~%-]{1,1500})?|pro/emails|client/(?:reserver[?]pro=${UUID}(&prestation=${UUID})?|demande/${UUID}))$`, 'i');
 export function safeNext(v: string | null) { return v && (v === '/blade/devenir-pro' || SAFE_NEXT.test(v)) ? v : null; }
 
 export function DemoLogin() {
@@ -126,14 +126,14 @@ export function DemoLogin() {
     if (!ready || !session) return;
     // « next » n'est suivi que pour cette seule valeur fixe (jamais de redirection vers une adresse libre).
     const becomePro = wantsPro || (pro && (signup || next === '/blade/devenir-pro'));
-    navigate(isPro ? '/blade/pro' : becomePro ? '/blade/devenir-pro' : target, { replace: true });
+    navigate(next?.startsWith('/blade/videos') || (isPro && next === '/blade/pro/emails') ? next : isPro ? '/blade/pro' : becomePro ? '/blade/devenir-pro' : target, { replace: true });
   }, [ready, session, isPro, wantsPro, pro, signup, next, target, navigate]);
   const title = signup ? (pro ? 'Créer un compte professionnel' : 'Créer un compte') : (pro ? 'Connexion professionnelle' : 'Connexion client');
   const google = async () => { setBusy(true); setMsg(''); if (pro && signup) markProIntent(); const { error } = await supabase.auth.signInWithOAuth({ provider: 'google', options: { redirectTo: `${window.location.origin}/blade/connexion?espace=${pro ? 'pro' : 'client'}${signup ? '&mode=inscription' : ''}${nextQs}` } }); if (error) { clearProIntent(); setMsg(error.message); setBusy(false); } };
   const submit = async (e: React.FormEvent) => { e.preventDefault(); setBusy(true); setMsg('');
     // Inscription par e-mail : l'intention pro voyage dans les métadonnées du compte (aucun drapeau sur l'appareil).
     const { data, error } = signup ? await supabase.auth.signUp({ email, password, options: { ...(pro ? { data: { blade_space: 'pro' } } : {}), emailRedirectTo: pro ? `${window.location.origin}/blade/connexion?espace=pro&mode=inscription` : `${window.location.origin}${target}` } }) : await supabase.auth.signInWithPassword({ email, password });
-    setBusy(false); if (error) setMsg(error.message); else if (signup && !data.session) setMsg('Vérifiez vos e-mails pour confirmer votre compte.'); };
+    setBusy(false); if (error) setMsg(error.message); else if (signup && !data.session) setMsg('Vérifie tes e-mails pour confirmer ton compte.'); };
   return <div className="bl-landing blade-app">
     <header className="bl-header"><Link to="/blade" className="bl-logo" aria-label="BLADE Hairstyle — accueil"><span className="blade-lockup"><img src="/blade/logo-black.png" alt="BLADE" width="1920" height="402" /><span className="blade-hairstyle" aria-hidden="true">Hairstyle</span><span className="blade-tagline" aria-hidden="true">For men &amp; women</span></span></Link></header>
     <main className="bl-main bl-demo">

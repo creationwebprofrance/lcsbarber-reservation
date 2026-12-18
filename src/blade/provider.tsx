@@ -6,7 +6,7 @@ import { travels } from './model';
 import { ProTrips } from './trip';
 import { Link } from 'react-router-dom';
 import { useProData, PageHeading, Section, EmptyState, BladeButton, Modal, Tabs, Icon } from './common';
-import { useSession, useProviderVehicle, saveProviderRecord, saveVehicleReading, saveVehicleMaintenance, sendProviderEmail, fmtPrice, fmtDate, isoDate, type ProviderBundle, type ProviderService, type ProviderTemplate, type ProviderClient } from './data';
+import { mediaEmails, useSession, useProviderVehicle, saveProviderRecord, saveVehicleReading, saveVehicleMaintenance, sendProviderEmail, fmtPrice, fmtDate, isoDate, type ProviderBundle, type ProviderService, type ProviderTemplate, type ProviderClient } from './data';
 import { revenueByMonth, cityVisits, positiveInterval, serviceSchema, clientStats, CLIENT_TIERS, CLIENT_TIER_ORDER, type ClientTier } from './provider-model';
 import { computeDue } from '@/lib/vehicle';
 import { ProviderCityMap } from './provider-map';
@@ -117,9 +117,32 @@ function ClientEditor({data,client,reload}:{data:ProviderBundle;client:ProviderC
 }
 export function ProviderEmails() {return <ProviderPage title="Emails">{(data,reload)=><EmailsBody data={data} reload={reload}/>}</ProviderPage>;}
 const templateLabels:Record<string,string>={booking_confirmation_client:'Confirmation de réservation',booking_confirmation_admin:'Confirmation administrateur',booking_confirmation:'Confirmation de réservation',welcome_client:'Bienvenue nouveau client',confirmation:'Confirmation de réservation'};
+function MediaEmailSetting() {
+  const [enabled, setEnabled] = useState<boolean | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
+  useEffect(() => {
+    let live = true;
+    mediaEmails().then(value => { if (live) setEnabled(value); }, () => {
+      if (live) setError('Impossible de charger tes préférences.');
+    });
+    return () => { live = false; };
+  }, []);
+  return <Section title="Notifications vidéo">
+    <label className="blade-checkbox"><input type="checkbox" checked={enabled === true} disabled={enabled === null || busy}
+      onChange={async e => {
+        setBusy(true); setError('');
+        try { setEnabled(await mediaEmails(e.target.checked)); }
+        catch { setError('Modification impossible. Réessaie.'); }
+        finally { setBusy(false); }
+      }}/>E-mails likes et commentaires</label>
+    <p>Reçois un e-mail par commentaire et un résumé quotidien des likes sur tes vidéos.</p>
+    {error && <p role="alert">{error}</p>}
+  </Section>;
+}
 function EmailsBody({data,reload}:{data:ProviderBundle;reload:()=>void}) {
   const [id,setId]=useState(data.templates[0]?.id||'');const template=data.templates.find(t=>t.id===id);
-  return <><label className="blade-field"><span>Type d’email</span><select value={id} onChange={e=>setId(e.target.value)}>{data.templates.map(t=><option key={t.id} value={t.id}>{templateLabels[t.template_type]||t.template_type}</option>)}</select></label>{template?<TemplateEditor key={`${template.id}-${template.subject}`} data={data} template={template} reload={reload}/>:<EmptyState title="Aucun modèle rattaché" icon="message"/>}</>;
+  return <><MediaEmailSetting key={data.provider_id}/><label className="blade-field"><span>Type d’email</span><select value={id} onChange={e=>setId(e.target.value)}>{data.templates.map(t=><option key={t.id} value={t.id}>{templateLabels[t.template_type]||t.template_type}</option>)}</select></label>{template?<TemplateEditor key={`${template.id}-${template.subject}`} data={data} template={template} reload={reload}/>:<EmptyState title="Aucun modèle rattaché" icon="message"/>}</>;
 }
 function TemplateEditor({data,template,reload}:{data:ProviderBundle;template:ProviderTemplate;reload:()=>void}) {
   const [tab,setTab]=useState('Éditer');const [subject,setSubject]=useState(template.subject);const [html,setHtml]=useState(template.html_content);const [clientId,setClientId]=useState('');const [bookingId,setBookingId]=useState('');const [confirm,setConfirm]=useState(false);const [error,setError]=useState('');const [message,setMessage]=useState('');const [busy,setBusy]=useState(false);

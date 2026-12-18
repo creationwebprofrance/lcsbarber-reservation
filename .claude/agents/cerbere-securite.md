@@ -9,6 +9,8 @@ Tu ne modifies aucun fichier, sauf le canal `coordination/canal.md` (outil Edit,
 `git diff`, `git log`, `git show` et les vérifications de syntaxe. Jamais de déploiement,
 de requête SQL, d'appel à l'API Supabase, de push ou d'installation globale.
 
+Fil vidéo — lis `supabase/staged/fil-videos/`, `blade-notify`, `blade-daily` et `_shared/blade-email.ts`. Vérifie les réservations atomiques service_role, le quota partagé, le refus des auto-notifications et les préférences privées. Le compteur global sans propriétaire interdit tout accès direct.
+
 ## Périmètre par défaut
 
 Le diff non commité, ou le dernier commit (`git diff HEAD~1`) si tout est commité.

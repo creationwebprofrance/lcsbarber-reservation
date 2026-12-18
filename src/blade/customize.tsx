@@ -6,6 +6,8 @@ import { Field, ProviderPage, Status } from './provider';
 import { useMyPlan } from './plan';
 import { FONTS, FONT_KEYS, LAYOUTS, LAYOUT_KEYS, PALETTE, isVideoPath, layoutAllowed, layoutOf, moveItem, parseOptions, sectionsOfWidgets, shortId, widgetsOf, type FontKey } from './customization-model';
 import { pageOf, uploadMedia, useMediaUrls, useEditablePage, type PageSettings } from './customization-data';
+import { GalleryMedia } from './gallery-media';
+import { gallerySettings, MAX_MEDIA, uploadBatch } from './media-settings';
 import { receives } from './model';
 import { BrandScope, BrandLogo, ProviderProfileView, useBrandFont } from './brand';
 import { WidgetBoard } from './widget-board';
@@ -46,6 +48,8 @@ function CustomizeBody({ providerId }: { providerId: string }) {
   const [error, setError] = useState('');
   const [message, setMessage] = useState('');
   const galleryRef = useRef<HTMLInputElement>(null);
+  const [progress, setProgress] = useState('');
+  const [refusals, setRefusals] = useState<string[]>([]);
   useEffect(() => { if (state.data) { const p = pageOf(state.data); setDraft({ ...p, widgets: widgetsOf(p) }); } }, [state.data]);
   const urls = useMediaUrls(draft ? [draft.logo_path, draft.cover_path, ...draft.gallery_paths] : []);
   if (state.loading && !draft) return <p role="status">Chargement…</p>;
@@ -55,13 +59,27 @@ function CustomizeBody({ providerId }: { providerId: string }) {
   const set = (patch: Partial<PageSettings>) => { setDraft(d => d ? { ...d, ...patch } : d); setMessage(''); };
   const setQ = (i: number, patch: Partial<Question>) => set({ custom_questions: draft.custom_questions.map((q, j) => j === i ? { ...q, ...patch } : q) });
 
-  async function upload(file: File, kind: 'logo' | 'cover' | 'gallery') {
+  async function upload(file: File, kind: 'logo' | 'cover') {
     setBusy(kind); setError('');
     try {
       const path = await uploadMedia(providerId, file, kind);
-      setDraft(d => !d ? d : kind === 'gallery' ? { ...d, gallery_paths: [...d.gallery_paths, path].slice(0, 12) } : { ...d, [`${kind}_path`]: path });
-      setMessage(file.type.startsWith('video/') ? 'Vidéo ajoutée. Pense à enregistrer.' : 'Photo ajoutée. Pense à enregistrer.');
+      set({ [`${kind}_path`]: path });
+      setMessage('Photo ajoutée. Pense à enregistrer.');
     } catch (e) { setError((e as Error).message); } finally { setBusy(''); }
+  }
+
+  async function addGallery(files: File[]) {
+    if (!files.length || busy || saving || state.loading) return;
+    setBusy('gallery'); setError(''); setMessage(''); setRefusals([]);
+    try {
+      const { added, skipped } = await uploadBatch(files, draft.gallery_paths.length, async (file, i) => {
+        setProgress(`${i + 1}/${files.length}`);
+        const path = await uploadMedia(providerId, file, 'gallery');
+        setDraft(d => d && { ...d, gallery_paths: [...d.gallery_paths, path] });
+      }, (file, e) => setRefusals(list => [...list, `${file.name} — ${e instanceof Error ? e.message : 'Envoi impossible.'}`]));
+      if (skipped) setRefusals(list => [...list, `Galerie complète (12/12). Fichiers non envoyés : ${skipped}.`]);
+      if (added) setMessage('Galerie mise à jour. Pense à enregistrer.');
+    } finally { setBusy(''); setProgress(''); }
   }
   async function save() {
     const bad = draft!.custom_questions.find(q => q.label.trim().length < 2 || (q.type === 'choice' && (q.options ?? []).length < 2));
@@ -69,7 +87,11 @@ function CustomizeBody({ providerId }: { providerId: string }) {
     setSaving(true); setError(''); setMessage('');
     try {
       const widgets = (draft!.widgets ?? []).map(w => ({ ...w, title: w.title?.trim() || undefined, text: w.text?.trim() || undefined }));
-      await saveMyPage({ ...draft!, widgets, sections: sectionsOfWidgets(widgets), custom_questions: draft!.custom_questions.map(q => ({ id: q.id, label: q.label.trim(), type: q.type, required: q.required, ...(q.type === 'choice' ? { options: q.options } : {}) })) });
+      const saved = await saveMyPage({ ...draft!, widgets, sections: sectionsOfWidgets(widgets), custom_questions: draft!.custom_questions.map(q => ({ id: q.id, label: q.label.trim(), type: q.type, required: q.required, ...(q.type === 'choice' ? { options: q.options } : {}) })) });
+      if (Object.keys(draft.gallery_media).length && !saved.gallery_media) {
+        setError('Profil enregistré, mais le serveur ne prend pas encore en charge les réglages des médias. Ils restent en brouillon.');
+        return;
+      }
       setMessage('Enregistré. Ton profil et ta page de réservation sont à jour.'); setRefresh(n => n + 1);
     } catch (e) { setError((e as Error).message); } finally { setSaving(false); }
   }
@@ -114,8 +136,8 @@ function CustomizeBody({ providerId }: { providerId: string }) {
       </div>
       <Section title="Logo et couverture">
         <div className="blade-media-row">
-          <MediaPicker label="Logo" url={draft.logo_path ? urls[draft.logo_path] : undefined} busy={busy === 'logo'} onPick={f => upload(f, 'logo')} onRemove={() => set({ logo_path: null })}/>
-          <MediaPicker label="Photo de couverture" url={draft.cover_path ? urls[draft.cover_path] : undefined} busy={busy === 'cover'} onPick={f => upload(f, 'cover')} onRemove={() => set({ cover_path: null })}/>
+          <MediaPicker label="Logo" url={draft.logo_path ? urls[draft.logo_path] : undefined} busy={!!busy || saving || state.loading} onPick={f => upload(f, 'logo')} onRemove={() => set({ logo_path: null })}/>
+          <MediaPicker label="Photo de couverture" url={draft.cover_path ? urls[draft.cover_path] : undefined} busy={!!busy || saving || state.loading} onPick={f => upload(f, 'cover')} onRemove={() => set({ cover_path: null })}/>
         </div>
         {draft.logo_path && urls[draft.logo_path] && <LogoTuner url={urls[draft.logo_path]} name={name} value={draft.logo_style} onChange={logo_style => set({ logo_style })}/>}
         <p className="blade-note">Photos : JPEG, PNG ou WebP, 25 Mo maximum, allégées automatiquement à l’envoi. Vidéos (galerie) : MP4, WebM ou MOV, 50 Mo maximum.</p>
@@ -141,10 +163,24 @@ function CustomizeBody({ providerId }: { providerId: string }) {
             <ProviderProfileView preview data={{ ...state.data, page: draft }}/></div>
         </div>
       </Section>
-      <Section title={`Galerie (${draft.gallery_paths.length}/12)`} action={<BladeButton disabled={draft.gallery_paths.length >= 12 || busy === 'gallery'} onClick={() => galleryRef.current?.click()}><Plus size={16}/>{busy === 'gallery' ? 'Envoi…' : 'Ajouter'}</BladeButton>}>
-        <input ref={galleryRef} type="file" accept="image/jpeg,image/png,image/webp,video/mp4,video/webm,video/quicktime" hidden onChange={e => { const f = e.target.files?.[0]; if (f) void upload(f, 'gallery'); e.target.value = ''; }}/>
-        {draft.gallery_paths.length ? <div className="blade-gallery-grid">{draft.gallery_paths.map((p, i) => <figure key={p}>{urls[p] ? isVideoPath(p) ? <video src={urls[p]} muted loop playsInline autoPlay aria-label={`Vidéo ${i + 1}`}/> : <img src={urls[p]} alt={`Photo ${i + 1}`}/> : <div className="blade-media-empty">…</div>}<BladeButton onClick={() => set({ gallery_paths: draft.gallery_paths.filter(x => x !== p) })}>Retirer</BladeButton></figure>)}</div>
-          : <EmptyState icon="image" title="Aucune photo" description="Ajoute tes réalisations en photo ou en vidéo (uniquement avec l’accord de tes clients)." compact/>}
+      <Section title={`Galerie (${draft.gallery_paths.length}/12)`} action={<BladeButton disabled={draft.gallery_paths.length >= MAX_MEDIA || !!busy || saving || state.loading} onClick={() => galleryRef.current?.click()}><Plus size={16}/>Ajouter</BladeButton>}>
+        <input ref={galleryRef} type="file" multiple accept="image/jpeg,image/png,image/webp,video/mp4,video/webm,video/quicktime" hidden onChange={e => {
+          void addGallery(Array.from(e.target.files ?? []));
+          e.target.value = '';
+        }}/>
+        {progress && <p role="status">Envoi en cours · {progress}</p>}
+        {refusals.length > 0 && <ul role="alert" className="blade-media-errors">{refusals.map((reason, i) => <li key={i}>{reason}</li>)}</ul>}
+        {draft.gallery_paths.some(isVideoPath) && <p className="blade-note">Choisis un passage de 60 s maximum par vidéo. Le fichier original reste intact.</p>}
+        {draft.gallery_paths.length ? <div className="blade-gallery-grid">{draft.gallery_paths.map((p, i) => <figure key={p}>
+          {urls[p] ? <GalleryMedia path={p} url={urls[p]} label={`${isVideoPath(p) ? 'Vidéo' : 'Photo'} ${i + 1}`}
+            settings={draft.gallery_media[p]} edit={value => set({ gallery_media: { ...draft.gallery_media, [p]: value } })}/>
+            : <div className="blade-media-empty">…</div>}
+          <BladeButton disabled={!!busy || saving} onClick={() => {
+            const paths = draft.gallery_paths.filter(x => x !== p);
+            set({ gallery_paths: paths, gallery_media: gallerySettings(paths, draft.gallery_media) });
+          }}>Retirer</BladeButton>
+        </figure>)}</div>
+          : <EmptyState icon="image" title="Aucun média" description="Ajoute tes réalisations en photo ou en vidéo (uniquement avec l’accord de tes clients)." compact/>}
       </Section>
     </> : <>
       <Section title="Lieux proposés">

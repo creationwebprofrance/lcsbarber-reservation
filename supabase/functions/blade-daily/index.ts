@@ -2,7 +2,8 @@
 // one-month inactivity alerts. Idempotent: every email is recorded so repeat calls send nothing new.
 import { createClient } from 'npm:@supabase/supabase-js@2';
 import { corsHeaders } from 'npm:@supabase/supabase-js@2/cors';
-import { BLADE_SITE, detailRows, esc, frDate, layout, sendEmail, superadminEmails } from '../_shared/blade-email.ts';
+import { mediaEmail } from '../_shared/blade-media-email.ts';
+import { sendReservedMedia, BLADE_SITE, detailRows, esc, frDate, layout, sendEmail, superadminEmails } from '../_shared/blade-email.ts';
 import { requestReview, type ReviewBooking } from '../_shared/blade-reviews.ts';
 
 const res = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status, headers: { ...corsHeaders, 'Content-Type': 'application/json' } });
@@ -84,5 +85,16 @@ Deno.serve(async req => {
         { label: 'Ouvrir le superadmin', url: `${BLADE_SITE}/pro/superadmin` }), `blade-inactive-admin-${p.id}-${p.last_active_at}`);
     if (toProvider || toAdmin) { inactivity++; await db.from('blade_providers').update({ inactivity_notified_at: new Date().toISOString() }).eq('id', p.id); }
   }
-  return res({ reminders, reviews, inactivity });
+  // Les rappels passent en premier. La RPC réserve atomiquement au plus 40 résumés.
+  let digests = 0, failed = 0;
+  if (Deno.env.get('RESEND_API_KEY')) {
+    const { data, error } = await db.rpc('blade_claim_media_digests');
+    if (error) failed++;
+    for (const digest of (data ?? []).slice(0, 40)) {
+      if (await sendReservedMedia(digest.email, mediaEmail(BLADE_SITE, digest))) digests++;
+      else failed++;
+    }
+  }
+  console.info({ digests, failed });
+  return res({ reminders, reviews, inactivity, digests, failed });
 });

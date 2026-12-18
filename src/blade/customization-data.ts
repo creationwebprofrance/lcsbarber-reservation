@@ -26,13 +26,13 @@ export function useAsync<T>(load: () => Promise<T>, deps: unknown[]): State<T> {
 
 export type PageSettings = {
   accent_color: string; font_key: FontKey; logo_path: string | null; cover_path: string | null; bio: string | null; city: string | null; salon_address: string | null; salon_address_visible: boolean;
-  instagram: string | null; tiktok: string | null; sections: SectionKey[]; gallery_paths: string[]; booking_modes: BookingModes; step_order: StepOrder;
+  instagram: string | null; tiktok: string | null; sections: SectionKey[]; gallery_paths: string[]; gallery_media: import('./media-settings').GalleryMedia; booking_modes: BookingModes; step_order: StepOrder;
   welcome_message: string | null; booking_rules: string | null; custom_questions: Question[];
   widgets: Widget[] | null; logo_style: LogoStyle | null; layout: LayoutKey;
 };
 export const DEFAULT_PAGE: PageSettings = {
   accent_color: DEFAULT_ACCENT, font_key: 'classique', logo_path: null, cover_path: null, bio: null, city: null, salon_address: null, salon_address_visible: true, instagram: null, tiktok: null,
-  sections: ALL_SECTIONS, gallery_paths: [], booking_modes: 'both', step_order: 'service', welcome_message: null, booking_rules: null, custom_questions: [], widgets: null, logo_style: null, layout: 'classique',
+  sections: ALL_SECTIONS, gallery_paths: [], gallery_media: {}, booking_modes: 'both', step_order: 'service', welcome_message: null, booking_rules: null, custom_questions: [], widgets: null, logo_style: null, layout: 'classique',
 };
 export type OpeningHour = { day_of_week: number; start_time: string; end_time: string; mode: string };
 export type PublicPage = { complete?: boolean; bookable?: boolean; provider_id: string; name: string; is_lcs: boolean; is_premium?: boolean; layout_locked?: boolean; page: Partial<PageSettings> | null; trades?: string[]; services: Service[]; categories?: import('./service-categories-model').ServiceCategory[]; reviews: Review[]; hours: OpeningHour[] };

@@ -384,6 +384,8 @@ const rpc = async <T,>(fn: string, args?: Record<string, unknown>): Promise<T> =
   if (error) throw new Error(error.message);
   return data as T;
 };
+export const mediaEmails = (enabled?: boolean) => rpc<boolean>('blade_media_emails', { p_enabled: enabled ?? null });
+export const publicVideos = () => rpc<(import('./landing-sections').ShowItem & { bookable: boolean })[]>('blade_public_videos');
 /** Fire-and-forget automatic email; the server re-checks rights and the provider's email option. */
 export async function notifyBlade(body: Record<string, unknown>): Promise<boolean> {
   const { data, error } = await supabase.functions.invoke('blade-notify', { body });

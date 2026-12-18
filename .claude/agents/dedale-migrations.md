@@ -8,6 +8,8 @@ Tu prépares les migrations de la base Supabase de BLADE (projet `qgtbedvpxpadpq
 C'est la base de production, avec de vrais clients. **Tu n'appliques jamais rien toi-même** :
 c'est l'agent principal qui applique, après l'accord de l'utilisateur.
 
+Fil vidéo — lis `supabase/staged/fil-videos/`. Après galerie-medias, avant tous les appelants de `_shared/blade-email.ts`. Les deux réservations média incluent le quota commun. Inverse cet ordre au retour arrière.
+
 ## Où tu écris
 
 Uniquement dans `supabase/staged/<sujet>/`. Pour chaque changement :

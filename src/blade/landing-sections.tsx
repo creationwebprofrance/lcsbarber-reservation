@@ -1,4 +1,7 @@
 // Sections de la page d'accueil BLADE : étapes, trajet estimé, Île-de-France, barbers, FAQ, appel final.
+import { videoUrl } from './video-model';
+import { GalleryMedia } from './gallery-media';
+import { MUSIC_LIBRARY } from './music-library';
 import { lazy, Suspense, useEffect, useRef, useState } from 'react';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { supabase } from '@/integrations/supabase/client';
@@ -32,12 +35,12 @@ export function useScrollReveal() {
 }
 
 /* ---------- Vitrine des prestataires + comment ça marche ---------- */
-type ShowItem = { provider_id: string; name: string; path: string; kind: 'image' | 'video'; logo_path?: string | null; logo_style?: LogoStyle | null };
+export type ShowItem = { gallery_media?: import('./media-settings').GalleryMedia; provider_id: string; name: string; path: string; kind: 'image' | 'video'; logo_path?: string | null; logo_style?: LogoStyle | null };
 const db = supabase as unknown as SupabaseClient;
 
 /** Photos et vidéos publiées par les prestataires, avec leur nom ; « contenu bientôt » sinon. */
 /** Logo rond du pro (même rendu que son profil, sans charger la page de profil). */
-function ShowLogo({ url, name, logoStyle }: { url?: string; name: string; logoStyle?: LogoStyle | null }) {
+export function ShowLogo({ url, name, logoStyle }: { url?: string; name: string; logoStyle?: LogoStyle | null }) {
   const bg = url ? cleanLogoStyle(logoStyle).bg : null;
   return <span className={`blade-brand-logo ${bg ? 'has-bg' : ''}`} style={url ? logoStyleVars(logoStyle) as React.CSSProperties : undefined} aria-hidden="true">{url ? <img src={url} alt="" draggable={false} /> : name.trim().slice(0, 1).toUpperCase() || 'B'}</span>;
 }
@@ -52,11 +55,11 @@ function VideoViewer({ item, url, logoUrl, see, onClose }: { item: ShowItem; url
     const prev = document.body.style.overflow; document.body.style.overflow = 'hidden';
     return () => { d.removeEventListener('close', closed); document.body.style.overflow = prev; };
   }, []);
-  return <dialog ref={ref} className="bl-viewer" aria-label={`Vidéo de ${item.name}`} onClick={e => { if (e.target === e.currentTarget) onClose(); }}>
+  return <dialog ref={ref} className="bl-viewer" aria-label={`Réalisation de ${item.name}`} onClick={e => { if (e.target === e.currentTarget) onClose(); }}>
     <div className="bl-viewer-frame">
-      <video src={url} autoPlay loop playsInline controls />
+      <GalleryMedia path={item.path} url={url} label={`Réalisation de ${item.name}`} settings={item.gallery_media?.[item.path]} viewer/>
       <span className="bl-viewer-brand"><ShowLogo url={logoUrl} name={item.name} logoStyle={item.logo_style} /><strong>{item.name}</strong></span>
-      <button type="button" className="bl-viewer-close" onClick={onClose} aria-label="Fermer la vidéo"><X size={22} aria-hidden="true" /></button>
+      <button type="button" className="bl-viewer-close" onClick={onClose} aria-label="Fermer"><X size={22} aria-hidden="true" /></button>
       <MediaSocial providerId={item.provider_id} path={item.path} />
       <Link to={`/blade/profil/${item.provider_id}`} className="bl-viewer-profile" onClick={onClose}>{see} <ArrowRight size={16} aria-hidden="true" /></Link>
     </div>
@@ -74,13 +77,15 @@ function ProShowcase({ label, soon, soonText, see }: { label: string; soon: stri
   if (!ready.length) return <div className="bl-show-empty"><Clapperboard size={34} aria-hidden="true" /><strong>{soon}</strong><span>{soonText}</span></div>;
   return <><Carousel label={label} className="bl-show">
     {ready.map(i => { const inside = <>
-        {i.kind === 'video' ? <video src={urls[i.path]} muted loop playsInline autoPlay preload="metadata" aria-hidden="true" /> : <img src={urls[i.path]} alt={`Réalisation de ${i.name}`} loading="lazy" />}
+        <GalleryMedia path={i.path} url={urls[i.path]} label={`Réalisation de ${i.name}`} settings={i.gallery_media?.[i.path]} thumbnail/>
         {i.kind === 'video' && <span className="bl-show-badge"><Play size={12} aria-hidden="true" />Vidéo</span>}
         <span className="bl-show-brand"><ShowLogo url={i.logo_path ? urls[i.logo_path] : undefined} name={i.name} logoStyle={i.logo_style} /><strong>{i.name}</strong></span>
         <span className="bl-show-meta"><em>{see} <ArrowRight size={14} aria-hidden="true" /></em></span>
       </>;
       return <li key={i.path}>{i.kind === 'video'
-        ? <button type="button" className="bl-show-card" onClick={() => setOpen(i)} aria-label={`Ouvrir la vidéo de ${i.name}`}>{inside}</button>
+        ? <Link className="bl-show-card" to={videoUrl(i.path)}>{inside}</Link>
+        : MUSIC_LIBRARY.some(t => t.id === i.gallery_media?.[i.path]?.music)
+        ? <button type="button" className="bl-show-card" onClick={() => setOpen(i)} aria-label={`Ouvrir la réalisation de ${i.name}`}>{inside}</button>
         : <Link to={`/blade/profil/${i.provider_id}`} className="bl-show-card">{inside}</Link>}</li>; })}
     {ready.length < 4 && Array.from({ length: 4 - ready.length }, (_, k) => soonCard(`soon-${k}`))}
   </Carousel>{open && urls[open.path] && <VideoViewer item={open} url={urls[open.path]} logoUrl={open.logo_path ? urls[open.logo_path] : undefined} see={see} onClose={() => setOpen(null)} />}</>;

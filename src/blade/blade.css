@@ -1568,3 +1568,18 @@ button.bl-show-card{border:0;padding:0;font:inherit;text-align:left;cursor:point
 .bl-social-pro{margin-left:6px;padding:1px 6px;border-radius:999px;background:rgb(255 255 255/.16);font-size:11px;font-weight:600}
 .bl-social-note{margin:8px 0 0;font-size:12px;color:rgb(255 255 255/.6)}
 .bl-viewer-frame:has(.bl-social.is-open) .bl-viewer-profile{display:none}
+
+.blade-clip{position:relative;min-width:0}
+.blade-clip-controls{position:absolute;inset:auto 6px 6px;display:flex;align-items:center;gap:6px}
+.blade-clip-controls button{display:grid;place-items:center;width:34px;height:34px;border-radius:50%;background:rgb(0 0 0/.7);color:white;cursor:pointer;flex:none}
+.blade-clip-controls input{min-width:0;flex:1}
+.blade-gallery-grid figure{min-width:0;align-content:start}
+.blade-gallery-grid .blade-field,.blade-gallery-grid input,.blade-gallery-grid select{min-width:0;width:100%}
+.blade-gallery-grid video{display:block;width:100%;aspect-ratio:1;object-fit:cover;border-radius:10px}
+.blade-gallery-grid .blade-button{padding-inline:6px;white-space:normal}
+.blade-media-errors{overflow-wrap:anywhere;font-size:14px;color:hsl(var(--destructive))}
+.blade-lv-gallery .blade-clip,.blade-ls-photos .blade-clip{height:100%}
+.bl-viewer-frame .blade-clip{width:100%;height:100%;display:grid;place-items:center}
+.bl-viewer-frame .blade-clip>img{width:100%;max-height:100dvh;object-fit:contain}
+.bl-viewer-frame .blade-clip-controls{inset:auto 16px max(16px,env(safe-area-inset-bottom))}
+.bl-viewer-frame .blade-clip-controls button{width:42px;height:42px}

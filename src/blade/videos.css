@@ -1,0 +1,21 @@
+.blade-app.bl-videos{position:fixed;inset:0;z-index:10000;background:#000;color:white}
+.bl-videos .bl-viewer{overflow-y:auto;scroll-snap-type:y mandatory;overscroll-behavior:contain;scrollbar-width:none;background:#000}
+.bl-videos .bl-viewer>article{height:100%;scroll-snap-align:start;scroll-snap-stop:always}
+.bl-videos .bl-viewer>p{display:grid;place-items:center;height:100%;text-align:center}
+.bl-videos .bl-viewer-frame{max-width:min(100vw,max(360px,56.25dvh));grid-template:100% / 100%}
+.bl-videos .bl-viewer-brand{top:max(14px,env(safe-area-inset-top));text-decoration:none}
+.bl-videos .bl-viewer-close{top:max(14px,env(safe-area-inset-top));right:max(12px,calc(50vw - max(180px,28.125dvh) + 12px))}
+.bl-videos ~ .blade-assistant{display:none}
+.bl-videos .bl-viewer-frame:has(.bl-social.is-open) .bl-viewer-profile{display:none}
+.bl-videos .bl-viewer-frame video{height:100%;min-height:0}
+.bl-videos .bl-social{bottom:calc(86px + env(safe-area-inset-bottom))}
+.bl-videos .bl-social-btn{min-width:44px;min-height:44px}
+.bl-videos .bl-social.is-open{bottom:max(12px,env(safe-area-inset-bottom));z-index:2}
+.bl-videos .bl-social-panel{overscroll-behavior:contain;background:#181614;box-sizing:border-box}
+.bl-videos .bl-comments-close{float:right;color:white;background:none;border:none;cursor:pointer}
+.bl-videos .bl-social-panel input{font-size:16px}
+.bl-videos .bl-viewer-frame:has(.bl-social.is-open) .blade-clip-controls{visibility:hidden}
+@media(prefers-reduced-motion:no-preference){
+  .bl-videos .bl-social-panel{animation:bl-comments-up .22s ease-out}
+}
+@keyframes bl-comments-up{from{transform:translateY(100%)}}
