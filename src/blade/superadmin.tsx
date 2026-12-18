@@ -4,7 +4,7 @@ import { Link } from 'react-router-dom';
 import { BladeButton, EmptyState, Icon, PageHeading, Section, Tabs, ArrowRight } from './common';
 import { adminSetProvider, fmtDate, useAdminOverview, useLcsTotals, useSession, useSignupAnswers, type AdminProvider, type SignupAnswers } from './data';
 import { isInactive, providerStatusLabel, reminderCooldown } from './provider-admin-model';
-import { remindProfile, useIncompleteProfiles } from './data';
+import { remindProfile, useIncompleteProfiles, type IncompleteProfile } from './data';
 import { missingProfileLabels } from '../../supabase/functions/_shared/blade-profile-reminder';
 import { SubscriptionsTab } from './superadmin-subscriptions';
 
@@ -45,7 +45,24 @@ const OPTIONS: { key: 'opt_payment_links' | 'opt_auto_emails' | 'opt_searchable'
 ];
 const day = (iso: string | null) => iso ? fmtDate(iso.slice(0, 10)) : '—';
 
-function ProviderRow({ p, onSaved }: { p: AdminProvider; onSaved: () => void }) {
+/** Bouton « Relancer » d'un profil incomplet, partagé par les onglets Prestataires et Profils incomplets. */
+function ReminderButton({ p, onDone }: { p: IncompleteProfile; onDone: () => void }) {
+  const [busy, setBusy] = useState(false); const [feedback, setFeedback] = useState('');
+  const blocked = p.opted_out ? 'Désinscrit' : p.pending ? 'Envoi en attente de confirmation' : reminderCooldown(p.last_sent_at, Date.now());
+  async function send() {
+    if (!window.confirm(`Envoyer à ${p.name} un e-mail avec les éléments à compléter sur son profil ?`)) return;
+    setBusy(true); setFeedback('');
+    try { setFeedback(await remindProfile(p.provider_id)); }
+    catch { setFeedback('Envoi non confirmé. Vérifie l’historique avant de réessayer.'); }
+    finally { setBusy(false); onDone(); }
+  }
+  return <>
+    <BladeButton disabled={busy || !!blocked} onClick={send}>{blocked || 'Relancer'}</BladeButton>
+    {feedback && <p role="status" className="blade-note">{feedback}</p>}
+  </>;
+}
+
+function ProviderRow({ p, onSaved, incomplete }: { p: AdminProvider; onSaved: () => void; incomplete?: IncompleteProfile }) {
   const [busy, setBusy] = useState(false); const [error, setError] = useState('');
   async function save(next: AdminProvider) {
     setBusy(true); setError('');
@@ -66,6 +83,10 @@ function ProviderRow({ p, onSaved }: { p: AdminProvider; onSaved: () => void }) 
     <div className="blade-superadmin-options">
       {OPTIONS.map(o => <label key={o.key} className="blade-switch"><input type="checkbox" checked={p[o.key]} disabled={busy} onChange={e => save({ ...p, [o.key]: e.target.checked })}/><span>{o.label}</span></label>)}
       <label className="blade-switch"><input type="checkbox" checked={p.status === 'suspended'} disabled={busy || p.status === 'pending' || p.is_self} onChange={e => save({ ...p, status: e.target.checked ? 'suspended' : 'active' })}/><span>Compte suspendu</span></label>
+      {incomplete && <div className="blade-provider-reminder">
+        <p className="blade-note"><strong>Profil incomplet :</strong> {missingProfileLabels(incomplete.missing).join(' · ')}. {incomplete.reminder_count} relance{incomplete.reminder_count > 1 ? 's' : ''}{incomplete.last_sent_at ? `, dernière le ${new Date(incomplete.last_sent_at).toLocaleDateString('fr-FR', { timeZone: 'Europe/Paris' })}` : ''}.</p>
+        <ReminderButton p={incomplete} onDone={onSaved}/>
+      </div>}
       {p.status === 'pending' && <BladeButton variant="default" disabled={busy} onClick={() => save({ ...p, status: 'active' })}>Valider ce prestataire</BladeButton>}
       {error && <p className="blade-form-error" role="alert">{error}</p>}
     </div>
@@ -150,6 +171,8 @@ export function Superadmin() {
   const { ready, isSuperadmin } = useSession();
   const [refresh, setRefresh] = useState(0); const [tab, setTab] = useState('Prestataires'); const [query, setQuery] = useState('');
   const { data, loading, error } = useAdminOverview(ready && isSuperadmin, refresh);
+  const incomplete = useIncompleteProfiles(refresh);
+  const incompleteById = new Map((incomplete.data ?? []).map(i => [i.provider_id, i]));
   const { data: lcs } = useLcsTotals(ready && isSuperadmin, refresh);
   const answers = useSignupAnswers(ready && isSuperadmin, refresh).data ?? {};
   const clients = useMemo(() => {
@@ -176,7 +199,7 @@ export function Superadmin() {
     {tab === 'Profils incomplets' ? <IncompleteProfiles /> :
     tab === 'Abonnements' ? <SubscriptionsTab /> : loading ? <p role="status" className="blade-note">Chargement…</p> : error ? <p role="alert" className="blade-form-error">Impossible de charger : {error}</p> : !data ? null : tab === 'Prestataires'
       ? <Section title={`Prestataires (${data.providers.length})`} action={pending ? <span className="blade-pill">{pending} à valider</span> : undefined}>
-          {data.providers.length ? <div className="blade-provider-list">{data.providers.map(p => <ProviderRow key={p.id} p={p} onSaved={() => setRefresh(n => n + 1)}/>)}</div> : <EmptyState title="Aucun prestataire" compact/>}
+          {data.providers.length ? <div className="blade-provider-list">{data.providers.map(p => <ProviderRow key={p.id} p={p} incomplete={incompleteById.get(p.id)} onSaved={() => setRefresh(n => n + 1)}/>)}</div> : <EmptyState title="Aucun prestataire" compact/>}
         </Section>
       : <Section title={`Clients (${data.clients.length})`}>
           <p className="blade-note">{data.unattributed_clients} clients et {data.unattributed_bookings} rendez-vous de LCS Barber ne sont pas encore rattachés à un prestataire BLADE.</p>

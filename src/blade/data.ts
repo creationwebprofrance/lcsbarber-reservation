@@ -430,7 +430,7 @@ export const useSignupAnswers = (enabled: boolean, refresh = 0) => useRead(async
   return Object.fromEntries((rows ?? []).map(r => [r.provider_id, r])) as SignupAnswers;
 }, [enabled, refresh]);
 export const useAdminOverview = (enabled: boolean, refresh = 0) => useRead(async () => enabled ? rpc<AdminOverview>('blade_admin_overview') : null, [enabled, refresh]);
-type IncompleteProfile = {
+export type IncompleteProfile = {
   provider_id: string; name: string; city: string | null; missing: MissingProfile;
   last_sent_at: string | null; reminder_count: number; opted_out: boolean; pending: boolean;
 };
