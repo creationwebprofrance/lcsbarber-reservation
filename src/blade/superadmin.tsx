@@ -131,39 +131,55 @@ function IncompleteProfiles() {
   const [refresh, setRefresh] = useState(0);
   const { data, loading, error } = useIncompleteProfiles(refresh);
   const [busy, setBusy] = useState(false);
-  const [feedback, setFeedback] = useState('');
+  const [feedback, setFeedback] = useState<string[]>([]);
+  const [selected, setSelected] = useState<Set<string>>(new Set());
   const [now, setNow] = useState(Date.now);
   useEffect(() => {
     const timer = window.setInterval(() => setNow(Date.now()), 60_000);
     return () => window.clearInterval(timer);
   }, []);
+  const blockedOf = (p: IncompleteProfile) => p.opted_out ? 'Désinscrit' : p.pending ? 'Envoi en attente de confirmation' : reminderCooldown(p.last_sent_at, now);
+  const sendable = (data ?? []).filter(p => !blockedOf(p));
+  const chosen = sendable.filter(p => selected.has(p.provider_id));
+  const toggle = (id: string) => setSelected(prev => { const next = new Set(prev); if (next.has(id)) next.delete(id); else next.add(id); return next; });
 
-  async function send(id: string, name: string) {
-    if (!window.confirm(`Envoyer à ${name} un e-mail avec les éléments à compléter sur son profil ?`)) return;
-    setBusy(true);
-    setFeedback('');
-    try { setFeedback(`${name} — ${await remindProfile(id)}`); }
-    catch { setFeedback(`${name} — Envoi non confirmé. Vérifie l’historique avant de réessayer.`); }
-    finally { setRefresh(n => n + 1); setNow(Date.now()); setBusy(false); }
+  // Envoi un par un, à la suite, avec un compte rendu par prestataire.
+  async function send(targets: IncompleteProfile[]) {
+    if (!targets.length) return;
+    const who = targets.length === 1 ? targets[0].name : `${targets.length} prestataires`;
+    if (!window.confirm(`Envoyer à ${who} un e-mail avec les éléments à compléter sur leur profil ?`)) return;
+    setBusy(true); setFeedback([]);
+    for (const p of targets) {
+      let line: string;
+      try { line = `${p.name} — ${await remindProfile(p.provider_id)}`; }
+      catch { line = `${p.name} — Envoi non confirmé. Vérifie l’historique avant de réessayer.`; }
+      setFeedback(prev => [...prev, line]);
+    }
+    setSelected(new Set()); setRefresh(n => n + 1); setNow(Date.now()); setBusy(false);
   }
 
   return <Section title="Profils incomplets">
-    <p className="blade-note">Tu peux relancer chaque prestataire actif une fois tous les 7 jours. Les désinscriptions sont respectées.</p>
-    {feedback && <p role="status">{feedback}</p>}
+    <p className="blade-note">Coche plusieurs prestataires pour les relancer à la suite. Chacun peut être relancé une fois tous les 7 jours ; les désinscriptions sont respectées.</p>
+    {feedback.length > 0 && <div role="status">{feedback.map(l => <p key={l} className="blade-note">{l}</p>)}</div>}
     {error ? <p role="alert" className="blade-form-error">Impossible de charger les profils. <button className="blade-text-link" onClick={() => setRefresh(n => n + 1)}>Réessayer</button></p>
       : !data || loading ? <p role="status">Chargement…</p>
       : !data.length ? <EmptyState title="Tous les profils actifs sont complets" compact/>
-      : <div className="blade-provider-list">{data.map(p => {
-        const blocked = p.opted_out ? 'Désinscrit' : p.pending ? 'Envoi en attente de confirmation' : reminderCooldown(p.last_sent_at, now);
+      : <>
+        <div className="blade-reminder-bulk">
+          <label className="blade-switch"><input type="checkbox" disabled={busy || !sendable.length} checked={!!sendable.length && chosen.length === sendable.length} onChange={e => setSelected(e.target.checked ? new Set(sendable.map(p => p.provider_id)) : new Set())}/><span>Tout sélectionner ({sendable.length} relançable{sendable.length > 1 ? 's' : ''})</span></label>
+          <BladeButton variant="default" disabled={busy || !chosen.length} onClick={() => send(chosen)}>{busy ? 'Envoi en cours…' : `Relancer la sélection (${chosen.length})`}</BladeButton>
+        </div>
+        <div className="blade-provider-list">{data.map(p => {
+        const blocked = blockedOf(p);
         return <article key={p.provider_id}>
           <div>
-            <h3>{p.name} · {p.city || 'Ville non renseignée'}</h3>
+            <label className="blade-switch"><input type="checkbox" disabled={busy || !!blocked} checked={selected.has(p.provider_id)} onChange={() => toggle(p.provider_id)}/><span><strong>{p.name}</strong> · {p.city || 'Ville non renseignée'}</span></label>
             {missingProfileLabels(p.missing).map(label => <p key={label}>{label}</p>)}
             <p className="blade-note">{p.reminder_count} relance{p.reminder_count > 1 ? 's' : ''} · Dernière relance {p.last_sent_at ? 'le ' + new Date(p.last_sent_at).toLocaleDateString('fr-FR', { timeZone: 'Europe/Paris' }) : 'jamais'}</p>
           </div>
-          <BladeButton disabled={busy || !!blocked} onClick={() => send(p.provider_id, p.name)}>{blocked || 'Relancer'}</BladeButton>
+          <BladeButton disabled={busy || !!blocked} onClick={() => send([p])}>{blocked || 'Relancer'}</BladeButton>
         </article>;
-      })}</div>}
+      })}</div></>}
   </Section>;
 }
 

@@ -7,7 +7,7 @@ import { BLADE_SITE, detailRows, esc, frDate, layout, loyaltyCardHtml, sendEmail
 import { appointmentEnded, requestReview, type ReviewBooking } from '../_shared/blade-reviews.ts';
 import { allowRequest } from '../_shared/rate-limit.ts';
 import { LCS_PROVIDER_USER } from '../_shared/slot-requests.ts';
-import { missingProfileLabels } from '../_shared/blade-profile-reminder.ts';
+import { missingProfileSteps } from '../_shared/blade-profile-reminder.ts';
 
 const Body = z.discriminatedUnion('event', [
   z.object({ event: z.literal('slot_request_refused'), request_id: z.uuid() }),
@@ -57,12 +57,13 @@ Deno.serve(async req => {
       if (reservation.reason) return res({ email_sent: false, reason: reservation.reason });
 
       const title = 'Ton profil BLADE n’est pas encore complet';
-      const items = missingProfileLabels(reservation.missing).map(label => `<li>${esc(label)}</li>`).join('');
+      const steps = missingProfileSteps(reservation.missing);
+      const items = steps.map((st, i) => `<li style="margin:0 0 14px"><strong>${i + 1}. ${esc(st.title)}</strong><br>${esc(st.why)}<br><a href="${BLADE_SITE}${st.path}">${esc(st.action)}</a></li>`).join('');
       const html = layout(title,
         `<p>Bonjour,</p>
-        <p>Les clients qui consultent ta fiche voient la mention <strong>« Profil incomplet »</strong>. Ta bio et tes photos les aident à reconnaître ton style et à choisir la prestation qui leur convient.</p>
-        <p>Sans ville, tu n’apparais pas sur la carte, même si tu as indiqué ta zone. Sans prestation active avec un prix supérieur à 0 €, les clients ne peuvent pas réserver en ligne.</p>
-        <p><strong>Ce qu’il te reste à compléter</strong></p><ul>${items}</ul>`,
+        <p>Ton profil BLADE est en ligne, mais il est encore incomplet : les clients voient la mention <strong>« Profil incomplet »</strong> sur ta fiche. Voici ${steps.length > 1 ? `les ${steps.length} points` : 'le point'} qu’il te reste à compléter :</p>
+        <ul style="padding-left:0;list-style:none">${items}</ul>
+        <p>Une fois ${steps.length > 1 ? 'ces points complétés' : 'ce point complété'}, la mention disparaît automatiquement.</p>`,
         { label: 'Compléter mon profil', url: `${BLADE_SITE}/pro` }, `${BLADE_SITE}/pro/profil`);
       // Une réponse incertaine laisse la réservation bloquée pour éviter un doublon.
       const sent = await sendEmail([reservation.email], title, html, `blade-profile-${reservation.id}`, undefined, undefined, true);

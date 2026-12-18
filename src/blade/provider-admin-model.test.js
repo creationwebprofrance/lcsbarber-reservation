@@ -78,3 +78,10 @@ test('lien de pourboire : Revolut ou Stripe uniquement', () => {
   expect(safeTipLink(null)).toBeNull();
   expect(safeTipLink(' https://revolut.me/lucas')).toBe('https://revolut.me/lucas');
 });
+
+test('l’e-mail de relance détaille chaque point à compléter avec son lien', async () => {
+  const { missingProfileSteps } = await import('../../supabase/functions/_shared/blade-profile-reminder');
+  const steps = missingProfileSteps({ logo: false, bio: true, city: true, zone: true, services: false, photos: 2 });
+  expect(steps.map(s => s.title)).toEqual(['Écris ta bio', 'Indique ta ville', 'Ajoute encore 3 photos ou vidéos de ton travail']);
+  expect(steps.every(s => s.path.startsWith('/pro/'))).toBe(true);
+});

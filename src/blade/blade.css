@@ -304,6 +304,7 @@ html[data-blade-theme=dark] .bl2 .bl2-pill-outline{color:hsl(var(--foreground));
 @media (prefers-reduced-motion:reduce){.blade-bot,.blade-bot img,.blade-bot-ring,.blade-typing i{animation:none!important}}
 .blade-superadmin-options{display:flex;flex-direction:column;gap:10px;min-width:240px}
 .blade-provider-reminder{display:flex;flex-direction:column;gap:8px;padding-top:8px;border-top:1px solid var(--blade-line,rgba(0,0,0,.1))}
+.blade-reminder-bulk{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:12px;margin-bottom:12px}
 .blade-switch{display:flex;align-items:center;gap:10px;min-height:44px;cursor:pointer}
 .blade-switch input{width:20px;height:20px;accent-color:hsl(var(--foreground))}
 .blade-switch input:disabled+span{opacity:.55}
