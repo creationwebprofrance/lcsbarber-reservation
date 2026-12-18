@@ -52,7 +52,7 @@ serve(async (req) => {
     }
 
     const response = await fetch(
-      `https://api.mapbox.com/geocoding/v5/mapbox.places/${encodeURIComponent(city)}.json?access_token=${MAPBOX_ACCESS_TOKEN}&country=fr&types=place&limit=1`,
+      `https://api.mapbox.com/geocoding/v5/mapbox.places/${encodeURIComponent(city)}.json?access_token=${MAPBOX_ACCESS_TOKEN}&country=fr&types=place&limit=1&proximity=2.3522,48.8566`,
       { signal: AbortSignal.timeout(10000) }
     );
 

@@ -14,6 +14,33 @@ export function filterProviders(rows: PublicProvider[], trade: Trade | null, mod
 }
 
 export const profileBadge = (complete?: boolean) => complete === false ? 'Profil incomplet' : null;
+
+export function unplacedProviders(providers: PublicProvider[], placed: Set<string>) {
+  const missing: PublicProvider[] = [], unknown: PublicProvider[] = [];
+  for (const p of providers) {
+    if (placed.has(p.provider_id)) continue;
+    if (p.city?.trim()) unknown.push(p);
+    else missing.push(p);
+  }
+  return { missing, unknown };
+}
+
+// Coordonnées projetées au zoom courant. Un point peut relier deux groupes.
+export function groupMarkers<T extends { x: number; y: number }>(points: T[]) {
+  const groups: T[][] = [];
+  for (const point of points) {
+    const group = [point];
+    for (let i = groups.length - 1; i >= 0; i--) {
+      if (groups[i].some(p => Math.abs(point.x - p.x) < 56 && Math.abs(point.y - p.y) < 64)) {
+        group.push(...groups[i]);
+        groups.splice(i, 1);
+      }
+    }
+    groups.push(group);
+  }
+  return groups;
+}
+
 export const canBook = (page: { complete?: boolean; bookable?: boolean; services: { price: number }[] }) =>
   page.complete !== false || (page.bookable !== false && page.services.some(s => s.price > 0));
 

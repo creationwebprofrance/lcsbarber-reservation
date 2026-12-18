@@ -1,5 +1,32 @@
 import { expect, test } from 'bun:test';
-import { canBook, filterProviders, markerLocation, profileBadge } from './discovery-model';
+import { canBook, filterProviders, groupMarkers, markerLocation, profileBadge, unplacedProviders } from './discovery-model';
+
+test('les deux logos de Louvres se regroupent puis se séparent au zoom', () => {
+  const lcs = { x: 100, y: 120 }, jj = { x: 103, y: 118 };
+  const other = { x: 300, y: 20 };
+  const groups = groupMarkers([lcs, jj, other]);
+  expect(groups).toHaveLength(2);
+  expect(groups.find(g => g.includes(lcs))).toContain(jj);
+  expect(groupMarkers([lcs, { ...jj, x: 180 }, other])).toHaveLength(3);
+  expect(groupMarkers([])).toEqual([]);
+});
+
+test('points identiques et voisin commun ne perdent ni ne dupliquent de marqueur', () => {
+  const points = [0, 100, 100, 50].map(x => ({ x, y: 0 }));
+  const groups = groupMarkers(points);
+  expect(groups).toHaveLength(1);
+  expect(groups.flat()).toHaveLength(4);
+  expect(new Set(groups.flat())).toEqual(new Set(points));
+});
+
+test('les dix profils restent accessibles même si Saint-Joseph échoue', () => {
+  const rows = ['Louvres 95380', 'Louvres', 'Villeneuve Saint Georges', 'Argenteuil', 'Saint-Joseph',
+    null, '', '  ', null, null].map((city, provider_id) => ({ city, provider_id }));
+  const placed = new Set([0, 1, 2, 3]);
+  expect(unplacedProviders(rows, placed)).toEqual({ missing: rows.slice(5), unknown: [rows[4]] });
+  placed.add(4);
+  expect(unplacedProviders(rows, placed)).toEqual({ missing: rows.slice(5), unknown: [] });
+});
 
 test('métier et mode se cumulent, même pour les profils incomplets', () => {
   const mobile = { trades: ['barber', 'locks'], home: true, near: false, complete: false };

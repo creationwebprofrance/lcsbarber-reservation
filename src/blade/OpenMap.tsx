@@ -1,18 +1,20 @@
-import { useEffect, useRef, useState } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { Link, useNavigate } from 'react-router-dom';
 import L from 'leaflet';
 import 'leaflet/dist/leaflet.css';
 import { Button } from '@/components/ui/button';
 import { Plus, Minus, LocateFixed } from 'lucide-react';
 import { geocodeProviderCity } from './data';
 import { logoPinHtml } from './customization-model';
-import { markerLocation, profileBadge, type PublicProvider } from './discovery-model';
+import { BrandLogo } from './brand';
+import { groupMarkers, markerLocation, profileBadge, unplacedProviders, type PublicProvider } from './discovery-model';
 
 type Pin = { provider: PublicProvider; point: L.LatLngLiteral; approximate: boolean };
 const noLogos: Record<string, string> = {};
 
 export function OpenMap({ providers, logos = noLogos }: { providers: PublicProvider[]; logos?: Record<string, string> }) {
   const navigate = useNavigate();
+  const uniqueProviders = useMemo(() => Array.from(new Map(providers.map(p => [p.provider_id, p])).values()), [providers]);
   const container = useRef<HTMLDivElement>(null);
   const mapRef = useRef<L.Map | null>(null);
   const [pins, setPins] = useState<Pin[] | null>(null);
@@ -38,7 +40,7 @@ export function OpenMap({ providers, logos = noLogos }: { providers: PublicProvi
   useEffect(() => {
     let cancelled = false;
     setPins(null);
-    const queue = providers.values();
+    const queue = uniqueProviders.values();
     const found: Pin[] = [];
     async function locate() {
       while (!cancelled) {
@@ -54,7 +56,7 @@ export function OpenMap({ providers, logos = noLogos }: { providers: PublicProvi
       if (!cancelled) setPins(found);
     });
     return () => { cancelled = true; };
-  }, [providers]);
+  }, [uniqueProviders]);
 
   const recenter = () => {
     if (pins?.length) mapRef.current?.fitBounds(pins.map(({ point }): L.LatLngTuple => [point.lat, point.lng]), { padding: [45, 80], maxZoom: 13 });
@@ -63,19 +65,9 @@ export function OpenMap({ providers, logos = noLogos }: { providers: PublicProvi
 
   useEffect(() => {
     const map = mapRef.current;
-    if (!map || !pins) return;
+    if (!map || !pins?.length) return;
     const markers = L.layerGroup().addTo(map);
-    const groups = new Map<string, Pin[]>();
-    for (const pin of pins) {
-      const key = `${pin.point.lat},${pin.point.lng}`;
-      if (!groups.has(key)) groups.set(key, []);
-      groups.get(key)!.push(pin);
-    }
-    // Décaler les icônes qui partagent le même point, sans changer les coordonnées.
-    for (const group of groups.values()) group.forEach(({ provider: p, point, approximate }, i) => {
-      const angle = 2 * Math.PI * i / group.length;
-      const radius = group.length === 1 ? 0 : 28 / Math.sin(Math.PI / group.length);
-      const x = Math.round(radius * Math.cos(angle)), y = Math.round(radius * Math.sin(angle));
+    const addMarker = ({ provider: p, point, approximate }: Pin, x: number, y: number) => {
       const badge = profileBadge(p.complete);
       const label = document.createElement('span');
       label.textContent = [p.name, p.city, approximate && 'Position approximative'].filter(Boolean).join(' · ');
@@ -95,15 +87,36 @@ export function OpenMap({ providers, logos = noLogos }: { providers: PublicProvi
       marker.bindTooltip(label, { direction: 'top', offset: [x, y - 58], permanent: pins.length === 1,
         className: 'blade-marker-label blade-provider-label', interactive: true });
       marker.getTooltip()?.on('click', open);
-    });
-    return () => { markers.remove(); };
+    };
+    const draw = () => {
+      markers.clearLayers();
+      const projected = pins.map(pin => {
+        const { x, y } = map.project(pin.point);
+        return { pin, x, y };
+      });
+      for (const group of groupMarkers(projected)) {
+        // Centrer l’éventail sur le groupe en conservant les coordonnées de chaque pro.
+        const n = group.length;
+        const cx = group.reduce((sum, p) => sum + p.x, 0) / n;
+        const cy = group.reduce((sum, p) => sum + p.y, 0) / n;
+        const radius = n === 1 ? 0 : 32 / Math.sin(Math.PI / n);
+        group.forEach(({ pin, x, y }, i) => {
+          const angle = 2 * Math.PI * i / n;
+          addMarker(pin, Math.round(cx - x + radius * Math.cos(angle)), Math.round(cy - y + radius * Math.sin(angle)));
+        });
+      }
+    };
+    draw();
+    map.on('zoomend', draw);
+    return () => { map.off('zoomend', draw); markers.remove(); };
   }, [pins, logos, navigate]);
 
-  const message = !pins ? 'Recherche des positions…' : !pins.length ? 'Aucune position disponible. Consulte la liste.'
+  const { missing, unknown } = unplacedProviders(pins ? uniqueProviders : [], new Set(pins?.map(p => p.provider.provider_id)));
+  const message = !pins ? 'Recherche des positions…' : !pins.length ? 'Aucune position disponible.'
     : status === 'error' ? 'Carte indisponible. Vérifie ta connexion.'
     : status === 'loading' ? 'Chargement de la carte…'
-    : pins.length < providers.length ? 'Certains professionnels sont visibles uniquement dans la liste.' : null;
-  return <div className="blade-local-map blade-open-map">
+    : null;
+  return <><div className="blade-local-map blade-open-map">
     <div ref={container} className="blade-osm-canvas" role="region" aria-label="Carte des professionnels" />
     <div className="blade-osm-controls">
       <Button variant="outline" className="blade-button" aria-label="Zoom avant" disabled={!pins?.length} onClick={() => mapRef.current?.zoomIn()}><Plus size={18} /></Button>
@@ -112,5 +125,20 @@ export function OpenMap({ providers, logos = noLogos }: { providers: PublicProvi
     </div>
     {message && <p className="blade-osm-status" role="status">{message}</p>}
     {!!pins?.length && <p className="blade-osm-hint">{pins.some(p => p.approximate) ? 'Positions approximatives · ' : ''}Touche un logo pour voir le profil</p>}
-  </div>;
+  </div>
+  {([['Sans ville renseignée', missing], ['Sans position', unknown]] as const).map(([title, rows]) =>
+    rows.length > 0 && <section key={title} className="blade-map-profiles">
+      <h3>{title}</h3>
+      <div className="blade-inline">{rows.map(p => {
+        const badge = profileBadge(p.complete);
+        return <Link key={p.provider_id} to={`/blade/profil/${p.provider_id}`}>
+          <BrandLogo name={p.name} url={logos[p.photo_path ?? '']} logoStyle={p.logo_style} />
+          <span><strong>{p.name}</strong>
+            {p.city?.trim() && <small>{p.city} · Position inconnue</small>}
+            {badge && <span className="blade-incomplete">{badge}</span>}
+          </span>
+        </Link>;
+      })}</div>
+    </section>)}
+  </>;
 }
