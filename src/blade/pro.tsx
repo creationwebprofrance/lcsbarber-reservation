@@ -5,7 +5,7 @@ import { Link } from 'react-router-dom';
 import { fixedMode } from './model';
 import type { Mode } from '../../supabase/functions/_shared/blade-booking-rules';
 import { useProData, PageHeading, Section, MetricCard, EmptyState, BladeButton, Icon, PeriodFilter, ResponsiveList, Tabs, LocalMap, LocalField, LocalForm, KeyValues, DisabledAction, SearchField, Modal, StatePreview, ArrowRight, Plus, Check } from './common';
-import { useServices, usePricingRules, fmtPrice, defaultPricing, type Service, type PricingRules } from './data';
+import { profileRemindersStopped, useServices, usePricingRules, fmtPrice, defaultPricing, type Service, type PricingRules } from './data';
 import { ProviderPage } from './provider';
 import { searchPlaces, routeBetween } from './trip-sim';
 import type { LngLat } from './trip-model';
@@ -24,7 +24,31 @@ export function Reminders() {const [tab,setTab]=useState('Préparation');return 
 export function Services() {const [modal,setModal]=useState(false);return <><PageHeading pro title="Prestations" description="Votre catalogue de prestations" action={<BladeButton variant="default" onClick={()=>setModal(true)}><Plus size={18}/>Ajouter une prestation</BladeButton>}/><LiveServices/>{modal&&<Modal title="Nouvelle prestation" onClose={()=>setModal(false)}><LocalForm fields={serviceFields}/></Modal>}</>; }
 export function Revenue() {const [period,setPeriod]=useState('Ce mois');return <><PageHeading pro title="Revenus" description="Recettes, encaissements et frais" action={<DisabledAction icon="coins" reason="Aucune donnée à exporter.">Exporter</DisabledAction>}/><PeriodFilter onChange={setPeriod}/><div className="blade-metrics blade-metrics-five">{[{title:'Réalisé',definition:'Prestations terminées, frais de déplacement isolés.'},{title:'Encaissé',definition:'Encaissements moins remboursements ; acompte et solde non comptés deux fois.'},{title:'Remboursements',definition:'Montants effectivement remboursés sur la période.'},{title:'Frais',definition:'Frais de paiement et autres coûts affectés, présentés séparément.'},{title:'Solde dû',definition:'Montants dus moins paiements affectés.'}].map(m=><MetricCard key={m.title} {...m} unit="€" period={period}/>)}</div><Section title="Détail des revenus"><ResponsiveList columns={['Date','Prestation','Réalisé','Encaissé','Frais','Solde']} title="Aucun revenu à afficher" icon="coins"/></Section><Section title="Après coûts"><KeyValues labels={['Frais de déplacement (€)','Coûts saisis et affectés (€)','Contribution après coûts (€)']}/><p className="blade-note">La contribution après coûts n’est pas un bénéfice net comptable.</p></Section></>; }
 export function Payments() {const [mode,setMode]=useState('Montant fixe');return <><PageHeading pro title="Paiements et acomptes" description="Les modalités de paiement de votre activité"/><section className="blade-connection"><div className="blade-connection-icon"><Icon name="card" size={24}/></div><div><h2>Stripe</h2><p>Non configuré</p></div><DisabledAction reason="Connexion Stripe indisponible dans cette phase.">Activer avec Stripe</DisabledAction></section><Section title="Acompte optionnel"><Tabs options={['Montant fixe','Pourcentage']} value={mode} onChange={setMode}/><LocalForm fields={[{label:mode==='Montant fixe'?'Montant (€)':'Pourcentage (%)',kind:'number'},{label:'Minimum (€)',kind:'number'},{label:'Maximum (€)',kind:'number'}]}/><p className="blade-note">Un seul mode d’acompte à la fois. Aucun seuil prédéfini.</p></Section><div className="blade-two-columns"><Section title="Conditions"><LocalForm fields={[{label:'Conditions de paiement',kind:'textarea',full:true},{label:'Politique d’annulation',kind:'textarea',full:true},{label:'Politique de remboursement',kind:'textarea',full:true}]}/></Section><Section title="Droits de gestion"><KeyValues labels={['Compte du professionnel','Statut de paiement','Droits de remboursement','Droits de modification']}/><p className="blade-note">Activation conditionnée à un statut de paiement valide lors d’une future connexion.</p></Section></div><Section title="Journal des actions"><ResponsiveList columns={['Date','Action','Compte','État']} title="Aucune action de paiement" icon="card"/></Section></>; }
-export function ProProfile() { return <><PageHeading pro title="Profil et réglages" description="Votre identité professionnelle"/><ProProfileForm/></>; }
+function ProfileReminderSettings() {
+  const [state, setState] = useState<'loading' | 'enabled' | 'stopped' | 'error'>('loading');
+  useEffect(() => {
+    let active = true;
+    profileRemindersStopped(true).then(stopped => {
+      if (active) setState(stopped ? 'stopped' : 'enabled');
+    }).catch(() => { if (active) setState('error'); });
+    return () => { active = false; };
+  }, []);
+  async function stop() {
+    setState('loading');
+    try { setState(await profileRemindersStopped(false) ? 'stopped' : 'error'); }
+    catch { setState('error'); }
+  }
+  return <Section title="Relances de profil">
+    {state === 'stopped' ? <p role="status">Tu ne recevras plus de relances pour compléter ton profil.</p> : <>
+      {state === 'error' && <p role="alert" className="blade-form-error">Impossible de confirmer ta préférence. Réessaie.</p>}
+      <BladeButton disabled={state === 'loading'} onClick={stop}>Ne plus recevoir de relances de profil</BladeButton>
+    </>}
+  </Section>;
+}
+
+export function ProProfile() {
+  return <><PageHeading pro title="Profil et réglages" description="Ton identité professionnelle"/><ProfileReminderSettings/><ProProfileForm/></>;
+}
 
 type CatalogPhoto = { id: string; url: string; name: string; title: string; serviceId: string; description: string; visibility: string; cover: boolean };
 const catalogFormats = ['image/jpeg', 'image/png', 'image/webp'];

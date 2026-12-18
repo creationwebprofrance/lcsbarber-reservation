@@ -16,6 +16,8 @@ Si on te donne une branche ou des fichiers, relis ceux-là.
 
 ## Points de contrôle propres à BLADE
 
+- Relances de profil (préparation dans `supabase/staged/relance-profil/` et `supabase/functions/blade-notify/index.ts`) — vérifie le rôle superadmin, le destinataire lu côté serveur, les oppositions du pro et de LCS Barber, le délai sous verrou et l’absence de coordonnées dans le journal. La carte suit `supabase/migrations/20261218120000_blade_carte_tous_pros.sql` même si le profil est incomplet.
+
 - Indisponibilités (lis `supabase/staged/indisponibilites/`) : les notes de `blade_provider_unavailability` restent privées. Vérifie le périmètre propriétaire, la visibilité de `blade_public_busy` (prestataire visible ou LCS) et le refus des chevauchements dans `blade-booking` et `create-slot-request`.
 
 1. **Isolation entre prestataires (RLS)** : chaque table métier (bookings, clients, services,

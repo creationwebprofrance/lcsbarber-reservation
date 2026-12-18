@@ -7,6 +7,7 @@ import { BLADE_SITE, detailRows, esc, frDate, layout, loyaltyCardHtml, sendEmail
 import { appointmentEnded, requestReview, type ReviewBooking } from '../_shared/blade-reviews.ts';
 import { allowRequest } from '../_shared/rate-limit.ts';
 import { LCS_PROVIDER_USER } from '../_shared/slot-requests.ts';
+import { missingProfileLabels } from '../_shared/blade-profile-reminder.ts';
 
 const Body = z.discriminatedUnion('event', [
   z.object({ event: z.literal('slot_request_refused'), request_id: z.uuid() }),
@@ -14,6 +15,7 @@ const Body = z.discriminatedUnion('event', [
   z.object({ event: z.literal('slot_request_completed'), request_id: z.uuid() }),
   z.object({ event: z.literal('provider_registered') }),
   z.object({ event: z.literal('provider_status'), provider_id: z.uuid() }),
+  z.object({ event: z.literal('profile_incomplete_reminder'), provider_id: z.uuid() }).strict(),
   z.object({ event: z.literal('booking_confirmed'), booking_id: z.uuid() }),
   z.object({ event: z.literal('booking_cancelled'), booking_id: z.uuid() }),
   z.object({ event: z.literal('offer_reply'), reply_id: z.uuid() }),
@@ -46,6 +48,29 @@ Deno.serve(async req => {
   const isSuperadmin = async () => { const { data } = await db.from('user_roles').select('id').eq('user_id', user.id).eq('role', 'superadmin'); return !!data?.length; };
 
   try {
+    if (input.event === 'profile_incomplete_reminder') {
+      if (!(await isSuperadmin())) return res({ error: 'Accès refusé' }, 403);
+      const { data: reservation, error } = await db.rpc('blade_reserve_profile_reminder', {
+        p_provider: input.provider_id, p_sender: user.id,
+      });
+      if (error || !reservation) return res({ error: 'Relance indisponible' }, 503);
+      if (reservation.reason) return res({ email_sent: false, reason: reservation.reason });
+
+      const title = 'Ton profil BLADE n’est pas encore complet';
+      const items = missingProfileLabels(reservation.missing).map(label => `<li>${esc(label)}</li>`).join('');
+      const html = layout(title,
+        `<p>Bonjour,</p>
+        <p>Les clients qui consultent ta fiche voient la mention <strong>« Profil incomplet »</strong>. Ta bio et tes photos les aident à reconnaître ton style et à choisir la prestation qui leur convient.</p>
+        <p>Sans ville, tu n’apparais pas sur la carte, même si tu as indiqué ta zone. Sans prestation active avec un prix supérieur à 0 €, les clients ne peuvent pas réserver en ligne.</p>
+        <p><strong>Ce qu’il te reste à compléter</strong></p><ul>${items}</ul>`,
+        { label: 'Compléter mon profil', url: `${BLADE_SITE}/pro` }, `${BLADE_SITE}/pro/profil`);
+      // Une réponse incertaine laisse la réservation bloquée pour éviter un doublon.
+      const sent = await sendEmail([reservation.email], title, html, `blade-profile-${reservation.id}`, undefined, undefined, true);
+      const result = await db.rpc('blade_finish_profile_reminder', { p_id: reservation.id, p_sent: sent });
+      if (result.error || result.data !== true) return res({ error: 'Enregistrement non confirmé' }, 503);
+      return res({ email_sent: sent, reason: sent ? undefined : 'failed' });
+    }
+
     if (input.event === 'provider_registered') {
       const p = await providerOf({ user_id: user.id });
       if (!p || p.status !== 'pending') return res({ email_sent: false, reason: 'not_pending' });

@@ -7,6 +7,7 @@ import type { PublicProvider } from './discovery-model';
 import type { PublicPage } from './customization-data';
 import { allowedModes, addDaysIso, parisClock, requestDays, type BusyCalendar, type BusyInterval } from '../../supabase/functions/_shared/blade-booking-rules';
 import type { ProviderAccount } from './provider-admin-model';
+import type { MissingProfile } from '../../supabase/functions/_shared/blade-profile-reminder';
 import { supabase } from '@/integrations/supabase/client';
 
 export type Service = { id: string; name: string; description: string | null; price: number; duration_minutes: number; category_id?: string | null };
@@ -429,6 +430,30 @@ export const useSignupAnswers = (enabled: boolean, refresh = 0) => useRead(async
   return Object.fromEntries((rows ?? []).map(r => [r.provider_id, r])) as SignupAnswers;
 }, [enabled, refresh]);
 export const useAdminOverview = (enabled: boolean, refresh = 0) => useRead(async () => enabled ? rpc<AdminOverview>('blade_admin_overview') : null, [enabled, refresh]);
+type IncompleteProfile = {
+  provider_id: string; name: string; city: string | null; missing: MissingProfile;
+  last_sent_at: string | null; reminder_count: number; opted_out: boolean; pending: boolean;
+};
+export const useIncompleteProfiles = (refresh: number) =>
+  useRead(() => rpc<IncompleteProfile[]>('blade_incomplete_profiles'), [refresh]);
+
+export async function remindProfile(providerId: string): Promise<string> {
+  const { data, error } = await supabase.functions.invoke('blade-notify', {
+    body: { event: 'profile_incomplete_reminder', provider_id: providerId },
+  });
+  if (error) throw new Error('Envoi non confirmé');
+  if (data?.email_sent === true) return 'Relance envoyée.';
+  switch (data?.reason) {
+    case 'no_email': return 'Aucune adresse e-mail disponible.';
+    case 'opted_out': return 'Ce prestataire ne souhaite plus recevoir de relances.';
+    case 'ineligible': return 'Ce profil ne remplit plus les conditions de relance.';
+    case 'cooldown': return 'Une relance a déjà été envoyée il y a moins de 7 jours.';
+    case 'pending': return 'Une relance est déjà en attente de confirmation.';
+    default: return 'Échec de l’envoi.';
+  }
+}
+export const profileRemindersStopped = (checkOnly: boolean) =>
+  rpc<boolean>('blade_stop_profile_reminders', { p_check_only: checkOnly });
 /** Totaux calculés comme l'ancien admin LCS Barber (onglet Clients). */
 export type LcsTotals = { clients: number; bookings: number; revenue: number; pending: number };
 export const useLcsTotals = (enabled: boolean, refresh = 0) => useRead(async () => enabled ? rpc<LcsTotals>('blade_lcs_totals') : null, [enabled, refresh]);

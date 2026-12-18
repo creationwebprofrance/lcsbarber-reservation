@@ -18,6 +18,8 @@ Uniquement dans `supabase/staged/<sujet>/`. Pour chaque changement :
 
 ## Règles
 
+- Relances de profil (lis `supabase/staged/relance-profil/`) — la migration précède le front et `blade-notify`. Préserve les réservations en attente et les désinscriptions lors du retour arrière. Vérifie la liste et la réservation avec la même checklist et la ville de la carte publique.
+
 - Indisponibilités (préparées dans `supabase/staged/indisponibilites/`) : lis les RPC propriétaire et `blade_public_busy` avant de modifier les horaires. La migration précède les fonctions Edge `blade-booking` et `create-slot-request`. Inverse cet ordre au retour arrière.
 
 - Jamais de `DROP TABLE`, de `DROP COLUMN`, de `TRUNCATE`, ni de `DELETE` sans `WHERE` limitant.

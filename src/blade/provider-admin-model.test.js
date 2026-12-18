@@ -1,4 +1,26 @@
 import { test, expect } from 'bun:test';
+import { reminderCooldown } from './provider-admin-model';
+import { missingProfileLabels } from '../../supabase/functions/_shared/blade-profile-reminder';
+
+test('Relance : détail personnalisé, avec ou sans zone', () => {
+  const m = { logo: true, bio: true, city: true, zone: true, services: true, photos: 2 };
+  expect(missingProfileLabels(m)).toEqual([
+    'Logo ou photo de profil à ajouter', 'Bio à compléter', 'Ville manquante — absent de la carte. Aucune zone renseignée.',
+    'Aucune prestation active avec un prix supérieur à 0 €', '2 photos sur 5',
+  ]);
+  expect(missingProfileLabels({ ...m, zone: false, photos: 1 })).toContain('1 photo sur 5');
+  expect(missingProfileLabels({ ...m, zone: false })[2]).toContain('zone renseignée');
+  expect(missingProfileLabels({ logo: false, bio: false, city: false, zone: true, services: false, photos: 5 })).toEqual([]);
+});
+
+test('Relance : autorisée à 168 h exactement, même au passage à l’heure d’été', () => {
+  const sent = '2026-03-26T12:00:00+01:00';
+  const end = Date.parse('2026-04-02T13:00:00+02:00');
+  expect(reminderCooldown(null, end)).toBeNull();
+  expect(reminderCooldown(sent, Date.parse(sent))).toBeTruthy();
+  expect(reminderCooldown(sent, end - 1)).toBe('Relancé il y a 6 j');
+  expect(reminderCooldown(sent, end)).toBeNull();
+});
 import { paymentLinksError, validateTipLink, safeTipLink, TIP_LINK_ERROR, validatePaymentLink, proAccess, isInactive, needsDeposit, PAYMENT_OPTION_OFF } from './provider-admin-model';
 
 const active = { status: 'active', opt_payment_links: true };

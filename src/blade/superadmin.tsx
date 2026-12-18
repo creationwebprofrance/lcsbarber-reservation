@@ -1,9 +1,11 @@
 // Superadmin (LCS Barber only): every provider and client, validation and per-provider options, subscription prices and subscribers.
-import { createContext, useContext, useMemo, useState } from 'react';
+import { createContext, useContext, useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { BladeButton, EmptyState, Icon, PageHeading, Section, Tabs, ArrowRight } from './common';
 import { adminSetProvider, fmtDate, useAdminOverview, useLcsTotals, useSession, useSignupAnswers, type AdminProvider, type SignupAnswers } from './data';
-import { isInactive, providerStatusLabel } from './provider-admin-model';
+import { isInactive, providerStatusLabel, reminderCooldown } from './provider-admin-model';
+import { remindProfile, useIncompleteProfiles } from './data';
+import { missingProfileLabels } from '../../supabase/functions/_shared/blade-profile-reminder';
 import { SubscriptionsTab } from './superadmin-subscriptions';
 
 const AnswersContext = createContext<SignupAnswers>({});
@@ -104,6 +106,46 @@ export function PendingProvidersBanner() {
   return <Link to="/blade/pro/superadmin" className="blade-pending-banner"><Icon name="users" /><span><strong>{n} demande{n > 1 ? 's' : ''} prestataire{n > 1 ? 's' : ''} à valider</strong><small>Valide l’accès pour qu’ils puissent utiliser leur espace pro.</small></span><ArrowRight size={18} /></Link>;
 }
 
+function IncompleteProfiles() {
+  const [refresh, setRefresh] = useState(0);
+  const { data, loading, error } = useIncompleteProfiles(refresh);
+  const [busy, setBusy] = useState(false);
+  const [feedback, setFeedback] = useState('');
+  const [now, setNow] = useState(Date.now);
+  useEffect(() => {
+    const timer = window.setInterval(() => setNow(Date.now()), 60_000);
+    return () => window.clearInterval(timer);
+  }, []);
+
+  async function send(id: string, name: string) {
+    if (!window.confirm(`Envoyer à ${name} un e-mail avec les éléments à compléter sur son profil ?`)) return;
+    setBusy(true);
+    setFeedback('');
+    try { setFeedback(`${name} — ${await remindProfile(id)}`); }
+    catch { setFeedback(`${name} — Envoi non confirmé. Vérifie l’historique avant de réessayer.`); }
+    finally { setRefresh(n => n + 1); setNow(Date.now()); setBusy(false); }
+  }
+
+  return <Section title="Profils incomplets">
+    <p className="blade-note">Tu peux relancer chaque prestataire actif une fois tous les 7 jours. Les désinscriptions sont respectées.</p>
+    {feedback && <p role="status">{feedback}</p>}
+    {error ? <p role="alert" className="blade-form-error">Impossible de charger les profils. <button className="blade-text-link" onClick={() => setRefresh(n => n + 1)}>Réessayer</button></p>
+      : !data || loading ? <p role="status">Chargement…</p>
+      : !data.length ? <EmptyState title="Tous les profils actifs sont complets" compact/>
+      : <div className="blade-provider-list">{data.map(p => {
+        const blocked = p.opted_out ? 'Désinscrit' : p.pending ? 'Envoi en attente de confirmation' : reminderCooldown(p.last_sent_at, now);
+        return <article key={p.provider_id}>
+          <div>
+            <h3>{p.name} · {p.city || 'Ville non renseignée'}</h3>
+            {missingProfileLabels(p.missing).map(label => <p key={label}>{label}</p>)}
+            <p className="blade-note">{p.reminder_count} relance{p.reminder_count > 1 ? 's' : ''} · Dernière relance {p.last_sent_at ? 'le ' + new Date(p.last_sent_at).toLocaleDateString('fr-FR', { timeZone: 'Europe/Paris' }) : 'jamais'}</p>
+          </div>
+          <BladeButton disabled={busy || !!blocked} onClick={() => send(p.provider_id, p.name)}>{blocked || 'Relancer'}</BladeButton>
+        </article>;
+      })}</div>}
+  </Section>;
+}
+
 export function Superadmin() {
   const { ready, isSuperadmin } = useSession();
   const [refresh, setRefresh] = useState(0); const [tab, setTab] = useState('Prestataires'); const [query, setQuery] = useState('');
@@ -130,8 +172,9 @@ export function Superadmin() {
         ? <div className="blade-requests">{data.providers.filter(p => p.status === 'pending').map(p => <RequestCard key={p.id} p={p} onSaved={() => setRefresh(n => n + 1)} />)}</div>
         : <p className="blade-note">Aucune demande en attente. Tu reçois un email dès qu’une personne demande un accès prestataire depuis « Devenir pro ».</p>}
     </Section>}
-    <Tabs options={['Prestataires', 'Clients', 'Abonnements']} value={tab} onChange={setTab}/>
-    {tab === 'Abonnements' ? <SubscriptionsTab /> : loading ? <p role="status" className="blade-note">Chargement…</p> : error ? <p role="alert" className="blade-form-error">Impossible de charger : {error}</p> : !data ? null : tab === 'Prestataires'
+    <Tabs options={['Prestataires', 'Profils incomplets', 'Clients', 'Abonnements']} value={tab} onChange={setTab}/>
+    {tab === 'Profils incomplets' ? <IncompleteProfiles /> :
+    tab === 'Abonnements' ? <SubscriptionsTab /> : loading ? <p role="status" className="blade-note">Chargement…</p> : error ? <p role="alert" className="blade-form-error">Impossible de charger : {error}</p> : !data ? null : tab === 'Prestataires'
       ? <Section title={`Prestataires (${data.providers.length})`} action={pending ? <span className="blade-pill">{pending} à valider</span> : undefined}>
           {data.providers.length ? <div className="blade-provider-list">{data.providers.map(p => <ProviderRow key={p.id} p={p} onSaved={() => setRefresh(n => n + 1)}/>)}</div> : <EmptyState title="Aucun prestataire" compact/>}
         </Section>

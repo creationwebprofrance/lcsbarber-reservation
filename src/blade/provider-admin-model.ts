@@ -1,6 +1,14 @@
 // Pure rules for BLADE provider accounts, superadmin options and deposit links.
 // The database enforces the same rules; these mirror them for instant feedback.
 export type ProviderStatus = 'pending' | 'active' | 'suspended';
+
+/** Sept jours de 24 h, même au changement d’heure. Le serveur tranche à l’envoi. */
+export function reminderCooldown(lastSent: string | null, now = Date.now()): string | null {
+  if (!lastSent) return null;
+  const days = Math.max(0, Math.floor((now - Date.parse(lastSent)) / 86_400_000));
+  if (days >= 7) return null;
+  return days ? `Relancé il y a ${days} j` : 'Relancé il y a moins de 24 h';
+}
 export type ProviderAccount = {
   id: string; status: ProviderStatus; display_name: string | null; email: string | null;
   opt_payment_links: boolean; opt_auto_emails: boolean; opt_searchable: boolean;

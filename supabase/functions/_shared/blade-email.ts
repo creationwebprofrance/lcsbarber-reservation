@@ -77,7 +77,7 @@ export function htmlToText(html: string) {
     .split('\n').map(l => l.replace(/[ \t]+/g, ' ').trim()).filter((l, i, a) => l || (i > 0 && a[i - 1])).join('\n').trim();
 }
 
-export async function sendEmail(to: string[], subject: string, html: string, idempotencyKey?: string, replyTo?: string, extraHeaders?: Record<string, string>): Promise<boolean> {
+export async function sendEmail(to: string[], subject: string, html: string, idempotencyKey?: string, replyTo?: string, extraHeaders?: Record<string, string>, throwOnUncertain = false): Promise<boolean> {
   const key = Deno.env.get('RESEND_API_KEY');
   const recipients = [...new Set(to.filter(Boolean).map(e => e.toLowerCase()))];
   if (!key || !recipients.length) return false;
@@ -88,6 +88,9 @@ export async function sendEmail(to: string[], subject: string, html: string, ide
     body: JSON.stringify({ from: BLADE_SENDER, to: recipients, subject: subject.slice(0, 150), html, text: htmlToText(html), ...(replyTo ? { reply_to: replyTo } : {}), ...(extraHeaders ? { headers: extraHeaders } : {}),
       ...(html.includes(`cid:${BLADE_LOGO_CID}`) ? { attachments: [{ filename: 'blade-logo.png', content: BLADE_LOGO_PNG_BASE64, content_id: BLADE_LOGO_CID }] } : {}) }),
   }).catch(() => null);
+  if (throwOnUncertain && (!r || r.status >= 500 || r.status === 408 || r.status === 409)) {
+    throw new Error('Envoi non confirmé');
+  }
   if (!r?.ok) { console.error('Resend failed', r?.status); return false; }
   return true;
 }
