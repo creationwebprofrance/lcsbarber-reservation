@@ -7,7 +7,7 @@ import { Plus, Minus, LocateFixed } from 'lucide-react';
 import { geocodeProviderCity } from './data';
 import { logoPinHtml } from './customization-model';
 import { BrandLogo } from './brand';
-import { groupMarkers, markerLocation, profileBadge, unplacedProviders, type PublicProvider } from './discovery-model';
+import { framingPoints, groupMarkers, markerLocation, profileBadge, unplacedProviders, type PublicProvider } from './discovery-model';
 
 type Pin = { provider: PublicProvider; point: L.LatLngLiteral; approximate: boolean };
 const noLogos: Record<string, string> = {};
@@ -59,7 +59,7 @@ export function OpenMap({ providers, logos = noLogos }: { providers: PublicProvi
   }, [uniqueProviders]);
 
   const recenter = () => {
-    if (pins?.length) mapRef.current?.fitBounds(pins.map(({ point }): L.LatLngTuple => [point.lat, point.lng]), { padding: [45, 80], maxZoom: 13 });
+    if (pins?.length) mapRef.current?.fitBounds(framingPoints(pins.map(({ point }) => point)).map(({ lat, lng }): L.LatLngTuple => [lat, lng]), { padding: [45, 80], maxZoom: 13 });
   };
   useEffect(recenter, [pins]);
 

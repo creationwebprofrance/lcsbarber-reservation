@@ -13,6 +13,16 @@ export function filterProviders(rows: PublicProvider[], trade: Trade | null, mod
   return { hasTrade: matching.length > 0, results: matching.filter(p => mode === 'deplacement' ? p.home : p.near) };
 }
 
+// La carte montre tous les pros du métier choisi, quel que soit le lieu de prestation.
+export const mapProviders = (rows: PublicProvider[], trade: Trade | null) => rows.filter(p => matchesTrade(p.trades, trade));
+
+// Cadrage : l'Île-de-France d'abord ; les pros placés ailleurs restent sur la carte, hors du cadre initial.
+const IDF = { south: 48.1, north: 49.25, west: 1.4, east: 3.6 };
+export function framingPoints<T extends { lat: number; lng: number }>(points: T[]) {
+  const inside = points.filter(({ lat, lng }) => lat >= IDF.south && lat <= IDF.north && lng >= IDF.west && lng <= IDF.east);
+  return inside.length ? inside : points;
+}
+
 export const profileBadge = (complete?: boolean) => complete === false ? 'Profil incomplet' : null;
 
 export function unplacedProviders(providers: PublicProvider[], placed: Set<string>) {

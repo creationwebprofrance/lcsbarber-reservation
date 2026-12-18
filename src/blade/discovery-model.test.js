@@ -1,5 +1,5 @@
 import { expect, test } from 'bun:test';
-import { canBook, filterProviders, groupMarkers, markerLocation, profileBadge, unplacedProviders } from './discovery-model';
+import { canBook, framingPoints, mapProviders, filterProviders, groupMarkers, markerLocation, profileBadge, unplacedProviders } from './discovery-model';
 
 test('les deux logos de Louvres se regroupent puis se séparent au zoom', () => {
   const lcs = { x: 100, y: 120 }, jj = { x: 103, y: 118 };
@@ -63,4 +63,15 @@ test('un profil incomplet requiert une prestation tarifée et respecte le refus 
   expect(canBook({ ...page, bookable: false })).toBe(false);
   expect(canBook({ ...page, services: [] })).toBe(false);
   expect(canBook({ ...page, services: [{ price: 0 }, { price: null }] })).toBe(false);
+});
+
+test('la carte montre les pros du métier quel que soit le lieu de prestation', () => {
+  const rows = [{ provider_id: 'a', home: true, near: false, trades: [] }, { provider_id: 'b', home: false, near: true, trades: [] }];
+  expect(mapProviders(rows, null).map(p => p.provider_id)).toEqual(['a', 'b']);
+});
+
+test('le cadrage privilégie les pros en Île-de-France', () => {
+  const louvres = { lat: 49.04, lng: 2.5 }, manche = { lat: 49.6, lng: -1.5 };
+  expect(framingPoints([louvres, manche])).toEqual([louvres]);
+  expect(framingPoints([manche])).toEqual([manche]);
 });

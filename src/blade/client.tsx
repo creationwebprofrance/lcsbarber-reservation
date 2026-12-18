@@ -4,7 +4,7 @@ import { LiveServices, LiveReviews, LiveAvailability, LiveProCard, LiveMyBooking
 import { Link, useSearchParams } from 'react-router-dom';
 import { MyTripLinks } from './trip';
 import { SalonsNearby } from './salon';
-import { filterProviders } from './discovery-model';
+import { filterProviders, mapProviders } from './discovery-model';
 import { SALONS_VISIBLE, searchMode } from './model';
 import { useMediaUrls, usePublicPage } from './customization-data';
 import { usePublicProviders, useSession } from './data';
@@ -37,8 +37,8 @@ export function ClientSearch() {
         : providers.error ? <p className="blade-note blade-error" role="alert">Impossible de charger les professionnels. Réessaie dans un instant.</p>
         : !providers.data?.length ? <EmptyState compact title="Aucun professionnel disponible pour le moment"/>
         : wanted && !hasTrade ? <EmptyState compact icon="scissors" title={NO_TRADE_RESULT[wanted]} description="De nouveaux professionnels rejoignent BLADE régulièrement." action={<BladeButton onClick={()=>setCategory('Tous')}>Voir tous les pros</BladeButton>}/>
-        : !results.length ? <EmptyState compact icon="pin" title={requested === 'deplacement' ? 'Aucun professionnel ne se déplace chez toi' : 'Aucun professionnel ne reçoit sur place'} action={<BladeButton onClick={() => setMode(otherPlace)}>Rechercher « {placeLabel(otherPlace)} »</BladeButton>}/>
-        : view === 'Carte' ? <LocalMap providers={results} logos={logos}/>
+        : view !== 'Carte' && !results.length ? <EmptyState compact icon="pin" title={requested === 'deplacement' ? 'Aucun professionnel ne se déplace chez toi' : 'Aucun professionnel ne reçoit sur place'} action={<BladeButton onClick={() => setMode(otherPlace)}>Rechercher « {placeLabel(otherPlace)} »</BladeButton>}/>
+        : view === 'Carte' ? <LocalMap providers={mapProviders(providers.data, wanted)} logos={logos}/>
         : <section className="blade-nearby" aria-label="Professionnels à proximité">
           <div className="blade-nearby-filters"><LocalField label="Disponibilité" kind="date"/><LocalField label="Zone d’intervention" options={['Autour de toi']}/></div>
           <p className="blade-nearby-mode"><Icon name={mode==='Chez vous'?'home':'pin'} size={16}/>{mode==='Chez vous'?'Professionnels qui se déplacent chez toi':'Professionnels près de toi'}</p>
