@@ -56,15 +56,20 @@ Deno.serve(async req => {
       if (error || !reservation) return res({ error: 'Relance indisponible' }, 503);
       if (reservation.reason) return res({ email_sent: false, reason: reservation.reason });
 
-      const title = 'Ton profil BLADE n’est pas encore complet';
+      // Message sobre et personnel (pas de logo, de bouton ni de mise en page de newsletter) :
+      // ce sont ces éléments qui font classer un e-mail dans « Promotions » chez Gmail.
       const steps = missingProfileSteps(reservation.missing);
-      const items = steps.map((st, i) => `<li style="margin:0 0 14px"><strong>${i + 1}. ${esc(st.title)}</strong><br>${esc(st.why)}<br><a href="${BLADE_SITE}${st.path}">${esc(st.action)}</a></li>`).join('');
-      const html = layout(title,
-        `<p>Bonjour,</p>
-        <p>Ton profil BLADE est en ligne, mais il est encore incomplet : les clients voient la mention <strong>« Profil incomplet »</strong> sur ta fiche. Voici ${steps.length > 1 ? `les ${steps.length} points` : 'le point'} qu’il te reste à compléter :</p>
-        <ul style="padding-left:0;list-style:none">${items}</ul>
-        <p>Une fois ${steps.length > 1 ? 'ces points complétés' : 'ce point complété'}, la mention disparaît automatiquement.</p>`,
-        { label: 'Compléter mon profil', url: `${BLADE_SITE}/pro` }, `${BLADE_SITE}/pro/profil`);
+      const name = ((await providerOf({ id: input.provider_id }))?.display_name ?? '').trim().slice(0, 60);
+      const title = steps.length > 1 ? `Ton profil BLADE : ${steps.length} points à compléter` : 'Ton profil BLADE : un point à compléter';
+      const items = steps.map((st, i) => `<p style="margin:0 0 12px">${i + 1}. <b>${esc(st.title)}</b><br>${esc(st.why)}<br>${esc(st.action)} : <a href="${BLADE_SITE}${st.path}">${BLADE_SITE.replace('https://', '')}${st.path}</a></p>`).join('');
+      const html = `<!doctype html><html><body style="font-family:Arial,Helvetica,sans-serif;font-size:15px;line-height:1.55;color:#222">
+<p>Bonjour${name ? ' ' + esc(name) : ''},</p>
+<p>Ton profil BLADE est en ligne, mais il n’est pas encore complet : les clients voient la mention « Profil incomplet » sur ta fiche. Voici ${steps.length > 1 ? `les ${steps.length} points` : 'le point'} qu’il te reste à faire :</p>
+${items}
+<p>Une fois ${steps.length > 1 ? 'ces points faits' : 'ce point fait'}, la mention disparaît toute seule.</p>
+<p>À bientôt,<br>L’équipe BLADE</p>
+<p style="font-size:12px;color:#777">Tu reçois ce message parce que tu as un compte professionnel BLADE. <a href="${BLADE_SITE}/pro/profil" style="color:#777">Ne plus recevoir ces rappels</a></p>
+</body></html>`;
       // Une réponse incertaine laisse la réservation bloquée pour éviter un doublon.
       const sent = await sendEmail([reservation.email], title, html, `blade-profile-${reservation.id}`, undefined, undefined, true);
       const result = await db.rpc('blade_finish_profile_reminder', { p_id: reservation.id, p_sent: sent });

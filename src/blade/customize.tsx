@@ -118,7 +118,7 @@ function CustomizeBody({ providerId }: { providerId: string }) {
           <MediaPicker label="Photo de couverture" url={draft.cover_path ? urls[draft.cover_path] : undefined} busy={busy === 'cover'} onPick={f => upload(f, 'cover')} onRemove={() => set({ cover_path: null })}/>
         </div>
         {draft.logo_path && urls[draft.logo_path] && <LogoTuner url={urls[draft.logo_path]} name={name} value={draft.logo_style} onChange={logo_style => set({ logo_style })}/>}
-        <p className="blade-note">Photos : JPEG, PNG ou WebP, 5 Mo maximum. Vidéos (galerie) : MP4, WebM ou MOV, 50 Mo maximum.</p>
+        <p className="blade-note">Photos : JPEG, PNG ou WebP, 25 Mo maximum, allégées automatiquement à l’envoi. Vidéos (galerie) : MP4, WebM ou MOV, 50 Mo maximum.</p>
       </Section>
       <Section title="Présentation">
         <div className="blade-fields">

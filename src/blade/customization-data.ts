@@ -84,10 +84,17 @@ export function useMyModes(providerId: string | null) {
   return { modes: allowedModes(mode), isLcs: !!current?.isLcs, saveMyPage };
 }
 
+import { compressImage } from '@/lib/compress-image';
+
 export const MEDIA_BUCKET = 'blade-provider-media';
 const MEDIA_TYPES: Record<string, string> = { 'image/jpeg': 'jpg', 'image/png': 'png', 'image/webp': 'webp' };
 const VIDEO_TYPES: Record<string, string> = { 'video/mp4': 'mp4', 'video/webm': 'webm', 'video/quicktime': 'mov' };
 export async function uploadMedia(providerId: string, file: File, kind: 'logo' | 'cover' | 'gallery'): Promise<string> {
+  // Photos compressées dans le navigateur (au plus 2000 px, WebP) pour économiser le stockage.
+  if (MEDIA_TYPES[file.type]) {
+    if (file.size > 25 * 1024 * 1024) throw new Error('Photo trop lourde (25 Mo maximum).');
+    file = await compressImage(file, kind);
+  }
   const video = kind === 'gallery' ? VIDEO_TYPES[file.type] : undefined;
   const ext = MEDIA_TYPES[file.type] ?? video;
   if (!ext) throw new Error(kind === 'gallery' ? 'Format non accepté : JPEG, PNG, WebP, MP4, WebM ou MOV.' : 'Format non accepté : JPEG, PNG ou WebP.');
