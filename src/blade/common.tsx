@@ -3,10 +3,11 @@ import { Link, NavLink, Navigate, Outlet, useLocation } from 'react-router-dom';
 import { ShoppingBag, Search, CalendarDays, MessageSquare, UserRound, House, UsersRound, ChartNoAxesColumnIncreasing, MapPin, Car, Bell, Scissors, Coins, CreditCard, MoreHorizontal, ChevronDown, ChevronRight, ArrowRight, X, Plus, SlidersHorizontal, ArrowLeft, LoaderCircle, CircleAlert, Check, Menu, Image, Calculator, Settings, Gift, Palette, type LucideIcon, Star } from 'lucide-react';
 import { Button, type ButtonProps } from '@/components/ui/button';
 import { SLOT_REQUESTS_ACTIVE } from './request-model';
-import { signOutToHome, useSession, isoDate, useProviderData, useSlotRequests } from './data';
+import { usePublicProviders, signOutToHome, useSession, isoDate, useProviderData, useSlotRequests } from './data';
 import { useMyModes } from './customization-data';
 import { proAccess } from './provider-admin-model';
 import { clientLinks, openRequests, pendingCount, proNav, proNavFor, proSecondaryLinks, type ProNavItem, monthCells, validateLocalValue } from './model';
+import type { PublicProvider } from './discovery-model';
 import { OpenMap } from './OpenMap';
 import { PreferenceControls, useBladePreferences } from './preferences';
 import type { TextKey } from './translations';
@@ -125,7 +126,15 @@ export function LocalField({ label, kind = 'text', options, hint }: Field) { con
 export function LocalForm({ fields, action = 'Enregistrer', children }: { fields: Field[]; action?: string; children?: ReactNode }) { return <form className="blade-local-form" onSubmit={e=>e.preventDefault()}><div className="blade-fields">{fields.map(f => <div key={f.label} className={f.full ? 'blade-field-full' : ''}><LocalField {...f} /></div>)}</div>{children}<DisabledAction icon="user" reason="Enregistrement indisponible dans cette phase.">{action}</DisabledAction></form>; }
 export function Tabs({ options, value, onChange }: { options: string[]; value: string; onChange: (value: string)=>void }) { return <div className="blade-tabs" role="group" aria-label="Vue">{options.map(o => <BladeButton key={o} className={value === o ? 'active' : ''} aria-pressed={value === o} onClick={()=>onChange(o)}>{o}</BladeButton>)}</div>; }
 export function SearchField({ label = 'Rechercher', placeholder = 'Rechercher', defaultValue }: { label?: string; placeholder?: string; defaultValue?: string }) { return <label className="blade-search"><Search size={18}/><input aria-label={label} placeholder={placeholder} type="search" defaultValue={defaultValue} /></label>; }
-export function LocalMap({ mode }: { mode?: 'domicile' | 'deplacement' }) { return <OpenMap mode={mode} />; }
+function PublicMap() {
+  const state = usePublicProviders();
+  if (state.loading) return <p role="status">Chargement…</p>;
+  if (state.error) return <p role="alert">Carte indisponible.</p>;
+  return <OpenMap providers={state.data ?? []} />;
+}
+export function LocalMap({ providers, logos }: { providers?: PublicProvider[]; logos?: Record<string, string> }) {
+  return providers ? <OpenMap providers={providers} logos={logos} /> : <PublicMap />;
+}
 export function KeyValues({ labels }: { labels: string[] }) { return <dl className="blade-key-values">{labels.map(label => <div key={label}><dt>{label}</dt><dd>—</dd></div>)}</dl>; }
 export function Calendar({ pro = false, view = 'Mois' }: { pro?: boolean; view?: string }) {
   const [date, setDate] = useState(()=>new Date()); const today = new Date(); const label = date.toLocaleDateString('fr-FR',{month:'long',year:'numeric'}); const days = ['Lun','Mar','Mer','Jeu','Ven','Sam','Dim'];

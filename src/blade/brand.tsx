@@ -4,6 +4,7 @@ import { Link } from 'react-router-dom';
 import { Star } from 'lucide-react';
 import { BladeButton, EmptyState, Section, ArrowRight } from './common';
 import { VerifiedBadge } from './plan';
+import { canBook, profileBadge } from './discovery-model';
 import { fmtPrice } from './data';
 import { FONTS, brandVars, cleanLogoStyle, isVideoPath, layoutOf, logoStyleVars, shownAddress, widgetsOf, type FontKey, type LogoStyle, type Widget } from './customization-model';
 import { pageOf, useMediaUrls, type OpeningHour, type PageSettings, type PublicPage } from './customization-data';
@@ -63,6 +64,9 @@ function LogoIntro({ url, name, logoStyle }: { url?: string; name: string; logoS
 
 export function ProviderProfileView({ data, preview = false, intro = !preview, layout: layoutOverride }: { data: PublicPage; preview?: boolean; intro?: boolean; layout?: string }) {
   const page = pageOf(data);
+  const bookable = canBook(data);
+  const badge = profileBadge(data.complete);
+  const banner = badge && <p className="blade-checklist-banner" role="status"><strong>{badge}</strong> — Ce professionnel n’a pas encore terminé son profil.{!bookable && ' Aucune prestation avec tarif n’est disponible pour le moment.'}</p>;
   const widgets = widgetsOf(page);
   const urls = useMediaUrls([page.logo_path, page.cover_path, ...page.gallery_paths]);
   const book = `/blade/client/reserver?pro=${data.provider_id}`;
@@ -82,7 +86,7 @@ export function ProviderProfileView({ data, preview = false, intro = !preview, l
         {page.instagram && <a href={`https://instagram.com/${page.instagram}`} target="_blank" rel="noopener noreferrer">Instagram @{page.instagram}</a>}
         {page.tiktok && <a href={`https://www.tiktok.com/@${page.tiktok}`} target="_blank" rel="noopener noreferrer">TikTok @{page.tiktok}</a>}
       </p></Section> : null;
-      case 'services': return <Section title={t('Prestations')}>{data.services.length ? <ServiceGroups data={data}>{list => <div className="blade-provider-list">{list.map(s => <article key={s.id}><div><h3>{s.name}</h3>{s.description && <p>{s.description}</p>}<small>{s.duration_minutes} min</small></div><strong>{fmtPrice(s.price)}</strong>{!preview && <BladeButton asChild variant="default"><Link to={`${book}&prestation=${s.id}`}>Réserver</Link></BladeButton>}</article>)}</div>}</ServiceGroups> : <EmptyState icon="scissors" title="Aucune prestation en ligne" compact />}</Section>;
+      case 'services': return <Section title={t('Prestations')}>{data.services.length ? <ServiceGroups data={data}>{list => <div className="blade-provider-list">{list.map(s => <article key={s.id}><div><h3>{s.name}</h3>{s.description && <p>{s.description}</p>}<small>{s.duration_minutes} min</small></div><strong>{fmtPrice(s.price)}</strong>{bookable && !preview && <BladeButton asChild variant="default"><Link to={`${book}&prestation=${s.id}`}>Réserver</Link></BladeButton>}</article>)}</div>}</ServiceGroups> : <EmptyState icon="scissors" title="Aucune prestation en ligne" compact />}</Section>;
       case 'gallery': return page.gallery_paths.length ? <Section title={t('Galerie')}><div className="blade-gallery-grid">{gallery.map(p => <figure key={p}>{isVideoPath(p) ? <video src={urls[p]} muted loop playsInline autoPlay controls preload="metadata" aria-label={`Vidéo de ${data.name}`} /> : <img src={urls[p]} alt={`Réalisation de ${data.name}`} loading="lazy" />}</figure>)}</div></Section> : null;
       case 'reviews': return <Section title={t('Avis clients')}>{data.reviews.length ? <ul className="blade-live-reviews">{data.reviews.map(r => <li key={r.id}><div><strong>{r.client_name}</strong><span aria-label={`${r.rating} sur 5`}><Stars value={r.rating} /></span></div>{r.comment && <p>{r.comment}</p>}<small>{new Date(r.created_at).toLocaleDateString('fr-FR')}</small></li>)}</ul> : <EmptyState icon="message" title="Pas encore d’avis" compact />}</Section>;
       case 'hours': return data.hours.length ? <Section title={t('Horaires')}><Hours hours={data.hours} /></Section> : null;
@@ -90,7 +94,7 @@ export function ProviderProfileView({ data, preview = false, intro = !preview, l
         {modes.includes('domicile') && <div><dt>Sur place</dt><dd>{place || page.city || 'Adresse communiquée à la réservation'}</dd></div>}
         {modes.includes('deplacement') && <div><dt>À domicile</dt><dd>{data.name} se déplace chez toi{page.city ? ` · autour de ${page.city}` : ''}</dd></div>}
       </dl>{(place || page.city) && <p><a className="blade-text-link" href={`https://www.openstreetmap.org/search?query=${encodeURIComponent(place || page.city || '')}`} target="_blank" rel="noopener noreferrer">Voir sur la carte <ArrowRight size={16} /></a></p>}</Section>;
-      case 'booking': return <div className="blade-widget-cta"><div><strong>{w.title || `Réserve avec ${data.name}`}</strong><span>En ligne, en quelques secondes.</span></div>{preview ? <BladeButton variant="default">Réserver</BladeButton> : <BladeButton asChild variant="default"><Link to={book}>Réserver</Link></BladeButton>}</div>;
+      case 'booking': return !bookable ? null : <div className="blade-widget-cta"><div><strong>{w.title || `Réserve avec ${data.name}`}</strong><span>En ligne, en quelques secondes.</span></div>{preview ? <BladeButton variant="default">Réserver</BladeButton> : <BladeButton asChild variant="default"><Link to={book}>Réserver</Link></BladeButton>}</div>;
       case 'text': return w.text ? <Section title={w.title || 'Bon à savoir'}><p className="blade-widget-text">{w.text}</p></Section> : null;
       default: return null;
     }
@@ -101,19 +105,21 @@ export function ProviderProfileView({ data, preview = false, intro = !preview, l
     const ctx: LayoutCtx = { data, page, widgets, urls, gallery, logoUrl, avg, place, modes, book, preview, render };
     return <BrandScope accent={page.accent_color} font={page.font_key} className={`blade-layout blade-layout-${layout}`}>
       {intro && logoReady && <LogoIntro url={logoUrl} name={data.name} logoStyle={page.logo_style} />}
+      {banner}
       {layout === 'agenda' ? <AgendaLayout {...ctx} /> : layout === 'vitrine' ? <VitrineLayout {...ctx} /> : <SalonLayout {...ctx} />}
     </BrandScope>;
   }
 
   return <BrandScope accent={page.accent_color} font={page.font_key}>
     {intro && logoReady && <LogoIntro url={logoUrl} name={data.name} logoStyle={page.logo_style} />}
+    {banner}
     <header className={`blade-brand-hero ${intro ? 'has-intro' : ''}`}>
       <div className="blade-brand-cover">{page.cover_path && urls[page.cover_path] && <img src={urls[page.cover_path]} alt="" />}</div>
       <div className="blade-brand-identity">
         <BrandLogo url={logoUrl} name={data.name} logoStyle={page.logo_style} />
         <div><p className="blade-eyebrow">Professionnel</p><h1>{data.name}</h1>{data.is_premium && <VerifiedBadge/>}{page.city && <p>{page.city}</p>}
           {avg !== null && <span className="blade-rating" aria-label={`Note ${avg.toFixed(1)} sur 5`}><strong>{avg.toFixed(1).replace('.', ',')}</strong><Stars value={avg} /></span>}</div>
-        {!preview && <BladeButton asChild variant="default"><Link to={book}>Réserver</Link></BladeButton>}
+        {bookable && !preview && <BladeButton asChild variant="default"><Link to={book}>Réserver</Link></BladeButton>}
       </div>
     </header>
     <div className="blade-widgets">
@@ -133,6 +139,7 @@ const fmtAvg = (avg: number) => avg.toFixed(1).replace('.', ',');
 const LAYOUT_SECTION_TITLES: Partial<Record<Widget['type'], string>> = { gallery: 'Réalisations', reviews: 'Avis clients', hours: 'Horaires', map: 'Adresse et zone' };
 
 function BookLink({ c, to, children, className }: { c: LayoutCtx; to?: string; children: ReactNode; className?: string }) {
+  if (!canBook(c.data)) return null;
   return c.preview ? <BladeButton variant="default" className={className}>{children}</BladeButton>
     : <BladeButton asChild variant="default" className={className}><Link to={to ?? c.book}>{children}</Link></BladeButton>;
 }
@@ -171,7 +178,7 @@ function AgendaLayout(c: LayoutCtx) {
       {page.bio && <p className="blade-brand-bio">{page.bio}</p>}
       {(page.instagram || page.tiktok) && c.render({ id: 'social', type: 'social', size: 'full' })}
     </aside>
-    <section className="blade-la-flow" aria-label={`Réserver avec ${data.name}`}>
+    {canBook(data) && <section className="blade-la-flow" aria-label={`Réserver avec ${data.name}`}>
       <div className={`blade-la-step ${service ? 'is-done' : ''}`}>
         <h2><span className="blade-la-num">1</span>Choisis ta prestation</h2>
         {data.services.length ? <ServiceGroups data={data}>{list => <div className="blade-la-services" role="group" aria-label="Prestations">
@@ -189,7 +196,7 @@ function AgendaLayout(c: LayoutCtx) {
         </div>
         <p className="blade-note">{c.modes.length === 1 ? 'Choisis ensuite la date et l’heure.' : 'Choisis ensuite le lieu, la date et l’heure.'}</p>
       </div>
-    </section>
+    </section>}
     {more.length > 0 && <div className="blade-la-more">
       {more.map(w => { const node = c.render(w); return node ? <details key={w.id} className="blade-la-fold"><summary>{w.title || (w.type === 'text' ? 'Bon à savoir' : LAYOUT_SECTION_TITLES[w.type] ?? 'Infos')}</summary>{node}</details> : null; })}
     </div>}
@@ -223,7 +230,7 @@ function VitrineLayout(c: LayoutCtx) {
       </article>; })}
     </div>}</ServiceGroups> : <EmptyState icon="scissors" title="Aucune prestation en ligne" compact />}</Section>
     <div className="blade-lv-rest">{rest.map(w => { const node = c.render(w); return node ? <div key={w.id}>{node}</div> : null; })}</div>
-    {!c.preview && <div className="blade-lv-sticky"><span><strong>{data.name}</strong>{from !== null && <small>Dès {fmtPrice(from)}{c.avg !== null ? ` · ${fmtAvg(c.avg)} ★` : ''}</small>}</span><BookLink c={c}>Réserver</BookLink></div>}
+    {canBook(data) && !c.preview && <div className="blade-lv-sticky"><span><strong>{data.name}</strong>{from !== null && <small>Dès {fmtPrice(from)}{c.avg !== null ? ` · ${fmtAvg(c.avg)} ★` : ''}</small>}</span><BookLink c={c}>Réserver</BookLink></div>}
   </div>;
 }
 
@@ -248,14 +255,14 @@ function SalonLayout(c: LayoutCtx) {
           {list.map(s => <div key={s.id} className="blade-ls-service">
             <span><strong>{s.name}</strong>{s.description && <small>{s.description}</small>}</span>
             <span className="blade-la-dur">{s.duration_minutes} min</span><strong className="blade-la-price">{fmtPrice(s.price)}</strong>
-            {c.preview ? <BladeButton>Choisir</BladeButton> : <BladeButton asChild><Link to={`${c.book}&prestation=${s.id}`}>Choisir</Link></BladeButton>}
+            {!canBook(data) ? null : c.preview ? <BladeButton>Choisir</BladeButton> : <BladeButton asChild><Link to={`${c.book}&prestation=${s.id}`}>Choisir</Link></BladeButton>}
           </div>)}
         </div>}</ServiceGroups> : <EmptyState icon="scissors" title="Aucune prestation en ligne" compact />}</section>
         {showReviews && <section id="avis">{c.render({ id: 'reviews', type: 'reviews', size: 'full' })}</section>}
         {extra.length > 0 && <section id="a-propos">{extra.map(w => { const node = c.render(w); return node ? <div key={w.id}>{node}</div> : null; })}</section>}
       </div>
       <aside className="blade-ls-side">
-        <div className="blade-ls-box"><strong>Réserver avec {data.name}</strong>{range && <p>{range}</p>}<BookLink c={c} className="blade-ls-book">Prendre rendez-vous</BookLink></div>
+        {canBook(data) && <div className="blade-ls-box"><strong>Réserver avec {data.name}</strong>{range && <p>{range}</p>}<BookLink c={c} className="blade-ls-book">Prendre rendez-vous</BookLink></div>}
         <div className="blade-ls-box"><strong>Adresse et zone</strong><dl className="blade-key-values"><PlaceFacts c={c} /></dl>
           {address && <a className="blade-text-link" href={`https://www.openstreetmap.org/search?query=${encodeURIComponent(address)}`} target="_blank" rel="noopener noreferrer">Voir sur la carte <ArrowRight size={16} /></a>}</div>
         {data.hours.length > 0 && <div className="blade-ls-box"><strong>Horaires</strong><Hours hours={data.hours} /></div>}

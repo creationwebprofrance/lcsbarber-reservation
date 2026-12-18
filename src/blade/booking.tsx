@@ -12,6 +12,7 @@ import { RequestSlot } from './requests';
 import { DepositButton } from './live';
 import { pageOf, useMediaUrls, usePublicPage, type PublicPage } from './customization-data';
 import { BrandLogo, BrandScope, ServiceGroups } from './brand';
+import { canBook } from './discovery-model';
 import { heroTradeOf } from './trades-model';
 
 const STEP_LABEL: Record<StepKey, string> = { service: 'Prestation', place: 'Lieu', date: 'Date', time: 'Horaire', recap: 'Récapitulatif' };
@@ -26,6 +27,7 @@ export function Reserve() {
   if (!session) return <><PageHeading title="Réserver" description="Choisis ta prestation et ton créneau."/><EmptyState title="Connexion requise" description="Connecte-toi pour réserver un rendez-vous." action={<BladeButton asChild variant="default"><Link to={`/blade/connexion?espace=client&next=${encodeURIComponent(`/blade/client/reserver?pro=${pro}${params.get('prestation') ? `&prestation=${params.get('prestation')}` : ''}`)}`}>Se connecter</Link></BladeButton>}/></>;
   if (page.loading) return <p role="status">Chargement…</p>;
   if (!page.data) return <><PageHeading title="Réserver"/><EmptyState icon="user" title="Professionnel introuvable" description="Ce professionnel ne prend pas de rendez-vous en ligne pour le moment." action={<BladeButton asChild><Link to="/blade/client">Rechercher un professionnel</Link></BladeButton>}/></>;
+  if (!canBook(page.data)) return <EmptyState icon="scissors" title="Profil incomplet" description="Ce professionnel ne propose pas encore de prestation avec un tarif." action={<BladeButton asChild><Link to={`/blade/profil/${page.data.provider_id}`}>Voir le profil</Link></BladeButton>}/>;
   return <BookingFlow key={page.data.provider_id} data={page.data} initialService={params.get('prestation')}/>;
 }
 

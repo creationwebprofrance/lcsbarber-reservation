@@ -1,6 +1,6 @@
 // Profil pro obligatoire : tant que le logo, la présentation, une prestation et 5 réalisations
 // (photos ou vidéos de la galerie) manquent, le pro ne voit que les pages utiles pour les remplir.
-// La règle est vérifiée côté serveur (blade_profile_checklist), qui masque aussi le pro de la recherche.
+// La règle est vérifiée côté serveur (blade_profile_checklist) pour l’accès à l’espace pro.
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { Check, Circle } from 'lucide-react';
@@ -33,7 +33,7 @@ export function ProfileChecklistScreen({ c }: { c: ProfileChecklist }) {
   ];
   const left = items.filter(i => !i.done).length;
   return <div className="blade-checklist">
-    <PageHeading title="Complète ton profil" description={`Encore ${left} étape${left > 1 ? 's' : ''} avant d’apparaître dans la recherche BLADE et d’accéder à tout ton espace pro.`}/>
+    <PageHeading title="Complète ton profil" description={`Encore ${left} étape${left > 1 ? 's' : ''} avant d’accéder à tout ton espace pro.`}/>
     <ol className="blade-checklist-list">
       {items.map(i => <li key={i.title} className={i.done ? 'done' : ''}>
         <span className="blade-checklist-mark" aria-hidden="true">{i.done ? <Check size={18}/> : <Circle size={18}/>}</span>

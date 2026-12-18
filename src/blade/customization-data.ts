@@ -35,7 +35,7 @@ export const DEFAULT_PAGE: PageSettings = {
   sections: ALL_SECTIONS, gallery_paths: [], booking_modes: 'both', step_order: 'service', welcome_message: null, booking_rules: null, custom_questions: [], widgets: null, logo_style: null, layout: 'classique',
 };
 export type OpeningHour = { day_of_week: number; start_time: string; end_time: string; mode: string };
-export type PublicPage = { provider_id: string; name: string; is_lcs: boolean; is_premium?: boolean; layout_locked?: boolean; page: Partial<PageSettings> | null; trades?: string[]; services: Service[]; categories?: import('./service-categories-model').ServiceCategory[]; reviews: Review[]; hours: OpeningHour[] };
+export type PublicPage = { complete?: boolean; bookable?: boolean; provider_id: string; name: string; is_lcs: boolean; is_premium?: boolean; layout_locked?: boolean; page: Partial<PageSettings> | null; trades?: string[]; services: Service[]; categories?: import('./service-categories-model').ServiceCategory[]; reviews: Review[]; hours: OpeningHour[] };
 export const pageOf = (p: PublicPage): PageSettings => ({ ...DEFAULT_PAGE, ...(p.page ?? {}) } as PageSettings);
 
 /** Public profile + booking settings of an active provider (null id = LCS Barber). */
@@ -49,7 +49,12 @@ async function withBladeReviews(page: PublicPage | null): Promise<PublicPage | n
   const extra = rows.map((r, i) => ({ id: `blade-${i}-${r.submitted_at}`, client_name: r.first_name, rating: r.rating, comment: r.comment, created_at: r.submitted_at }));
   return { ...page, reviews: [...extra, ...(page.reviews ?? [])].sort((a, b) => b.created_at.localeCompare(a.created_at)) };
 }
-export const usePublicPage = (providerId: string | null, refresh = 0) => useAsync(async () => withBladeReviews(await rpc<PublicPage | null>('blade_public_page', { p_provider: providerId })), [providerId, refresh]);
+export const usePublicPage = (providerId: string | null, refresh = 0) => useAsync(async () => {
+  const page = await rpc<PublicPage | null>('blade_public_page', { p_provider: providerId });
+  // Le propriétaire reçoit aussi ses prestations sans tarif pour l’éditeur, jamais pour réserver.
+  if (page?.complete === false) page.services = page.services.filter(s => s.price > 0);
+  return withBladeReviews(page);
+}, [providerId, refresh]);
 // Seuls les formulaires du propriétaire doivent recharger une adresse masquée.
 export const useEditablePage = (providerId: string | null, refresh = 0) => useAsync(async () => {
   if (!providerId) return null;

@@ -4,12 +4,12 @@ import { supabase } from '@/integrations/supabase/client';
 import { Link } from 'react-router-dom';
 import { LoaderCircle, Star } from 'lucide-react';
 import { EmptyState, Icon, BladeButton, Tabs } from './common';
-import { allowedModes, type Mode } from '../../supabase/functions/_shared/blade-booking-rules';
+import { type Mode } from '../../supabase/functions/_shared/blade-booking-rules';
 import { RequestSlot } from './requests';
 import { canRequestSlot } from './request-model';
 import { useServices, useReviews, useAvailability, useBookings, useClients, useSession, fmtDate, fmtPrice, statusLabel, isoDate, getDepositLinks, getMyTipOffers, type Booking, type DepositLinks, type TipOffer } from './data';
 import { needsDeposit, REVOLUT_LINK, STRIPE_LINK, safeTipLink } from './provider-admin-model';
-import { usePublicPage, useMediaUrls, pageOf } from './customization-data';
+import { profileBadge, type PublicProvider } from './discovery-model';
 import { BrandLogo } from './brand';
 
 function Loading() { return <p className="blade-note" role="status"><LoaderCircle className="blade-spinner" size={16} /> Chargement…</p>; }
@@ -40,19 +40,20 @@ export function LiveAvailability({ mode, modes, limit = 7 }: { mode: Mode; modes
   return <ul className="blade-live-days">{data.slice(0, limit).map(d => <li key={d.date}><strong>{fmtDate(d.date)}</strong><span>{d.times[0]} – {endOf(d.times[d.times.length - 1])}</span><small>{d.times.length} créneaux</small></li>)}</ul>;
 }
 
-/** The single LCS Barber professional card shown on the search page. */
-export function LiveProCard({ mode }: { mode: 'domicile' | 'deplacement' }) {
-  const services = useServices();
-  // Logo de la fiche publique (le même que sur la carte) ; les ciseaux restent si aucun logo n'est envoyé.
-  const lcs = usePublicPage(null);
-  const logoPath = lcs.data ? pageOf(lcs.data).logo_path : null;
-  const logoStyle = lcs.data ? pageOf(lcs.data).logo_style : null;
-  const logo = useMediaUrls([logoPath])[logoPath ?? ''];
-  const modes = allowedModes(lcs.data?.page?.booking_modes);
-  if (lcs.loading) return <Loading />;
-  if (!lcs.data || !modes.includes(mode)) return null;
-  const min = services.data?.length ? Math.min(...services.data.map(s => Number(s.price))) : null;
-  return <article className="blade-live-pro"><div className="blade-live-pro-head">{logo ? <BrandLogo url={logo} name="LCS Barber" logoStyle={logoStyle} /> : <span className="blade-profile-placeholder"><Icon name="scissors" size={24} /></span>}<div><h3>LCS Barber</h3><RatingSummary /><p>{mode === 'deplacement' ? 'Se déplace chez vous · Puiseux-en-France et alentours' : 'Puiseux-en-France'}</p></div>{min !== null && <strong>dès {fmtPrice(min)}</strong>}</div><h4>Prochaines disponibilités</h4><LiveAvailability mode={mode} modes={modes} limit={3} /><BladeButton asChild variant="default"><Link to="/blade/client/profil-professionnel">Voir le profil</Link></BladeButton></article>;
+export function LiveProCard({ provider, mode, logo }: { provider: PublicProvider; mode: Mode; logo?: string }) {
+  const badge = profileBadge(provider.complete);
+  const place = [provider.city, provider.zone].filter(Boolean).join(' · ');
+  return <article className="blade-live-pro">
+    <div className="blade-live-pro-head">
+      <BrandLogo url={logo} name={provider.name} logoStyle={provider.logo_style} />
+      <div>
+        <h3>{provider.name}</h3>
+        {badge && <span className="blade-incomplete">{badge}</span>}
+        <p>{mode === 'deplacement' ? 'Se déplace chez toi' : 'Sur place'}{place && ` · ${place}`}</p>
+      </div>
+    </div>
+    <BladeButton asChild variant="default"><Link to={`/blade/profil/${provider.provider_id}`}>Voir le profil</Link></BladeButton>
+  </article>;
 }
 
 function bookingRows(list: Booking[], admin: boolean) { return list.map(b => [fmtDate(b.appointment_date), b.appointment_time.slice(0, 5), admin ? b.client_name : 'LCS Barber', b.services?.name ?? '—', statusLabel[b.status] ?? b.status, fmtPrice(b.total_price)]); }

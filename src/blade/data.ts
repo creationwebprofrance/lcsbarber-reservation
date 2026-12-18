@@ -3,7 +3,9 @@ import { useEffect, useState } from 'react';
 import type { Session } from '@supabase/supabase-js';
 import { FunctionsHttpError, type SupabaseClient } from '@supabase/supabase-js';
 import type { SlotRequestInput } from './request-model';
-import { addDaysIso, parisClock, requestDays, type BusyCalendar, type BusyInterval } from '../../supabase/functions/_shared/blade-booking-rules';
+import type { PublicProvider } from './discovery-model';
+import type { PublicPage } from './customization-data';
+import { allowedModes, addDaysIso, parisClock, requestDays, type BusyCalendar, type BusyInterval } from '../../supabase/functions/_shared/blade-booking-rules';
 import type { ProviderAccount } from './provider-admin-model';
 import { supabase } from '@/integrations/supabase/client';
 
@@ -28,6 +30,31 @@ function useRead<T>(load: () => Promise<T>, deps: unknown[] = [], keepOnError = 
   return state;
 }
 const unwrap = <T,>({ data, error }: { data: T | null; error: { message: string } | null }) => { if (error) throw new Error(error.message); return (data ?? []) as T; };
+
+export function usePublicProviders() {
+  return useRead<PublicProvider[]>(async () => {
+    const { data, error } = await (supabase as SupabaseClient).rpc('blade_public_providers');
+    if (error && !['PGRST202', '42883'].includes(error.code)) throw error;
+    if (!error) {
+      if (!Array.isArray(data)) throw new Error('Résultats indisponibles');
+      if (!data.length || typeof data[0].complete === 'boolean') return data;
+    }
+    // Ancienne version : conserver la fiche LCS et respecter la liste publique si disponible.
+    const lcs = await rpc<PublicPage | null>('blade_public_page', { p_provider: null });
+    if (!lcs) return [];
+    const visible = error
+      ? await rpc<boolean>('blade_provider_visible', { p_provider: lcs.provider_id })
+      : data.some((p: PublicProvider) => p.provider_id === lcs.provider_id);
+    if (!visible) return [];
+    const modes = allowedModes(lcs.page?.booking_modes);
+    return [{
+      provider_id: lcs.provider_id, name: lcs.name, city: lcs.page?.city || 'Puiseux-en-France',
+      zone: null, latitude: null, longitude: null, trades: lcs.trades ?? [],
+      home: modes.includes('deplacement'), near: modes.includes('domicile'),
+      photo_path: lcs.page?.logo_path ?? null, logo_style: lcs.page?.logo_style,
+    }];
+  });
+}
 
 export type ProviderService = Service & { is_active: boolean };
 export type ProviderClient = Client & { is_blacklisted: boolean; unpaid_amount: number };

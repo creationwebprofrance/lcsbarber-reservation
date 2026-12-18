@@ -73,7 +73,10 @@ L'ancien domaine lcsbarber.com est abandonné : ne le contrôle pas et ne le sig
    avec le même chemin et les paramètres conservés (règle www dans `public/.htaccess`). Depuis
    http://www…, deux sauts (vers https://www puis vers le domaine nu) sont acceptables.
 5. **SEO** : sitemap.xml et robots.txt pointent vers blade-hairstyle.com.
-6. **Profil public et modèles de page** : ouvre le profil d'un prestataire actif
+6. **Profil public et modèles de page** : après activation de `supabase/staged/carte-tous-pros/`,
+   vérifie sur les quatre modèles le bandeau « Profil incomplet » si `complete=false` et l’absence
+   de bouton de réservation si ce profil n’a aucune prestation active à prix positif (lis `src/blade/brand.tsx`).
+   Pour contrôler les liens, ouvre le profil d'un prestataire actif réservable
    (`/blade/profil/<id>`, id lu par `blade_public_page` ou un lien de /blade/client) sans paramètre,
    puis avec `?modele=agenda`, `?modele=vitrine` et `?modele=salon` (liste : `LAYOUTS` dans
    `src/blade/customization-model.ts`), en bureau et en 375 px : classe `blade-layout-<modèle>` présente,

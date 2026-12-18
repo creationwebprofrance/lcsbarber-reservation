@@ -81,8 +81,14 @@ Deno.serve(async req => {
     }
     const providerId = service?.provider_id ?? (input.action === 'slots' || input.action === 'days' ? input.provider_id : undefined);
     if (!providerId || ('provider_id' in input && input.provider_id && service && input.provider_id !== service.provider_id)) return res({ error: 'Professionnel introuvable' }, 404);
-    const { data: provider } = await db.from('blade_providers').select('id,user_id,status,display_name,email,opt_auto_emails,opt_payment_links,revolut_url,stripe_link_url').eq('id', providerId).maybeSingle();
-    if (!provider || provider.status !== 'active') return res({ error: 'Ce professionnel ne prend pas de rendez-vous pour le moment' }, 409);
+    const { data: provider } = await db.from('blade_providers').select('id,user_id,status,opt_searchable,display_name,email,opt_auto_emails,opt_payment_links,revolut_url,stripe_link_url').eq('id', providerId).maybeSingle();
+    if (!provider || provider.status !== 'active' || !provider.opt_searchable) return res({ error: 'Ce professionnel ne prend pas de rendez-vous pour le moment' }, 409);
+    // Un profil incomplet ne peut proposer que des prestations actives à prix positif.
+    // Les profils complets conservent leurs éventuelles prestations gratuites.
+    if (service && !(service.price > 0)) {
+      const { data: checklist, error } = await db.rpc('blade_profile_checklist', { p_provider: provider.id });
+      if (error || checklist?.complete !== true) return res({ error: 'Prestation indisponible' }, 404);
+    }
     // Provider booking page settings: offered places, questions, conditions, "sur place" address.
     const { data: page } = await db.from('blade_provider_pages').select('*').eq('provider_id', provider.id).maybeSingle();
     if (!allowedModes(page?.booking_modes as BookingModes | undefined).includes(mode)) return res({ error: 'Ce lieu n’est pas proposé par ce professionnel' }, 400);
