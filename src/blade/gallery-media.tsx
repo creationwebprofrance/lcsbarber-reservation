@@ -102,6 +102,7 @@ export function GalleryMedia({ path, url, label, settings = {}, active, thumbnai
     <div className="blade-clip">
       {media}
       {track && <audio ref={audio} src={track.file} loop preload="none" />}
+      {track && (viewer || edit) && <p className="blade-clip-credit">♪ {track.title} {track.artist} (incompetech.com) · {track.license}</p>}
       <div className="blade-clip-controls">
         {video && <button type="button" aria-label={playing ? 'Pause' : 'Lire la vidéo'} onClick={() => {
           const el = player.current;

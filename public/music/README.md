@@ -12,3 +12,11 @@ Utilise uniquement une piste sous licence libre autorisant l’usage commercial,
 
 Le sélecteur apparaît dès qu’une piste est déclarée. Un identifiant retiré du manifeste reste sans effet à la lecture.
 
+
+## Pistes présentes
+
+Sept morceaux de Kevin MacLeod (incompetech.com), licence Creative Commons Attribution 4.0
+(https://creativecommons.org/licenses/by/4.0/) : Wepa, Chillin Hard, Slow Jam, Laser Groove,
+Funky Chunk, Disco Lounge, Got Funk. Téléchargés le 19 décembre 2026 depuis incompetech.com.
+Modification : coupés à la première minute, sans réencodage. Crédit affiché sous chaque vidéo
+qui utilise une piste, au format « Titre Kevin MacLeod (incompetech.com) ».

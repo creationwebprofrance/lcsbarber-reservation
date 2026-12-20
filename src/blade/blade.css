@@ -1573,6 +1573,8 @@ button.bl-show-card{border:0;padding:0;font:inherit;text-align:left;cursor:point
 .blade-clip-controls{position:absolute;inset:auto 6px 6px;display:flex;align-items:center;gap:6px}
 .blade-clip-controls button{display:grid;place-items:center;width:34px;height:34px;border-radius:50%;background:rgb(0 0 0/.7);color:white;cursor:pointer;flex:none}
 .blade-clip-controls input{min-width:0;flex:1}
+.blade-clip-credit{position:absolute;left:8px;right:8px;bottom:48px;margin:0;font-size:11px;line-height:1.4;color:rgb(255 255 255/.85);text-shadow:0 1px 2px rgb(0 0 0/.8);pointer-events:none;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.bl-viewer-frame .blade-clip-credit{left:16px;right:72px;bottom:calc(max(16px,env(safe-area-inset-bottom)) + 52px)}
 .blade-gallery-grid figure{min-width:0;align-content:start}
 .blade-gallery-grid .blade-field,.blade-gallery-grid input,.blade-gallery-grid select{min-width:0;width:100%}
 .blade-gallery-grid video{display:block;width:100%;aspect-ratio:1;object-fit:cover;border-radius:10px}
