@@ -1212,6 +1212,11 @@ html[data-blade-theme=dark] .bl2 .bl2-trust svg{color:#f2c98f}
 .blade-la-who .blade-key-values{padding-top:16px;border-top:1px solid hsl(var(--border))}
 .blade-la-flow{background:hsl(var(--background));border:1px solid hsl(var(--border));border-radius:16px;overflow:hidden}
 .blade-la-step{padding:24px;border-bottom:1px solid hsl(var(--border))}.blade-la-step:last-child{border-bottom:0}
+.blade-la-mode-heading{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:12px;margin-bottom:16px}
+.blade-la-step .blade-la-mode-heading h2{margin:0}
+.blade-la-mode.blade-tabs{flex-wrap:nowrap}
+.blade-la-mode.blade-tabs .blade-button{white-space:nowrap;min-height:36px;padding:8px 12px}
+@media(max-width:600px){.blade-la-mode{width:100%}}
 .blade-la-step.is-locked{opacity:.5}
 .blade-la-step h2{display:flex;align-items:center;gap:12px;margin:0 0 16px}
 .blade-la-num{width:26px;height:26px;border-radius:50%;border:1px solid hsl(var(--border));display:grid;place-items:center;font-size:12px;font-weight:400;color:hsl(var(--muted-foreground))}

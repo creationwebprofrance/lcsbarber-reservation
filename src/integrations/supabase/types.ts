@@ -920,6 +920,7 @@ export type Database = {
           answers: Json | null
           appointment_date: string
           appointment_time: string
+          blade_duration_minutes: number | null
           blade_reminder_sent_at: string | null
           city_normalized: string | null
           client_address: string | null
@@ -944,6 +945,7 @@ export type Database = {
           answers?: Json | null
           appointment_date: string
           appointment_time: string
+          blade_duration_minutes?: number | null
           blade_reminder_sent_at?: string | null
           city_normalized?: string | null
           client_address?: string | null
@@ -968,6 +970,7 @@ export type Database = {
           answers?: Json | null
           appointment_date?: string
           appointment_time?: string
+          blade_duration_minutes?: number | null
           blade_reminder_sent_at?: string | null
           city_normalized?: string | null
           client_address?: string | null
@@ -1608,6 +1611,7 @@ export type Database = {
           created_at: string
           description: string | null
           duration_minutes: number
+          duration_domicile_minutes: number | null
           id: string
           is_active: boolean
           name: string
@@ -1619,6 +1623,7 @@ export type Database = {
           created_at?: string
           description?: string | null
           duration_minutes?: number
+          duration_domicile_minutes?: number | null
           id?: string
           is_active?: boolean
           name: string
@@ -1630,6 +1635,7 @@ export type Database = {
           created_at?: string
           description?: string | null
           duration_minutes?: number
+          duration_domicile_minutes?: number | null
           id?: string
           is_active?: boolean
           name?: string

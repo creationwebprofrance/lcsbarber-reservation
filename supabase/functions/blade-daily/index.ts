@@ -57,7 +57,7 @@ Deno.serve(async req => {
   // Même périmètre que les rappels : pros Pro et Premium avec emails automatiques.
   const reviewing = emailing;
   if (reviewing.size) {
-    const { data: done } = await db.from('bookings').select('id,provider_id,client_id,client_name,client_email,appointment_date,appointment_time,services(name,duration_minutes)')
+    const { data: done } = await db.from('bookings').select('id,provider_id,client_id,client_name,client_email,appointment_date,appointment_time,blade_duration_minutes,services(name,duration_minutes)')
       .eq('appointment_date', yesterday).in('status', ['confirmed', 'completed']).in('provider_id', [...reviewing.keys()]).limit(500);
     const ids = (done ?? []).map(b => b.id);
     const { data: asked } = ids.length ? await db.from('blade_reviews').select('booking_id').in('booking_id', ids) : { data: [] };

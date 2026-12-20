@@ -179,7 +179,7 @@ ${items}
     if (input.event === 'review_request') {
       // Explicit provider action: ask the client of a past booking for a review (one request per booking).
       if (!(await allowRequest(req, 'review-request', 20, 3600))) return res({ error: 'Trop de demandes, réessaie plus tard.' }, 429);
-      const { data: b } = await db.from('bookings').select('id,provider_id,client_id,client_name,client_email,appointment_date,appointment_time,status,services(name,duration_minutes)').eq('id', input.booking_id).maybeSingle();
+      const { data: b } = await db.from('bookings').select('id,provider_id,client_id,client_name,client_email,appointment_date,appointment_time,status,blade_duration_minutes,services(name,duration_minutes)').eq('id', input.booking_id).maybeSingle();
       const p = b?.provider_id ? await providerOf({ id: b.provider_id }) : null;
       if (!b || !p || p.user_id !== user.id || p.status !== 'active') return res({ error: 'Forbidden' }, 403);
       if (!p.opt_auto_emails) return res({ email_sent: false, reason: 'emails_disabled' });

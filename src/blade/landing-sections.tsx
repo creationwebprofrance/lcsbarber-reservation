@@ -77,7 +77,7 @@ function ProShowcase({ label, soon, soonText, see }: { label: string; soon: stri
   if (!ready.length) return <div className="bl-show-empty"><Clapperboard size={34} aria-hidden="true" /><strong>{soon}</strong><span>{soonText}</span></div>;
   return <><Carousel label={label} className="bl-show">
     {ready.map(i => { const inside = <>
-        <GalleryMedia path={i.path} url={urls[i.path]} label={`Réalisation de ${i.name}`} settings={i.gallery_media?.[i.path]} thumbnail/>
+        <GalleryMedia path={i.path} url={urls[i.path]} label={`Réalisation de ${i.name}`} settings={i.gallery_media?.[i.path]} poster={i.logo_path ? urls[i.logo_path] : undefined} thumbnail/>
         {i.kind === 'video' && <span className="bl-show-badge"><Play size={12} aria-hidden="true" />Vidéo</span>}
         <span className="bl-show-brand"><ShowLogo url={i.logo_path ? urls[i.logo_path] : undefined} name={i.name} logoStyle={i.logo_style} /><strong>{i.name}</strong></span>
         <span className="bl-show-meta"><em>{see} <ArrowRight size={14} aria-hidden="true" /></em></span>

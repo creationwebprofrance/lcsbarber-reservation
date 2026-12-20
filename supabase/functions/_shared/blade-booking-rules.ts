@@ -2,6 +2,12 @@
 // blade-booking server function (authoritative checks). No runtime imports.
 
 export type Mode = 'domicile' | 'deplacement';
+export function serviceDuration(service: { duration_minutes: number; duration_domicile_minutes?: number | null }, mode: Mode | null): number {
+  const onSite = service.duration_domicile_minutes;
+  if (mode === 'domicile' && onSite != null && onSite > 0) return onSite;
+  return service.duration_minutes > 0 ? service.duration_minutes : 30;
+}
+
 export type Rule = { day_of_week: number; start_time: string; end_time: string; is_available: boolean; mode: string };
 export type Override = { date: string; start_time: string | null; end_time: string | null; is_available: boolean; mode: string };
 export type Pricing = {

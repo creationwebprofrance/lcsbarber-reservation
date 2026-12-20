@@ -4,6 +4,7 @@ import { supabase } from '@/integrations/supabase/client';
 import { Link } from 'react-router-dom';
 import { LoaderCircle, Star } from 'lucide-react';
 import { EmptyState, Icon, BladeButton, Tabs } from './common';
+import { durationLabel } from './booking-place';
 import { type Mode } from '../../supabase/functions/_shared/blade-booking-rules';
 import { RequestSlot } from './requests';
 import { canRequestSlot } from './request-model';
@@ -22,7 +23,7 @@ export function LiveServices() {
   const { data, loading, error } = useServices();
   if (loading) return <Loading />; if (error) return <Failed error={error} />;
   if (!data?.length) return <EmptyState icon="scissors" title="Aucune prestation disponible" compact />;
-  return <Table columns={['Prestation', 'Durée', 'Tarif']} rows={data.map(s => [s.name, `${s.duration_minutes} min`, fmtPrice(s.price)])} />;
+  return <Table columns={['Prestation', 'Durée', 'Tarif']} rows={data.map(s => [s.name, durationLabel(s, null), fmtPrice(s.price)])} />;
 }
 
 export function LiveReviews() {

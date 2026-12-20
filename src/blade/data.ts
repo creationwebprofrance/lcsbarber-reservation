@@ -10,7 +10,7 @@ import type { ProviderAccount } from './provider-admin-model';
 import type { MissingProfile } from '../../supabase/functions/_shared/blade-profile-reminder';
 import { supabase } from '@/integrations/supabase/client';
 
-export type Service = { id: string; name: string; description: string | null; price: number; duration_minutes: number; category_id?: string | null };
+export type Service = { id: string; name: string; description: string | null; price: number; duration_minutes: number; duration_domicile_minutes?: number | null; category_id?: string | null };
 export type Review = { id: string; client_name: string; rating: number; comment: string | null; created_at: string };
 export type Booking = { id: string; client_name: string; client_email: string; appointment_date: string; appointment_time: string; status: string; total_price: number; client_address: string | null; provider_id?: string | null; deposit_paid?: boolean; services: { name: string } | null };
 export type Client = { id: string; name: string; email: string; phone: string | null; address: string | null };
@@ -249,7 +249,7 @@ export function useSession() {
   return { session, isAdmin, isSuperadmin, isPro, wantsPro, provider, ready, firstName, email: session?.user.email ?? '' };
 }
 
-export const useServices = () => useRead(async () => unwrap<Service[]>(await supabase.from('services').select('id,name,description,price,duration_minutes').eq('is_active', true).order('price')));
+export const useServices = () => useRead(async () => unwrap<Service[]>(await supabase.from('services').select('id,name,description,price,duration_minutes,duration_domicile_minutes').eq('is_active', true).order('price')));
 export const useReviews = () => useRead(async () => {
   try { return unwrap<Review[]>(await (supabase as SupabaseClient).rpc('get_public_reviews')); }
   catch { /* Public read is staged only. Admins can still read the base table directly. */ }

@@ -5,9 +5,10 @@ import { Link, Navigate, useNavigate, useSearchParams } from 'react-router-dom';
 import { BladeButton, EmptyState, Icon, PageHeading, Section, ArrowRight } from './common';
 import { Field } from './provider';
 import { bladeBooking, fmtDate, fmtPrice, useSession, type BookingCreated, type BookingQuote, type Service } from './data';
+import { bookingPlace, durationLabel, servicePrice } from './booking-place';
 import { fixedMode } from './model';
 import { shownAddress } from './customization-model';
-import { DOMICILE_OFFERS, PHONE_OK, allowedModes, checkAnswers, modeLabel, stepsFor, type Mode, type StepKey } from '../../supabase/functions/_shared/blade-booking-rules';
+import { DOMICILE_OFFERS, PHONE_OK, allowedModes, checkAnswers, modeLabel, serviceDuration, stepsFor, type Mode, type StepKey } from '../../supabase/functions/_shared/blade-booking-rules';
 import { RequestSlot } from './requests';
 import { DepositButton } from './live';
 import { pageOf, useMediaUrls, usePublicPage, type PublicPage } from './customization-data';
@@ -21,17 +22,22 @@ export function Reserve() {
   const { session, ready } = useSession();
   const [params] = useSearchParams();
   const pro = params.get('pro');
+  const prestation = params.get('prestation');
+  const lieu = bookingPlace(params.get('lieu'), allowedModes('both'));
   const page = usePublicPage(pro && /^[0-9a-f-]{36}$/i.test(pro) ? pro : null);
   if (!ready) return <p role="status">Chargement…</p>;
   if (!pro) return <><PageHeading title="Réserver"/><EmptyState icon="search" title="Choisis d’abord un professionnel" description="Trouve un professionnel près de chez toi, puis réserve depuis sa page." action={<BladeButton asChild variant="default"><Link to="/blade/client">Trouver un professionnel</Link></BladeButton>}/></>;
-  if (!session) return <><PageHeading title="Réserver" description="Choisis ta prestation et ton créneau."/><EmptyState title="Connexion requise" description="Connecte-toi pour réserver un rendez-vous." action={<BladeButton asChild variant="default"><Link to={`/blade/connexion?espace=client&next=${encodeURIComponent(`/blade/client/reserver?pro=${pro}${params.get('prestation') ? `&prestation=${params.get('prestation')}` : ''}`)}`}>Se connecter</Link></BladeButton>}/></>;
+  const back = new URLSearchParams({ pro });
+  if (prestation) back.set('prestation', prestation);
+  if (lieu) back.set('lieu', lieu);
+  if (!session) return <><PageHeading title="Réserver" description="Choisis ta prestation et ton créneau."/><EmptyState title="Connexion requise" description="Connecte-toi pour réserver un rendez-vous." action={<BladeButton asChild variant="default"><Link to={`/blade/connexion?espace=client&next=${encodeURIComponent(`/blade/client/reserver?${back}`)}`}>Se connecter</Link></BladeButton>}/></>;
   if (page.loading) return <p role="status">Chargement…</p>;
   if (!page.data) return <><PageHeading title="Réserver"/><EmptyState icon="user" title="Professionnel introuvable" description="Ce professionnel ne prend pas de rendez-vous en ligne pour le moment." action={<BladeButton asChild><Link to="/blade/client">Rechercher un professionnel</Link></BladeButton>}/></>;
   if (!canBook(page.data)) return <EmptyState icon="scissors" title="Profil incomplet" description="Ce professionnel ne propose pas encore de prestation avec un tarif." action={<BladeButton asChild><Link to={`/blade/profil/${page.data.provider_id}`}>Voir le profil</Link></BladeButton>}/>;
-  return <BookingFlow key={page.data.provider_id} data={page.data} initialService={params.get('prestation')}/>;
+  return <BookingFlow key={`${page.data.provider_id}:${lieu}:${prestation}`} data={page.data} initialPlace={lieu} initialService={prestation}/>;
 }
 
-function BookingFlow({ data, initialService }: { data: PublicPage; initialService: string | null }) {
+function BookingFlow({ data, initialService, initialPlace }: { data: PublicPage; initialPlace: Mode | null; initialService: string | null }) {
   const { session } = useSession();
   const navigate = useNavigate();
   const settings = pageOf(data);
@@ -39,11 +45,15 @@ function BookingFlow({ data, initialService }: { data: PublicPage; initialServic
   const steps = stepsFor(settings.step_order, settings.booking_modes);
   const isLcs = data.is_lcs;
   const fixed = fixedMode(modes);
-  const offeredHere = (s: Service, m: Mode | null) => m !== 'domicile' || !isLcs || Boolean(DOMICILE_OFFERS[s.name]);
-  const preset = data.services.find(s => s.id === initialService && offeredHere(s, fixed)) ?? null;
+  const offeredHere = (s: Service, m: Mode | null) => servicePrice(s, isLcs, m) !== null;
+  const place = bookingPlace(initialPlace, modes);
+  const preset = data.services.find(s => s.id === initialService && offeredHere(s, fixed ?? place)) ?? null;
   const [service, setService] = useState<Service | null>(preset);
-  const [step, setStep] = useState<StepKey>(preset && steps[0] === 'service' ? steps[1] : steps[0]);
-  const [choice, setMode] = useState<Mode | null>(null);
+  const [step, setStep] = useState<StepKey>(() => {
+    if (place) return steps.find(s => s !== 'place' && (s !== 'service' || !preset)) ?? 'recap';
+    return preset && steps[0] === 'service' ? steps[1] : steps[0];
+  });
+  const [choice, setMode] = useState<Mode | null>(place);
   const mode = fixed ?? choice;
   const [address, setAddress] = useState('');
   const [addressOk, setAddressOk] = useState('');
@@ -98,7 +108,17 @@ function BookingFlow({ data, initialService }: { data: PublicPage; initialServic
   const done = (s: StepKey) => s === 'service' ? !!service : s === 'place' ? !!mode : s === 'date' ? !!date : s === 'time' ? !!time : false;
   const canOpen = (s: StepKey) => steps.slice(0, steps.indexOf(s)).every(done);
   const next = (from: StepKey) => setStep(steps[steps.indexOf(from) + 1] ?? 'recap');
-  const priceOf = (s: Service) => mode === 'domicile' && isLcs && DOMICILE_OFFERS[s.name] ? DOMICILE_OFFERS[s.name].price : s.price;
+  function chooseTime(t: string) {
+    setTime(t);
+    // Avec l’ordre « date d’abord », le serveur indique la durée disponible par créneau.
+    if (dateFirst && place && service && serviceDuration(service, mode) <= (slots.maxDuration?.[t] ?? 0)) {
+      setStep('recap');
+      return;
+    }
+    if (dateFirst) setService(null);
+    next('time');
+  }
+  const priceOf = (s: Service) => servicePrice(s, isLcs, mode) ?? s.price;
   const rules = settings.booking_rules;
 
   async function submit(e: FormEvent) {
@@ -118,6 +138,7 @@ function BookingFlow({ data, initialService }: { data: PublicPage; initialServic
   const selection: [string, string][] = [
     ['Prestation', service ? (mode === 'domicile' && isLcs && DOMICILE_OFFERS[service.name] ? DOMICILE_OFFERS[service.name].label : service.name) : '—'],
   ];
+  if (service && mode) selection.push(['Durée', durationLabel(service, mode)]);
   if (!fixed) selection.push(['Lieu', mode ? modeLabel(mode, data.name) : '—']);
   if (fixed === 'domicile') selection.push(['Adresse', salon]);
   selection.push(['Date', date ? fmtDate(date) : '—'], ['Horaire', time ?? '—']);
@@ -134,21 +155,21 @@ function BookingFlow({ data, initialService }: { data: PublicPage; initialServic
       <Section key={step} className="blade-step-panel" title={STEP_LABEL[step]}>
         {step === 'service' && (!data.services.length ? <EmptyState icon="scissors" title="Aucune prestation disponible" compact/> :
           <ServiceGroups data={data}>{list => <div className="blade-choices">{list.map(s => {
-            const tooLong = dateFirst && time && s.duration_minutes > (slots.maxDuration?.[time] ?? Infinity);
+            const tooLong = dateFirst && time && serviceDuration(s, mode) > (slots.maxDuration?.[time] ?? Infinity);
             const ok = offeredHere(s, mode) && !tooLong;
             return <button type="button" key={s.id} disabled={!ok} className={`blade-choice ${service?.id === s.id ? 'active' : ''}`} aria-pressed={service?.id === s.id} onClick={() => { setService(s); next('service'); }}>
-            <strong>{s.name}</strong>{s.description && <small>{s.description}</small>}<span>{ok ? `${fmtPrice(priceOf(s))} · ${s.duration_minutes} min` : tooLong ? 'Créneau trop court' : 'Non proposé pour ce lieu'}</span>
+            <strong>{s.name}</strong>{s.description && <small>{s.description}</small>}<span>{ok ? `${fmtPrice(priceOf(s))} · ${durationLabel(s, mode)}` : tooLong ? 'Créneau trop court' : 'Non proposé pour ce lieu'}</span>
           </button>; })}</div>}</ServiceGroups>)}
 
         {!fixed && step === 'place' && <>
           <div className="blade-choices">
             {modes.includes('domicile') && <button type="button" className={`blade-choice ${mode === 'domicile' ? 'active' : ''}`} aria-pressed={mode === 'domicile'} disabled={!!service && !offeredHere(service, 'domicile')} onClick={() => { setMode('domicile'); setDate(null); setTime(null); setAddressOk(''); next('place'); }}>
               <strong><Icon name="pin" size={16}/> Le client se déplace</strong><small>{salon}</small>
-              <span>{service ? (offeredHere(service, 'domicile') ? `${fmtPrice(isLcs ? DOMICILE_OFFERS[service.name].price : service.price)}${isLcs ? ' · sans frais de déplacement' : ''}` : 'Non proposé pour cette prestation') : 'Sans frais de déplacement'}</span>
+              <span>{service ? (offeredHere(service, 'domicile') ? `${fmtPrice(isLcs ? DOMICILE_OFFERS[service.name].price : service.price)} · ${durationLabel(service, 'domicile')}${isLcs ? ' · sans frais de déplacement' : ''}` : 'Non proposé pour cette prestation') : 'Sans frais de déplacement'}</span>
             </button>}
             {modes.includes('deplacement') && <button type="button" className={`blade-choice ${mode === 'deplacement' ? 'active' : ''}`} aria-pressed={mode === 'deplacement'} onClick={() => { setMode('deplacement'); setDate(null); setTime(null); }}>
               <strong><Icon name="home" size={16}/> {data.name} se déplace</strong><small>Chez toi — frais de déplacement selon le trajet</small>
-              <span>{service ? `${fmtPrice(service.price)} + frais éventuels` : ''}</span>
+              <span>{service ? `${fmtPrice(service.price)} + frais éventuels · ${durationLabel(service, 'deplacement')}` : ''}</span>
             </button>}
           </div>
           {mode === 'deplacement' && addressField}
@@ -162,7 +183,7 @@ function BookingFlow({ data, initialService }: { data: PublicPage; initialServic
 
         {step === 'time' && (slots.loading ? <p role="status">Chargement des horaires…</p> : slots.error ? <p role="alert">{slots.error}</p> : !slots.list.length
           ? <EmptyState title="Plus aucun horaire libre ce jour" description="Choisis une autre date." compact action={<BladeButton onClick={() => setStep('date')}>Changer de date</BladeButton>}/>
-          : <div className="blade-choices blade-choices-small">{slots.list.map(t => <button type="button" key={t} className={`blade-choice ${time === t ? 'active' : ''}`} aria-pressed={time === t} onClick={() => { if (dateFirst) setService(null); setTime(t); next('time'); }}><strong>{t}</strong></button>)}</div>)}
+          : <div className="blade-choices blade-choices-small">{slots.list.map(t => <button type="button" key={t} className={`blade-choice ${time === t ? 'active' : ''}`} aria-pressed={time === t} onClick={() => chooseTime(t)}><strong>{t}</strong></button>)}</div>)}
 
         {step === 'recap' && <form className="blade-local-form" onSubmit={submit}>
           {needsAddress ? addressField : quote.loading ? <p role="status">Calcul du prix…</p> : quote.error ? <p role="alert">{quote.error}</p> : quote.data && <dl className="blade-key-values">

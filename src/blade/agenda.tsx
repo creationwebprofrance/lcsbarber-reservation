@@ -12,7 +12,7 @@ import { useAsync } from './customization-data';
 import { cancelProviderBooking, fmtPrice, notifyBlade, requestClientReview, statusLabel, type ProviderBundle, type SlotRequest } from './data';
 import { RequestList } from './requests';
 import { addUnavailability, removeUnavailability, useUnavailability, type Unavailability } from './data';
-import { parisClock, addDaysIso } from '../../supabase/functions/_shared/blade-booking-rules';
+import { parisClock, addDaysIso, serviceDuration } from '../../supabase/functions/_shared/blade-booking-rules';
 import { PendingBookingList } from './provider-payments';
 import { fixedMode, normalizedEmail, pendingBookings } from './model';
 import { LiveAdminBookings } from './live';
@@ -26,7 +26,7 @@ async function rpc<T>(fn: string, args?: Record<string, unknown>): Promise<T> {
   if (error) throw new Error(error.code === 'PGRST202' ? MISSING : error.message);
   return data as T;
 }
-type AgendaBooking = { id: string; client_name: string; client_email: string; client_phone: string; client_address: string | null; appointment_date: string; appointment_time: string; status: string; total_price: number; deposit_paid: boolean; notes: string | null; services: { name: string; duration_minutes?: number } | null };
+type AgendaBooking = { blade_duration_minutes?: number | null; id: string; client_name: string; client_email: string; client_phone: string; client_address: string | null; appointment_date: string; appointment_time: string; status: string; total_price: number; deposit_paid: boolean; notes: string | null; services: { name: string; duration_minutes?: number } | null };
 type Popup =
   | { kind: 'add'; date: string; time: string; tab: 'dispo' | 'rdv' }
   | { kind: 'open'; date: string; time: string; range: HoursRange }
@@ -355,7 +355,7 @@ function BookingForm({ date, time, bundle, initial, onClose, onDone }: {
     } catch (e) { setError((e as Error).message); setBusy(false); }
   };
   return <div className="blade-local-form">
-    <label className="blade-field"><span>Prestation</span><select value={serviceId} onChange={e => setServiceId(e.target.value)}>{services.map(s => <option key={s.id} value={s.id}>{s.name} · {s.duration_minutes} min · {fmtPrice(s.price)}</option>)}</select></label>
+    <label className="blade-field"><span>Prestation</span><select value={serviceId} onChange={e => setServiceId(e.target.value)}>{services.map(s => <option key={s.id} value={s.id}>{s.name} · {serviceDuration(s, home ? 'deplacement' : 'domicile')} min · {fmtPrice(s.price)}</option>)}</select></label>
     <label className="blade-field"><span>Heure</span><input type="time" step={1800} value={at} onChange={e => setAt(e.target.value)}/></label>
     <label className="blade-field"><span>Client</span><select value={clientId} onChange={e => selectClient(e.target.value)}><option value={NEW_CLIENT}>Nouveau client</option>{clients.map(c => <option key={c.id} value={c.id}>{c.name}</option>)}</select></label>
     <div className="blade-pa-pair">
@@ -423,11 +423,12 @@ function BookingPopup({ booking: b, onClose, onDone }: { booking: AgendaBooking;
     try { const sent = await cancelProviderBooking(b.id); onDone(`Rendez-vous de ${b.client_name} annulé.${sent ? ' Le client a été prévenu par email.' : ''}`); }
     catch (e) { setError((e as Error).message); setBusy(false); }
   };
+  const duration = b.blade_duration_minutes ?? b.services?.duration_minutes;
   return <Modal title={`Rendez-vous · ${dayLong(b.appointment_date)} · ${hm(b.appointment_time)}`} onClose={onClose}>
     <dl className="blade-pa-details">
       <dt>Statut</dt><dd>{statusLabel[b.status] ?? b.status}{b.status === 'pending' && !b.deposit_paid ? ' (acompte attendu)' : ''}</dd>
       <dt>Client</dt><dd>{b.client_name}</dd>
-      <dt>Prestation</dt><dd>{b.services?.name ?? '—'}{b.services?.duration_minutes ? ` · ${b.services.duration_minutes} min` : ''} · {fmtPrice(b.total_price)}</dd>
+      <dt>Prestation</dt><dd>{b.services?.name ?? '—'}{duration ? ` · ${duration} min` : ''} · {fmtPrice(b.total_price)}</dd>
       <dt>Lieu</dt><dd>{b.client_address ? `À domicile · ${b.client_address}` : 'Sur place'}</dd>
       <dt>Téléphone</dt><dd><a href={`tel:${b.client_phone.replace(/[^\d+]/g, '')}`}>{b.client_phone}</a></dd>
       <dt>Email</dt><dd>{b.client_email}</dd>

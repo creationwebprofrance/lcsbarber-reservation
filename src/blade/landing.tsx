@@ -106,7 +106,7 @@ export function Landing() {
 
 // Retour après connexion : seules ces adresses fixes sont acceptées (jamais de redirection vers une adresse libre).
 const UUID = '[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}';
-const SAFE_NEXT = new RegExp(`^/blade/(?:videos(?:[?]v=[a-z0-9._~%-]{1,1500})?|pro/emails|client/(?:reserver[?]pro=${UUID}(&prestation=${UUID})?|demande/${UUID}))$`, 'i');
+const SAFE_NEXT = new RegExp(`^/blade/(?:videos(?:[?]v=[a-z0-9._~%-]{1,1500})?|pro/emails|client/(?:reserver[?]pro=${UUID}(?:&prestation=${UUID})?(?:&lieu=(?:deplacement|domicile))?|demande/${UUID}))$`, 'i');
 export function safeNext(v: string | null) { return v && (v === '/blade/devenir-pro' || SAFE_NEXT.test(v)) ? v : null; }
 
 export function DemoLogin() {

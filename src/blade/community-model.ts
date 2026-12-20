@@ -1,4 +1,4 @@
-export const MEDIA_LIMITS = { imageBytes: 10 * 1024 * 1024, videoBytes: 50 * 1024 * 1024, videoSeconds: 60 };
+export const MEDIA_LIMITS = { imageBytes: 10 * 1024 * 1024, videoBytes: 20 * 1024 * 1024, videoSeconds: 60 };
 export type PublicationStatus = 'draft' | 'processing' | 'published' | 'hidden' | 'error';
 export function validateMedia(file: { type: string; size: number }, seconds?: number) {
   const image = ['image/jpeg', 'image/png', 'image/webp'].includes(file.type);

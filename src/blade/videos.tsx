@@ -86,7 +86,7 @@ export function Videos() {
   return <div className="blade-app bl-videos">
     <main ref={root} className="bl-viewer" aria-label="Vidéos des professionnels">
       {items?.map((item, index) => <article key={item.path} data-index={index} aria-label={item.name}>
-        {Math.abs(current - index) <= 1 && <Slide item={item} active={current === index && !hidden}/>}
+        {(index === current || index === current + 1) && <Slide item={item} active={current === index && !hidden}/>}
       </article>)}
       {!items?.length && <p role="status">{failed ? 'Impossible de charger les vidéos.' : items ? 'Aucune vidéo disponible pour le moment.' : 'Chargement…'}</p>}
     </main>

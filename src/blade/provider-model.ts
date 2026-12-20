@@ -1,6 +1,8 @@
 import { z } from 'zod';
 export const positiveInterval = z.coerce.number().int().positive();
-export const serviceSchema = z.object({ name: z.string().trim().min(2).max(150), description: z.string().max(2000).nullable(), price: z.coerce.number().finite().nonnegative(), duration_minutes: z.coerce.number().int().positive().max(1440), is_active: z.boolean() });
+export const serviceSchema = z.object({ name: z.string().trim().min(2).max(150), description: z.string().max(2000).nullable(), price: z.coerce.number().finite().nonnegative(), duration_minutes: z.coerce.number().int().positive().max(1440),
+  duration_domicile_minutes: z.preprocess(value => value === '' ? null : value, z.coerce.number().int().min(5).max(600).nullable().optional()),
+  is_active: z.boolean() });
 export type RevenueBooking = { id: string; appointment_date: string; total_price: number; status: string; city_normalized?: string | null; client_address?: string | null };
 export type RevenueWork = { id: string; prestation_date: string; amount: number; booking_id: string | null };
 export function revenueByMonth(bookings: RevenueBooking[], work: RevenueWork[], year: number) {

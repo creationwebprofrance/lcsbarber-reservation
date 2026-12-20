@@ -9,10 +9,10 @@ test('photos are capped at 10 MB', () => {
   expect(MEDIA_LIMITS.imageBytes).toBe(10485760);
   expect(validateMedia({type:'image/png',size:10485761})).toBe('size');
 });
-test('videos are capped at 50 MB and 60 seconds', () => {
-  expect(validateMedia({type:'video/mp4',size:52428801},60)).toBe('size');
-  expect(validateMedia({type:'video/mp4',size:52428800},61)).toBe('duration');
-  expect(validateMedia({type:'video/mp4',size:52428800},60)).toBeNull();
+test('videos are capped at 20 MB and 60 seconds', () => {
+  expect(validateMedia({type:'video/mp4',size:20971521},60)).toBe('size');
+  expect(validateMedia({type:'video/mp4',size:20971520},61)).toBe('duration');
+  expect(validateMedia({type:'video/mp4',size:20971520},60)).toBeNull();
 });
 test('only published ready content from active matching providers is public', () => {
   const p={status:'published',ready:true,active:true,serviceActive:true,serviceProvider:'a',provider:'a'};

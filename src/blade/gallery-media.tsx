@@ -7,13 +7,60 @@ import { MUSIC_LIBRARY } from './music-library';
 
 type Props = {
   path: string; url: string; label: string; settings?: MediaSettings;
-  active?: boolean; thumbnail?: boolean; viewer?: boolean; edit?: (settings: MediaSettings) => void;
+  poster?: string; active?: boolean; thumbnail?: boolean; viewer?: boolean; edit?: (settings: MediaSettings) => void;
 };
 
-export function GalleryMedia({ path, url, label, settings = {}, active, thumbnail, viewer, edit }: Props) {
+// Le carrousel duplique les cartes. Chaque lecteur visible attend son tour.
+const visibleThumbnails = new Set<(active: boolean) => void>();
+
+export function GalleryMedia({ poster, path, url, label, settings = {}, active: feedActive, thumbnail, viewer, edit }: Props) {
   const video = isVideoPath(path);
   const player = useRef<HTMLVideoElement>(null);
   const audio = useRef<HTMLAudioElement>(null);
+  const [visible, setVisible] = useState(false);
+  const observe = video && !edit && !viewer;
+  const active = observe ? visible : feedActive;
+  const source = observe && !visible ? undefined : url;
+
+  useEffect(() => {
+    const el = player.current;
+    if (!observe || !el) return;
+    let inView = false;
+    function update() {
+      const show = inView && !document.hidden;
+      if (!thumbnail) { setVisible(show); return; }
+      if (show) visibleThumbnails.add(setVisible);
+      else {
+        visibleThumbnails.delete(setVisible);
+        setVisible(false);
+      }
+      visibleThumbnails.values().next().value?.(true);
+    }
+    const observer = new IntersectionObserver(entries => {
+      inView = entries[entries.length - 1].intersectionRatio >= 0.6;
+      update();
+    }, { threshold: 0.6 });
+    observer.observe(el);
+    document.addEventListener('visibilitychange', update);
+    return () => {
+      observer.disconnect();
+      document.removeEventListener('visibilitychange', update);
+      if (thumbnail && visibleThumbnails.delete(setVisible)) visibleThumbnails.values().next().value?.(true);
+    };
+  }, [observe, thumbnail]);
+
+  // Retirer src puis appeler load annule aussi le transfert en cours.
+  useEffect(() => {
+    const el = player.current;
+    if (!el || !source) return;
+    el.src = source;
+    return () => {
+      el.pause();
+      el.removeAttribute('src');
+      el.load();
+    };
+  }, [source, video]);
+
   const [duration, setDuration] = useState(0);
   const [playing, setPlaying] = useState(false);
   const [sound, setSound] = useState(false);
@@ -23,7 +70,7 @@ export function GalleryMedia({ path, url, label, settings = {}, active, thumbnai
 
   useEffect(() => {
     const el = player.current;
-    if (!el || !end) return;
+    if (!el || !end || active === false) return;
     if (el.currentTime !== start) el.currentTime = start;
     // Pour une vidéo entière, le navigateur sait boucler sans surveillance par image.
     if (start === 0 && end === duration) return;
@@ -47,13 +94,13 @@ export function GalleryMedia({ path, url, label, settings = {}, active, thumbnai
       el.removeEventListener('play', watch);
       el.removeEventListener('pause', watch);
     };
-  }, [start, end, duration, url]);
+  }, [start, end, duration, url, active]);
 
   useEffect(() => {
     const el = player.current;
-    if (active === undefined) return;
+    if (!video && feedActive === undefined) return;
     const music = audio.current;
-    if (!active) {
+    if (active === false) {
       el?.pause();
       music?.pause();
       setSound(false);
@@ -61,7 +108,7 @@ export function GalleryMedia({ path, url, label, settings = {}, active, thumbnai
       el.play().catch(() => {});
     }
     return () => { el?.pause(); music?.pause(); };
-  }, [active, url]);
+  }, [active, url, video, feedActive]);
 
   function playMusic() {
     audio.current?.play().catch(() => { /* Lecture interrompue ou refusée par le navigateur. */ });
@@ -75,16 +122,18 @@ export function GalleryMedia({ path, url, label, settings = {}, active, thumbnai
     setSound(!sound);
   }
   const media = video
-    ? <video ref={player} src={url} aria-label={label} autoPlay={active !== false} playsInline preload="metadata"
+    ? <video ref={player} poster={poster} aria-label={label} playsInline
+        preload={observe ? 'none' : feedActive ? 'auto' : 'metadata'}
         muted={!sound || !!settings.muted} loop={start === 0 && end === duration}
         onLoadedMetadata={e => {
           const el = e.currentTarget;
           setDuration(el.duration);
           const initial = clipBounds(el.duration, settings).start;
-          if (initial) el.currentTime = initial;
+          if (initial && active !== false) el.currentTime = initial;
         }}
         onTimeUpdate={e => {
           const el = e.currentTarget;
+          if (active === false) return;
           const target = loopTarget(el.currentTime, { start, end });
           if (target !== null && !el.seeking) el.currentTime = target;
           if (viewer) setPosition(el.currentTime);

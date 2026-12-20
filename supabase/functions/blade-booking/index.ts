@@ -6,7 +6,7 @@ import { z } from 'npm:zod@4';
 import { BLADE_SITE, detailRows, esc, frDate, layout, sendEmail } from '../_shared/blade-email.ts';
 import { allowRequest } from '../_shared/rate-limit.ts';
 import { parisInstant, type BusyInterval } from '../_shared/blade-booking-rules.ts';
-import { DEFAULT_PRICING, DOMICILE_ADDRESS, DOMICILE_OFFERS, PHONE_OK, allowedModes, bookableSlots, checkAnswers, depositFor, initialStatus, modeLabel, quote, slotsForDate, type BookingModes, type Mode, type Override, type Pricing, type Question, type Rule } from '../_shared/blade-booking-rules.ts';
+import { DEFAULT_PRICING, DOMICILE_ADDRESS, DOMICILE_OFFERS, PHONE_OK, allowedModes, bookableSlots, checkAnswers, depositFor, initialStatus, modeLabel, quote, serviceDuration, slotsForDate, type BookingModes, type Mode, type Override, type Pricing, type Question, type Rule } from '../_shared/blade-booking-rules.ts';
 
 // Public Mapbox token already shipped to browsers (domain-restricted).
 const MAPBOX = 'pk.eyJ1IjoibGNoaXBhbiIsImEiOiJjbWZtOHc1dG4wZDdzMmlzN3hmeDRldnhzIn0.lK1A8wh63mIkudWk8h7f6Q';
@@ -73,9 +73,9 @@ Deno.serve(async req => {
   const mode = input.mode as Mode;
 
   try {
-    let service: { id: string; name: string; price: number; duration_minutes: number; is_active: boolean; provider_id: string | null } | null = null;
+    let service: { id: string; name: string; price: number; duration_minutes: number; duration_domicile_minutes: number | null; is_active: boolean; provider_id: string | null } | null = null;
     if (input.service_id) {
-      const { data } = await db.from('services').select('id,name,price,duration_minutes,is_active,provider_id').eq('id', input.service_id).maybeSingle();
+      const { data } = await db.from('services').select('id,name,price,duration_minutes,duration_domicile_minutes,is_active,provider_id').eq('id', input.service_id).maybeSingle();
       if (!data?.is_active || !data.provider_id) return res({ error: 'Prestation indisponible' }, 404);
       service = data;
     }
@@ -117,15 +117,14 @@ Deno.serve(async req => {
       };
     };
     // Dans le parcours « date d’abord », au moins une prestation proposée doit tenir.
-    const durationOf = (s: { duration_minutes: number }) => s.duration_minutes > 0 ? s.duration_minutes : 30;
     let durations: number[];
-    if (service) durations = [durationOf(service)];
+    if (service) durations = [serviceDuration(service, mode)];
     else {
-      const { data: offers, error } = await db.from('services').select('name,duration_minutes')
+      const { data: offers, error } = await db.from('services').select('name,duration_minutes,duration_domicile_minutes')
         .eq('provider_id', provider.id).eq('is_active', true);
       if (error) throw error;
       durations = [...new Set(offers.filter(s => !hasCalendar || mode !== 'domicile' || DOMICILE_OFFERS[s.name])
-        .map(durationOf))].sort((a, b) => a - b);
+        .map(s => serviceDuration(s, mode)))].sort((a, b) => a - b);
       if (!durations.length) return res(input.action === 'days' ? { days: [] } : { slots: [] });
     }
     const duration = durations[0];
@@ -230,7 +229,7 @@ Deno.serve(async req => {
       return res({ error: 'Ce créneau n’est plus disponible. Choisis-en un autre.' }, 409);
     }
     const { data: booking, error } = await db.from('bookings').insert({
-      service_id: service.id, provider_id: provider.id, client_name: input.name, client_email: user.email, client_phone: input.phone,
+      blade_duration_minutes: duration, service_id: service.id, provider_id: provider.id, client_name: input.name, client_email: user.email, client_phone: input.phone,
       client_address: address, appointment_date: input.date, appointment_time: input.time, status, total_price: q.total,
       travel_fee: q.travel, deposit_paid: false, notes, answers: answers.length ? answers : null,
     }).select('id,status').single();

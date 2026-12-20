@@ -1,4 +1,5 @@
 // BLADE provider page customization and loyalty cards: reads and owner-validated RPC writes.
+import { readUrls, saveUrl, SIGNED_SECONDS } from './signed-url-cache';
 import { useEffect, useState } from 'react';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { supabase } from '@/integrations/supabase/client';
@@ -98,12 +99,24 @@ export async function uploadMedia(providerId: string, file: File, kind: 'logo' |
   const video = kind === 'gallery' ? VIDEO_TYPES[file.type] : undefined;
   const ext = MEDIA_TYPES[file.type] ?? video;
   if (!ext) throw new Error(kind === 'gallery' ? 'Format non accepté : JPEG, PNG, WebP, MP4, WebM ou MOV.' : 'Format non accepté : JPEG, PNG ou WebP.');
-  if (video ? file.size > 50 * 1024 * 1024 : file.size > 5 * 1024 * 1024) throw new Error(video ? 'Vidéo trop lourde (50 Mo maximum).' : 'Photo trop lourde (5 Mo maximum).');
+  if (video ? file.size > 20 * 1024 * 1024 : file.size > 5 * 1024 * 1024) throw new Error(video ? 'Vidéo trop lourde (20 Mo maximum). Exporte-la en 720p depuis ton téléphone.' : 'Photo trop lourde (5 Mo maximum).');
   const path = `${providerId}/${kind}-${Date.now()}-${Math.random().toString(36).slice(2, 8)}.${ext}`;
-  const { error } = await supabase.storage.from(MEDIA_BUCKET).upload(path, file, { contentType: file.type, upsert: false });
+  const { error } = await supabase.storage.from(MEDIA_BUCKET).upload(path, file, { contentType: file.type, cacheControl: '31536000', upsert: false });
   if (error) throw new Error(video ? 'Envoi de la vidéo impossible. Réessaie.' : 'Envoi de la photo impossible. Réessaie.');
   return path;
 }
+// Plusieurs composants peuvent demander le même logo pendant la signature.
+const pending = new Map<string, Promise<void>>();
+async function signMedia(paths: string[], now: number) {
+  try {
+    const { data } = await supabase.storage.from(MEDIA_BUCKET).createSignedUrls(paths, SIGNED_SECONDS);
+    for (const row of data ?? []) {
+      if (row.path && row.signedUrl) saveUrl(row.path, row.signedUrl, now);
+    }
+  } catch { /* Les médias déjà en cache restent disponibles. */ }
+  finally { for (const path of paths) pending.delete(path); }
+}
+
 /** Temporary links for provider photos (the bucket is private; published photos are readable by everyone). */
 export function useMediaUrls(paths: (string | null | undefined)[]) {
   const list = [...new Set(paths.filter((p): p is string => !!p))];
@@ -112,11 +125,17 @@ export function useMediaUrls(paths: (string | null | undefined)[]) {
   useEffect(() => {
     if (!list.length) { setUrls({}); return; }
     let alive = true;
-    supabase.storage.from(MEDIA_BUCKET).createSignedUrls(list, 3600).then(({ data }) => {
-      if (!alive) return;
-      const out: Record<string, string> = {};
-      for (const d of data ?? []) if (d.path && d.signedUrl) out[d.path] = d.signedUrl;
-      setUrls(out);
+    const now = Date.now();
+    const { urls: cached, refresh } = readUrls(list, now);
+    setUrls(cached);
+    if (!refresh.length) return;
+    const missing = refresh.filter(path => !pending.has(path));
+    if (missing.length) {
+      const request = signMedia(missing, now);
+      for (const path of missing) pending.set(path, request);
+    }
+    Promise.all(refresh.map(path => pending.get(path))).then(() => {
+      if (alive) setUrls(readUrls(list, Date.now()).urls);
     });
     return () => { alive = false; };
     // eslint-disable-next-line react-hooks/exhaustive-deps

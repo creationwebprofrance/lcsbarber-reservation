@@ -5,12 +5,12 @@ import type { SupabaseClient } from 'npm:@supabase/supabase-js@2';
 import { BLADE_SITE, esc, frDate, layout, sendEmail } from './blade-email.ts';
 import { parisInstant } from './blade-booking-rules.ts';
 
-export type ReviewBooking = { id: string; provider_id: string; client_id?: string | null; client_name: string; client_email: string; appointment_date: string; appointment_time?: string | null; services?: { name?: string; duration_minutes?: number | null } | null };
+export type ReviewBooking = { blade_duration_minutes?: number | null; id: string; provider_id: string; client_id?: string | null; client_name: string; client_email: string; appointment_date: string; appointment_time?: string | null; services?: { name?: string; duration_minutes?: number | null } | null };
 
 /** Vrai quand le rendez-vous est terminé (heure de Paris + durée de la prestation). */
 export function appointmentEnded(b: ReviewBooking, now = new Date()): boolean {
   if (!b.appointment_time) return false;
-  const end = parisInstant(b.appointment_date, String(b.appointment_time)).getTime() + (Number(b.services?.duration_minutes) || 0) * 60000;
+  const end = parisInstant(b.appointment_date, String(b.appointment_time)).getTime() + (Number(b.blade_duration_minutes ?? b.services?.duration_minutes) || 0) * 60000;
   return Number.isFinite(end) && end <= now.getTime();
 }
 
