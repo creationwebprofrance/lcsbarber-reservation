@@ -503,3 +503,10 @@ html[data-blade-theme=dark] :is(.blade-app, .blade-modal) {
   .rl-why .rl-label i { display: none }
   .rl-home .bl-pro { margin-inline: 12px }
 }
+
+/* Accessoires par métier : fondu entre les jeux d'objets */
+.rl-tool { display: grid }
+.rl-tool > .rl-layer { grid-area: 1 / 1; width: 100%; aspect-ratio: 1; object-fit: contain; opacity: 0; transition: opacity .9s ease, transform .9s ease; transform: scale(.92) }
+.rl-tool > .rl-layer.is-on { opacity: 1; transform: none }
+.rl-tool > span.rl-layer > :is(img,svg) { width: 100%; aspect-ratio: 1; object-fit: contain }
+@media (prefers-reduced-motion: reduce) { .rl-tool > .rl-layer { transition: none } }

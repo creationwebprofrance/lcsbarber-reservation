@@ -4,6 +4,12 @@ import { relookAsset } from './relook-assets';
 import { useBladePreferences } from './preferences';
 
 const tools = ['scissors', 'clipper', 'comb', 'razor'] as const;
+// Les emplacements tournent par métier : barber, coiffeuse, lockticien et wigs.
+const acc = (name: string) => `/blade/relook/acc-${name}.webp`;
+const extraSets = [
+  [acc('meches'), acc('natte'), acc('edges'), '/blade/relook/flottant-1.webp'],
+  [acc('locks'), acc('wig'), acc('natte'), acc('edges')],
+];
 
 // Silhouettes de secours en métal brossé, dans le même cadre carré que les détourages.
 function Tool({ name }: { name: typeof tools[number] }) {
@@ -111,6 +117,12 @@ export function HandNote({ text }: { text: string }) {
 
 export function RelookStage({ reduced, note }: { reduced: boolean; note: string }) {
   const [chair, setChair] = useState(relookAsset('chair'));
+  const [set, setSet] = useState(0);
+  useEffect(() => {
+    if (reduced) { setSet(0); return; }
+    const id = window.setInterval(() => { if (!document.hidden) setSet(v => (v + 1) % (extraSets.length + 1)); }, 4500);
+    return () => window.clearInterval(id);
+  }, [reduced]);
   return <div className={`rl-stage${chair ? ' has-chair' : ''}`}>
     <svg className="rl-word" viewBox="0 0 1000 260" preserveAspectRatio="none" aria-hidden="true">
       <defs>
@@ -129,7 +141,10 @@ export function RelookStage({ reduced, note }: { reduced: boolean; note: string 
       <text x="0" y="240" textLength="992" lengthAdjust="spacingAndGlyphs" fill="url(#bl-cream)">BLADE</text>
     </svg>
     <div className="rl-plinth" aria-hidden="true"><i/></div>
-    {tools.map(name => <span key={name} className={`rl-tool rl-${name}`} aria-hidden="true"><Tool name={name}/></span>)}
+    {tools.map((name, slot) => <span key={name} className={`rl-tool rl-${name}`} aria-hidden="true">
+      <span className={`rl-layer${set === 0 ? ' is-on' : ''}`}><Tool name={name}/></span>
+      {extraSets.map((list, i) => <img key={i} className={`rl-layer${set === i + 1 ? ' is-on' : ''}`} src={list[slot]} alt="" loading="lazy" />)}
+    </span>)}
     {chair && <img className="rl-chair" src={chair} onError={() => setChair(undefined)} alt="" />}
     <HeroPhone reduced={reduced}/>
     <HandNote text={note}/>
