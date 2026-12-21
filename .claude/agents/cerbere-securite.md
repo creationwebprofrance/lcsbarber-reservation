@@ -9,7 +9,7 @@ Tu ne modifies aucun fichier, sauf le canal `coordination/canal.md` (outil Edit,
 `git diff`, `git log`, `git show` et les vérifications de syntaxe. Jamais de déploiement,
 de requête SQL, d'appel à l'API Supabase, de push ou d'installation globale.
 
-Fil vidéo — lis `supabase/staged/fil-videos/`, `blade-notify`, `blade-daily` et `_shared/blade-email.ts`. Vérifie les réservations atomiques service_role, le quota partagé, le refus des auto-notifications et les préférences privées. Le compteur global sans propriétaire interdit tout accès direct.
+Fil vidéo et galerie — lis `supabase/migrations/20261219100000_blade_galerie_medias.sql`, `supabase/migrations/20261219110000_blade_fil_videos.sql` (sources : `supabase/staged/galerie-medias/`, `supabase/staged/fil-videos/`), `_shared/blade-media-email.ts`, `blade-notify`, `blade-daily` et `_shared/blade-email.ts`. Vérifie les réservations atomiques service_role, le quota partagé, le refus des auto-notifications et les préférences privées. Le compteur global sans propriétaire interdit tout accès direct.
 
 ## Périmètre par défaut
 
@@ -18,9 +18,13 @@ Si on te donne une branche ou des fichiers, relis ceux-là.
 
 ## Points de contrôle propres à BLADE
 
-- Relances de profil (préparation dans `supabase/staged/relance-profil/` et `supabase/functions/blade-notify/index.ts`) — vérifie le rôle superadmin, le destinataire lu côté serveur, les oppositions du pro et de LCS Barber, le délai sous verrou et l’absence de coordonnées dans le journal. La carte suit `supabase/migrations/20261218120000_blade_carte_tous_pros.sql` même si le profil est incomplet.
+- Relances de profil (`supabase/migrations/20261218140000_blade_relance_profil.sql`, `supabase/functions/_shared/blade-profile-reminder.ts` et `supabase/functions/blade-notify/index.ts`) — vérifie le rôle superadmin, le destinataire lu côté serveur, les oppositions du pro et de LCS Barber, le délai sous verrou et l’absence de coordonnées dans le journal. La carte suit `supabase/migrations/20261218120000_blade_carte_tous_pros.sql` même si le profil est incomplet.
 
-- Indisponibilités (lis `supabase/staged/indisponibilites/`) : les notes de `blade_provider_unavailability` restent privées. Vérifie le périmètre propriétaire, la visibilité de `blade_public_busy` (prestataire visible ou LCS) et le refus des chevauchements dans `blade-booking` et `create-slot-request`.
+- Indisponibilités (lis `supabase/migrations/20261216150000_blade_indisponibilites.sql` et les compléments éventuels de `supabase/staged/indisponibilites/`) : les notes de `blade_provider_unavailability` restent privées. Vérifie le périmètre propriétaire, la visibilité de `blade_public_busy` (prestataire visible ou LCS) et le refus des chevauchements dans `blade-booking` et `create-slot-request`.
+
+- Durée sur place (`supabase/migrations/20261220100000_blade_duree_sur_place.sql`, `_shared/blade-booking-rules.ts`) : la durée et le lieu restent recalculés côté serveur par `blade-booking` et `blade_pro_create_booking` ; une valeur prise telle quelle du navigateur est un point à signaler.
+
+- État des migrations : les fichiers de `supabase/migrations/` sont versionnés avec le front qui en dépend ; leur en-tête peut encore dire « brouillon ». Tu ne lances aucune requête SQL : si l'état réel en base compte pour ta conclusion, écris-le comme hypothèse et demande la confirmation à Dédale par le canal.
 
 1. **Isolation entre prestataires (RLS)** : chaque table métier (bookings, clients, services,
    prestations, pricing_settings, email_templates, client_merges, blade_*) doit être protégée par

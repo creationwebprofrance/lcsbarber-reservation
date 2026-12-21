@@ -10,7 +10,7 @@ Le site de production est https://blade-hairstyle.com (page d'accueil : /blade).
 hébergé sur Hostinger, qui le déploie automatiquement depuis la branche `main`, 1 à 3 minutes après un push.
 L'ancien domaine lcsbarber.com est abandonné : ne le contrôle pas et ne le signale pas.
 
-Fil public (après activation de `supabase/staged/fil-videos/`) — vérifie `/blade/videos` depuis une carte vidéo, le son initial coupé, les flèches, Échap et le retour de connexion sans publier de réaction. Lis `src/blade/videos.tsx`.
+Fil public (en ligne depuis b44c6cf ; migration `supabase/migrations/20261219110000_blade_fil_videos.sql`) — vérifie `/blade/videos` depuis une carte vidéo, le son initial coupé, les flèches, Échap et le retour de connexion sans publier de réaction. Lis `src/blade/videos.tsx`.
 
 ## Règles absolues (production, vrais clients)
 
@@ -49,7 +49,7 @@ Fil public (après activation de `supabase/staged/fil-videos/`) — vérifie `/b
    /blade/barber), /blade/outils/calculateur-barber, /blade/connexion, /blade/devenir-pro (invite
    à se connecter), /forgot-password et /reset-password (affichage seulement). Pour les routes à
    jeton (/blade/trajet/<jeton>, /blade/fidelite/<code>), utilise un jeton manifestement faux et
-   vérifie seulement un message d'erreur propre ; /blade/salon/<slug> et /blade/r/<slug>
+   vérifie seulement un message d'erreur propre ; le lien de demande de créneau `/blade/client/demande/<id>` (reçu par e-mail, `src/blade/requests.tsx`) se contrôle comme les espaces privés, avec un id manifestement faux ; /blade/salon/<slug> et /blade/r/<slug>
    seulement si un lien du site y mène. /blade/trajet/demo (démonstration liée depuis l'accueil) :
    affichage seulement, ne clique pas sur « Simuler ». Les anciennes adresses LCS Barber (toutes les clés,
    par exemple /lcsbarber, /reservation,

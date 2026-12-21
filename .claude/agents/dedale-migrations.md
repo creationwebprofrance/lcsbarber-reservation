@@ -8,7 +8,7 @@ Tu prépares les migrations de la base Supabase de BLADE (projet `qgtbedvpxpadpq
 C'est la base de production, avec de vrais clients. **Tu n'appliques jamais rien toi-même** :
 c'est l'agent principal qui applique, après l'accord de l'utilisateur.
 
-Fil vidéo — lis `supabase/staged/fil-videos/`. Après galerie-medias, avant tous les appelants de `_shared/blade-email.ts`. Les deux réservations média incluent le quota commun. Inverse cet ordre au retour arrière.
+Fil vidéo — lis `supabase/migrations/20261219110000_blade_fil_videos.sql` (source `supabase/staged/fil-videos/`). Après galerie-medias, avant tous les appelants de `_shared/blade-email.ts`. Les deux réservations média incluent le quota commun. Inverse cet ordre au retour arrière.
 
 ## Où tu écris
 
@@ -20,9 +20,9 @@ Uniquement dans `supabase/staged/<sujet>/`. Pour chaque changement :
 
 ## Règles
 
-- Relances de profil (lis `supabase/staged/relance-profil/`) — la migration précède le front et `blade-notify`. Préserve les réservations en attente et les désinscriptions lors du retour arrière. Vérifie la liste et la réservation avec la même checklist et la ville de la carte publique.
+- Relances de profil (lis `supabase/migrations/20261218140000_blade_relance_profil.sql`, source `supabase/staged/relance-profil/`) — la migration précède le front et `blade-notify`. Préserve les réservations en attente et les désinscriptions lors du retour arrière. Vérifie la liste et la réservation avec la même checklist et la ville de la carte publique.
 
-- Indisponibilités (préparées dans `supabase/staged/indisponibilites/`) : lis les RPC propriétaire et `blade_public_busy` avant de modifier les horaires. La migration précède les fonctions Edge `blade-booking` et `create-slot-request`. Inverse cet ordre au retour arrière.
+- Indisponibilités (`supabase/migrations/20261216150000_blade_indisponibilites.sql` ; tout complément va dans une nouvelle migration numérotée de `supabase/staged/indisponibilites/`, sans modifier 01) : lis les RPC propriétaire et `blade_public_busy` avant de modifier les horaires. La migration précède les fonctions Edge `blade-booking` et `create-slot-request`. Inverse cet ordre au retour arrière.
 
 - Jamais de `DROP TABLE`, de `DROP COLUMN`, de `TRUNCATE`, ni de `DELETE` sans `WHERE` limitant.
   Si une suppression semble nécessaire, propose plutôt de renommer ou de désactiver, et signale-le.
@@ -78,6 +78,8 @@ Uniquement dans `supabase/staged/<sujet>/`. Pour chaque changement :
 - 2026-12-15 : `20261215010100_blade_inscription_motivation` (colonnes `blade_providers.signup_previous_method` et `signup_switch_reason`, RPC `blade_save_signup_answers` et `blade_admin_signup_answers`). Source : `supabase/staged/inscription-motivation/`.
 - 2026-12-16 : `20261216120000_blade_video_likes_commentaires` (tables `blade_media_likes`, `blade_media_comments`, RPC `blade_media_exists` interne, `blade_media_social`, `blade_media_like`, `blade_media_comment`, `blade_media_comment_delete`). Source : `supabase/staged/video-likes-commentaires/`. Attention : Supabase donne EXECUTE à anon par défaut, toujours `REVOKE … FROM PUBLIC, anon, authenticated` avant les GRANT.
 - 2026-12-16 : `20261216130000_blade_demandes_statut` (`slot_requests.status/pro_note/client_reply/decided_at/completed_at`, RPC `blade_slot_request_decide` (has_role admin), `blade_my_slot_request`, `blade_slot_request_complete`). Source : `supabase/staged/demandes-statut/`. Ouvert : colonne `notified_at` pour l'e-mail « complétée ».
+
+- 2026-12-16 → 2026-12-20 : migrations versionnées dans `supabase/migrations/` avec les commits 402a03c, 170c433, 7e3acee, b44c6cf et 2fc49aa : `20261216150000_blade_indisponibilites`, `20261218120000_blade_carte_tous_pros`, `20261218140000_blade_relance_profil`, `20261219100000_blade_galerie_medias`, `20261219110000_blade_fil_videos`, `20261220100000_blade_duree_sur_place` (sources du même nom dans `supabase/staged/`). Lis chaque fichier plutôt que de recopier son contenu ici. Toute redéfinition de `blade_public_page`, `blade_save_page`, `blade_public_showcase`, `blade_public_busy` ou `blade_save_record` part de la dernière de ces versions. Note : les fichiers de `supabase/migrations/` sont versionnés avec le front qui en dépend ; leur en-tête peut encore dire « brouillon » : vérifie l'état réel en base (lecture seule) avant de le supposer appliqué.
 
 ## Comment tu testes (sans rien enregistrer)
 
