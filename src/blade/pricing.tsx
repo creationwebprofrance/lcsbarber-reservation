@@ -74,6 +74,7 @@ const copy: Record<Language, PricingCopy> = {
 export function PricingPlans() {
   const { language } = useBladePreferences();
   const c = copy[language] ?? copy.fr;
+  const accentStart = c.title.lastIndexOf(' ') + 1;
   const [billing, setBilling] = useState<Billing>('month');
   const prices = usePlanPrices();
   const save = Math.min(yearlyDiscount(prices.pro), yearlyDiscount(prices.premium));
@@ -84,7 +85,7 @@ export function PricingPlans() {
   return <section id="tarifs" className="blade-pricing blade-reveal" aria-labelledby="blade-pricing-title">
     <div className="blade-pricing-head">
       <p className="blade-pricing-eyebrow">{c.eyebrow}</p>
-      <h2 id="blade-pricing-title">{c.title}</h2>
+      <h2 id="blade-pricing-title">{c.title.slice(0, accentStart)}<em>{c.title.slice(accentStart)}</em></h2>
       <p>{c.lead}</p>
     </div>
     <div className="blade-pricing-bar">

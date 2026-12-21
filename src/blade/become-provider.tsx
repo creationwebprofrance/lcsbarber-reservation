@@ -43,7 +43,7 @@ export function BecomeProvider() {
     <main className="blade-main" id="blade-content">
     {!session ? <EmptyState icon="user" title="Devenir prestataire BLADE" description="Connecte-toi d’abord, puis crée ton compte prestataire. LCS Barber validera ton inscription." action={<BladeButton variant="default" asChild><Link to="/blade/connexion?espace=pro&next=/blade/devenir-pro">Se connecter</Link></BladeButton>}/>
       : <form className="blade-local-form" onSubmit={submit} style={{ maxWidth: 520, margin: '32px auto' }}>
-          <h1>Devenir prestataire</h1>
+          <h1>Devenir <em>prestataire</em></h1>
           <p className="blade-lead">Crée ton compte professionnel. Il sera actif dès que LCS Barber l’aura validé.</p>
           <div className="blade-fields">
             <label className="blade-field"><span>Prénom</span><input value={form.firstName} onChange={set('firstName')} autoComplete="given-name" required maxLength={60}/></label>

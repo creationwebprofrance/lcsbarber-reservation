@@ -251,14 +251,31 @@ html[data-blade-theme=dark] :is(.blade-app, .blade-modal) {
   display: grid;
   place-items: center;
 }
-.rl-chair { position: absolute; left: 50%; transform: translateX(-50%); bottom: 18%; height: 78%; max-width: 68%; object-fit: contain; object-position: bottom }
-.has-chair .rl-phone { height: 42%; left: 71%; transform: translateX(-50%) rotate(9deg) }
+.rl-chair {
+  position: absolute;
+  left: 44%;
+  transform: translateX(-50%);
+  bottom: 18%;
+  height: 75%;
+  width: 58%;
+  object-fit: contain;
+  object-position: bottom;
+  filter: drop-shadow(4px 12px 10px #130a0580);
+}
+.has-chair .rl-phone { height: min(52%,54vw); left: 67%; bottom: 16%; transform: translateX(-50%) rotate(9deg) }
 .rl-tool { position: absolute; display: block; width: 21%; filter: drop-shadow(5px 9px 6px #16090388) }
 .rl-tool :is(img,svg) { width: 100%; aspect-ratio: 1; object-fit: contain }
 .rl-scissors { left: 0; top: 36% }
 .rl-clipper { right: 0; top: 1%; transform: rotate(6deg) }
 .rl-comb { right: 0; bottom: 15%; width: 24% }
 .rl-razor { left: 10%; bottom: 13%; width: 19% }
+@media (prefers-reduced-motion:no-preference) {
+  .rl-tool img { animation: rl-float 5s ease-in-out infinite alternate }
+  .rl-clipper img { animation-delay: -3s }
+  .rl-razor img { animation-delay: -5s }
+  .rl-comb img { animation-delay: -7s }
+}
+@keyframes rl-float { from { transform: translateY(-3%) } to { transform: translateY(3%) } }
 .rl-home .rl-note {
   position: absolute;
   font: 500 clamp(20px,2.1vw,32px)/1 Caveat, 'Segoe Print', cursive;
@@ -378,8 +395,8 @@ html[data-blade-theme=dark] :is(.blade-app, .blade-modal) {
   .rl-hero .rl-razor { width: min(12%, 17svh); bottom: 37%; left: 27% }
   .rl-stage .rl-note { display: block; left: 64%; top: 61% }
   .has-chair .rl-note { display: none }
-  .has-chair .rl-phone { left: 62% }
-  .rl-chair { height: min(80%, 38vw); bottom: 13%; max-width: 38% }
+  .has-chair .rl-phone { height: min(58%,28vw); left: 60%; bottom: 11% }
+  .rl-chair { height: min(80%,38vw); bottom: 13%; width: 34%; left: 48% }
   .rl-copy { position: relative; margin: 0; width: min(83%,430px); text-align: left }
   .rl-copy .rl-label { justify-content: start }
   .rl-home .rl-slide h1 { font-size: clamp(44px,min(4.85vw,7.6svh),72px); line-height: .96; margin: 15px 0 }

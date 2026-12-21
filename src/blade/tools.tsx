@@ -57,7 +57,7 @@ export function BarberCalculator() {
     <main id="bl-main" className="bl2-main bl-city bl-tool">
       <section className="bl-city-hero">
         <p className="blade-pricing-eyebrow"><Calculator size={14} aria-hidden="true" /> Outil gratuit pour les barbers</p>
-        <h1>Combien tu gagnes vraiment, et à quel prix couper ?</h1>
+      <h1>Combien tu gagnes <em>vraiment</em>, et à quel prix couper ?</h1>
         <p>Renseigne ton activité : le calcul se fait en direct, rien n’est enregistré. Les résultats sont des estimations par mois.</p>
       </section>
 

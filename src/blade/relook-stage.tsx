@@ -7,8 +7,8 @@ const tools = ['scissors', 'clipper', 'comb', 'razor'] as const;
 
 // Silhouettes de secours en métal brossé, dans le même cadre carré que les détourages.
 function Tool({ name }: { name: typeof tools[number] }) {
-  const src = relookAsset(name);
-  if (src) return <img src={src} alt="" />;
+  const [src, setSrc] = useState(relookAsset(name));
+  if (src) return <img src={src} alt="" onError={() => setSrc(undefined)} />;
   const steel = 'url(#bl-steel)';
   const ebony = 'url(#bl-ebony)';
   return <svg viewBox="0 0 160 160" fill={steel} stroke="#2b1c16" strokeWidth=".7">

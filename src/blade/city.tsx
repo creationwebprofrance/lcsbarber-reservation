@@ -24,7 +24,7 @@ export function CityPage() {
     <nav className="bl-city-crumbs" aria-label="Fil d’Ariane"><Link to="/blade">Accueil</Link><span aria-hidden="true">/</span><Link to="/blade/barber">Île-de-France</Link><span aria-hidden="true">/</span><span aria-current="page">{city.name}</span></nav>
     <section className="bl-city-hero">
       <p className="blade-pricing-eyebrow">{city.deptName} ({city.dept})</p>
-      <h1>Barber à domicile à {city.name}</h1>
+      <h1>Barber à domicile à <em>{city.name}</em></h1>
       <p>Dégradé, coupe, taille de barbe : réserve un barber qui se déplace chez toi à {city.name}, ou trouve un barber près de chez toi. Tu vois ses réalisations et ses prix avant de réserver.</p>
       <div className="bl-city-actions">
         <Link className="bl3-btn bl3-btn-solid" to={search('Chez vous', city.name)}><Home size={18} aria-hidden="true" />Un barber chez moi</Link>
@@ -67,7 +67,7 @@ export function CitiesIndex() {
   return <Shell>
     <section className="bl-city-hero">
       <p className="blade-pricing-eyebrow">Île-de-France</p>
-      <h1>Barbers à domicile en Île-de-France</h1>
+      <h1>Barbers à domicile en <em>Île-de-France</em></h1>
       <p>Choisis ta ville pour trouver un barber qui se déplace chez toi ou près de chez toi.</p>
     </section>
     <div className="bl-city-depts">
