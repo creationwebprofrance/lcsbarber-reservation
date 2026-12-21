@@ -1,7 +1,8 @@
 // Provider sign-up: creates a pending provider account that the superadmin must validate.
 import { useState, type FormEvent } from 'react';
 import { Link, Navigate, useNavigate } from 'react-router-dom';
-import { BladeButton, BladeLogo, EmptyState } from './common';
+import { BladeButton, EmptyState } from './common';
+import { PublicHeader } from './site-nav';
 import { dropProIntent, registerProvider, useSession, type ProviderSignup } from './data';
 import { TRADES, TRADE_KEYS, type Trade } from './trades-model';
 
@@ -10,7 +11,8 @@ const HANDLE = /^@?[A-Za-z0-9._]{1,30}$/;
 const SNAP_HANDLE = /^@?[A-Za-z0-9._-]{1,30}$/; // Snapchat accepte aussi le tiret
 
 export function BecomeProvider() {
-  const { ready, session, provider, isAdmin, firstName } = useSession();
+  const account = useSession();
+  const { ready, session, provider, isAdmin, firstName } = account;
   const [form, setForm] = useState<ProviderSignup>({ displayName: '', firstName: '', lastName: '', phone: '', instagram: '', snapchat: '', tiktok: '', previousMethod: '', switchReason: '' });
   const set = (k: keyof ProviderSignup) => (e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement>) => setForm(f => ({ ...f, [k]: e.target.value }));
   const [busy, setBusy] = useState(false); const [error, setError] = useState('');
@@ -36,8 +38,9 @@ export function BecomeProvider() {
     setBusy(true); setError('');
     try { await registerProvider(form, trades); } catch (err) { setError(err instanceof Error ? err.message : 'Inscription impossible'); } finally { setBusy(false); }
   }
-  return <div className="blade-app"><main className="blade-main" id="blade-content">
-    <BladeLogo/>
+  return <div className="blade-app bl2 bl-landing rl-account">
+    <PublicHeader account={account}/>
+    <main className="blade-main" id="blade-content">
     {!session ? <EmptyState icon="user" title="Devenir prestataire BLADE" description="Connecte-toi d’abord, puis crée ton compte prestataire. LCS Barber validera ton inscription." action={<BladeButton variant="default" asChild><Link to="/blade/connexion?espace=pro&next=/blade/devenir-pro">Se connecter</Link></BladeButton>}/>
       : <form className="blade-local-form" onSubmit={submit} style={{ maxWidth: 520, margin: '32px auto' }}>
           <h1>Devenir prestataire</h1>

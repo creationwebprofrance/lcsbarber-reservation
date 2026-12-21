@@ -2,101 +2,116 @@ import { useEffect, useRef, useState } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { supabase } from '@/integrations/supabase/client';
 import { clearProIntent, markProIntent, useReviews, useSession } from './data';
-import { ArrowRight, Pause, Play, MapPin, Star, BadgeCheck, Car } from 'lucide-react';
-import { HowItWorks, TripShowcase, IdfBand, ProBand, Faq, useScrollReveal } from './landing-sections';
+import { ArrowRight, Pause, Play, MapPin, Star, BadgeCheck, Car, CalendarCheck } from 'lucide-react';
+import { HowItWorks, WhyBlade, TripShowcase, IdfBand, ProBand, Faq, useScrollReveal } from './landing-sections';
+import { RelookStage } from './relook-stage';
 import { BladeIntro } from './intro';
 import { ReviewsBand } from './reviews-band';
-import { BladeButton } from './common';
-import { useBladePreferences } from './preferences';
-import { SiteNav, SiteFooter, useHashScroll } from './site-nav';
+import { useBladePreferences, useReducedMotion } from './preferences';
+import { PublicHeader, SiteNav, SiteFooter, useHashScroll } from './site-nav';
 
 function GoogleMark() {
   return <svg width="20" height="20" viewBox="0 0 48 48" aria-hidden="true"><path fill="#FFC107" d="M43.6 20.5H42V20H24v8h11.3C33.7 32.7 29.2 36 24 36c-6.6 0-12-5.4-12-12s5.4-12 12-12c3 0 5.8 1.1 7.9 3l5.7-5.7C34 6.1 29.3 4 24 4 12.9 4 4 12.9 4 24s8.9 20 20 20 20-8.9 20-20c0-1.3-.1-2.4-.4-3.5z"/><path fill="#FF3D00" d="m6.3 14.7 6.6 4.8C14.7 15.1 19 12 24 12c3 0 5.8 1.1 7.9 3l5.7-5.7C34 6.1 29.3 4 24 4 16.3 4 9.7 8.3 6.3 14.7z"/><path fill="#4CAF50" d="M24 44c5.2 0 9.9-2 13.4-5.2l-6.2-5.2C29.2 35.1 26.7 36 24 36c-5.2 0-9.6-3.3-11.3-7.9l-6.5 5C9.5 39.6 16.2 44 24 44z"/><path fill="#1976D2" d="M43.6 20.5H42V20H24v8h11.3c-.8 2.2-2.2 4.2-4.1 5.6l6.2 5.2C37 39.2 44 34 44 24c0-1.3-.1-2.4-.4-3.5z"/></svg>;
 }
 
-function HeroVideo() {
-  const {t}=useBladePreferences();
-  const ref = useRef<HTMLVideoElement>(null);
-  const [playing, setPlaying] = useState(false);
-  useEffect(() => {
-    const v = ref.current; if (!v) return;
-    const reduce = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-    if (reduce) { v.pause(); setPlaying(false); return; }
-    // En mode économie d'énergie (iPhone), la lecture automatique est refusée : on relance toutes les vidéos
-    // muettes de la page au premier contact de l'utilisateur (toucher, clic, touche) et au retour sur l'onglet.
-    const kick = () => {
-      document.querySelectorAll<HTMLVideoElement>('.bl2 video').forEach(el => { if (el.paused && el.dataset.userPaused !== '1') void el.play().catch(() => {}); });
-    };
-    const events = ['touchstart', 'touchend', 'pointerdown', 'click', 'keydown'] as const;
-    const onGesture = (e: Event) => { if (e.target instanceof Element && e.target.closest('.bl-video-toggle')) return; kick(); if (!v.paused) events.forEach(e => document.removeEventListener(e, onGesture, true)); };
-    const onVisible = () => { if (document.visibilityState === 'visible') kick(); };
-    v.play().then(() => setPlaying(true)).catch(() => { setPlaying(false); events.forEach(e => document.addEventListener(e, onGesture, { capture: true, passive: true })); });
-    document.addEventListener('visibilitychange', onVisible);
-    const pause=()=>{v.dataset.userPaused='1';v.pause();setPlaying(false);};document.addEventListener('blade-reader-open',pause);
-    return()=>{document.removeEventListener('blade-reader-open',pause);document.removeEventListener('visibilitychange',onVisible);events.forEach(e=>document.removeEventListener(e,onGesture,true));};
-  }, []);
-  const toggle = () => { const v = ref.current; if (!v) return; if (v.paused) { delete v.dataset.userPaused; v.play().then(() => setPlaying(true)).catch(() => {}); } else { v.dataset.userPaused = '1'; v.pause(); setPlaying(false); } };
-  return <div className="bl-video">
-    <video ref={ref} src="/blade/hero.mp4" poster="/blade/hero-poster.jpg" muted loop playsInline preload="metadata" aria-label="Vidéo de présentation : coiffures réalisées" onPlay={() => setPlaying(true)} onPause={() => setPlaying(false)} />
-    <BladeButton type="button" className="bl-video-toggle" onClick={toggle} aria-label={playing ? t('pause') : t('play')}>{playing ? <Pause size={16} /> : <Play size={16} />}</BladeButton>
-  </div>;
-}
-
 const HERO = {
-  fr: { eyebrow: 'Nouveau en Île-de-France', who: 'Barbers · coiffeuses · lockticiens · wigs', avg: 'note moyenne', verified: 'Pros vérifiés', live: 'Trajet suivi en direct', look: 'Look du jour', arrive: 'Ton pro arrive', inMin: 'dans 12 min' },
-  en: { eyebrow: 'New in Île-de-France', who: 'Barbers · hairstylists · locticians · wigs', avg: 'average rating', verified: 'Verified pros', live: 'Live trip tracking', look: 'Look of the day', arrive: 'Your pro arrives', inMin: 'in 12 min' },
-  es: { eyebrow: 'Nuevo en Île-de-France', who: 'Barberos · peluqueras · locticians · pelucas', avg: 'nota media', verified: 'Profesionales verificados', live: 'Trayecto en directo', look: 'Look del día', arrive: 'Tu profesional llega', inMin: 'en 12 min' },
-} as const;
+  fr: {
+    included: 'Compris', benefits: ['Pros vérifiés', 'Prix avant réservation', 'Trajet suivi en direct'],
+    avg: 'note moyenne', find: 'Trouver un pro', note: 'Le look du jour', carousel: 'Présentation',
+    labels: ['Trouver', 'Réserver', 'Suivre'],
+    booking: ['Chez toi.', 'Ou sur place.', 'Choisis ton pro, ton créneau et le lieu de ton rendez-vous.'],
+    trip: ['Ton pro.', 'En direct.', 'Suis le trajet estimé de ton coiffeur et son heure d’arrivée.'],
+  },
+  en: {
+    included: 'Included', benefits: ['Verified pros', 'Upfront pricing', 'Live trip tracking'],
+    avg: 'average rating', find: 'Find a pro', note: 'Look of the day', carousel: 'Introduction',
+    labels: ['Find', 'Book', 'Track'],
+    booking: ['At home.', 'Or on site.', 'Choose your stylist, appointment time and location.'],
+    trip: ['Your pro.', 'Live.', 'Follow your stylist’s estimated trip and arrival time.'],
+  },
+  es: {
+    included: 'Incluido', benefits: ['Profesionales verificados', 'Precio antes de reservar', 'Trayecto en directo'],
+    avg: 'nota media', find: 'Buscar un pro', note: 'Look del día', carousel: 'Presentación',
+    labels: ['Buscar', 'Reservar', 'Seguir'],
+    booking: ['En casa.', 'O en el salón.', 'Elige a tu profesional, la hora y el lugar de tu cita.'],
+    trip: ['Tu estilista.', 'En directo.', 'Sigue el trayecto estimado de tu estilista y su hora de llegada.'],
+  },
+};
 
 function HeroStars({ value }: { value: number }) {
   return <span className="bl2-stars" aria-hidden="true">{[1, 2, 3, 4, 5].map(i => <Star key={i} size={14} className={i <= Math.round(value) ? 'on' : ''} />)}</span>;
 }
 
-/** Visuel du hero : vidéo encadrée, carte en arrière-plan et petites cartes flottantes. */
-function HeroVisual() {
-  return <div className="bl2-visual">
-    <span className="bl2-visual-back" aria-hidden="true" />
-    <HeroVideo />
-  </div>;
-}
-
-export function Landing() {
-  const {t}=useBladePreferences();const {session,isPro:isAdmin}=useSession();useHashScroll();useScrollReveal();
+function Hero() {
+  const { t, language } = useBladePreferences();
+  const hero = HERO[language];
   const navigate = useNavigate();
   const [city, setCity] = useState('');
-  const { language } = useBladePreferences();
-  const hero = HERO[language as keyof typeof HERO] ?? HERO.fr;
+  const [slide, setSlide] = useState(0);
+  const [paused, setPaused] = useState(false);
+  const reduced = useReducedMotion();
+  const [visible, setVisible] = useState(true);
+  const section = useRef<HTMLElement>(null);
+  useEffect(() => {
+    const observer = new IntersectionObserver(([entry]) => setVisible(entry.isIntersecting));
+    if (section.current) observer.observe(section.current);
+    return () => observer.disconnect();
+  }, []);
+  const auto = !paused && !reduced && visible;
+  const [title, accent, lead] = [[t('slogan1'), t('slogan2'), t('lead')], hero.booking, hero.trip][slide];
   const { data: reviews } = useReviews();
   const rated = (reviews ?? []).filter(r => r.rating > 0);
   const avg = rated.length ? rated.reduce((s, r) => s + r.rating, 0) / rated.length : null;
   const go = (e?: React.FormEvent) => { e?.preventDefault(); const p = new URLSearchParams(); if (city.trim()) p.set('q', city.trim()); navigate(`/blade/client?${p}`); };
-  return <div className="bl-landing bl2 blade-app">
+  return <section className="rl-hero" ref={section} aria-label={hero.carousel}>
+    <RelookStage reduced={reduced} note={hero.note}/>
+    <div className="rl-copy">
+      <div key={slide} className="rl-slide" aria-live={auto ? 'off' : 'polite'}>
+        <p className="rl-label">0{slide + 1}<i/>{hero.labels[slide]}</p>
+        <h1>{title} <em>{accent}</em></h1>
+        <p className="rl-lead">{lead}</p>
+      </div>
+      <form className="rl-search" onSubmit={go}>
+        <label><MapPin size={17} aria-hidden="true" />
+          <input value={city} onChange={e => setCity(e.target.value)} aria-label={t('city')} placeholder={t('city')} />
+        </label>
+        <button type="submit">{hero.find} <span><ArrowRight size={17} aria-hidden="true" /></span></button>
+      </form>
+      <small>{t('public')}</small>
+    </div>
+    <aside className="rl-included">
+      <p className="rl-label">{hero.included}<i/></p>
+      <ul>{[BadgeCheck, CalendarCheck, Car].map((Icon, i) =>
+        <li key={i}><Icon size={18} aria-hidden="true"/>{hero.benefits[i]}</li>)}</ul>
+      {avg !== null && <div className="rl-rating"><strong>{avg.toLocaleString('fr-FR', { minimumFractionDigits: 1, maximumFractionDigits: 1 })}</strong><HeroStars value={avg} /><span>{hero.avg}</span></div>}
+    </aside>
+    <div className="rl-pages" role="group" aria-label={hero.carousel}>
+      {hero.labels.map((label, i) => <button type="button" key={i} aria-label={`0${i + 1} — ${label}`}
+        aria-current={slide === i ? 'step' : undefined} onClick={() => setSlide(i)}>
+        0{i + 1}<span>{i === slide && <i style={{ animationPlayState: auto ? 'running' : 'paused' }}
+          onAnimationEnd={() => setSlide((i + 1) % hero.labels.length)} />}</span>
+      </button>)}
+      {!reduced && <button type="button" aria-label={paused ? t('play') : t('pause')} onClick={() => setPaused(!paused)}>
+        {paused ? <Play size={14}/> : <Pause size={14}/>}
+      </button>}
+    </div>
+  </section>;
+}
+
+export function Landing() {
+  useHashScroll();
+  useScrollReveal();
+  return <div className="bl-landing bl2 blade-app rl-home">
     <BladeIntro/>
     <a href="#bl-main" className="blade-skip">Aller au contenu</a>
     <SiteNav/>
     <main id="bl-main" className="bl2-main">
-      <section className="bl2-hero">
-        <div className="bl2-hero-text">
-          <h1>{t('slogan1')}<br /><span className="bl2-accent">{t('slogan2')}</span></h1>
-          <p className="bl2-lead">{t('lead')}</p>
-          <form className="bl2-search" onSubmit={go}>
-            <div className="bl2-row">
-              <label className="bl2-input"><MapPin size={22} aria-hidden="true" /><span className="sr-only">{t('city')}</span><input value={city} onChange={e => setCity(e.target.value)} placeholder={t('city')} /></label>
-              <BladeButton type="submit" variant="default" className="bl2-submit">{t('find')} <ArrowRight size={20} aria-hidden="true" /></BladeButton>
-            </div>
-          </form>
-          <ul className="bl2-trust">
-            {avg !== null && <li><strong>{avg.toLocaleString('fr-FR', { minimumFractionDigits: 1, maximumFractionDigits: 1 })}</strong><HeroStars value={avg} /><span>{hero.avg}</span></li>}
-            <li><BadgeCheck size={17} aria-hidden="true" />{hero.verified}</li>
-            <li><Car size={17} aria-hidden="true" />{hero.live}</li>
-          </ul>
-        </div>
-        <HeroVisual />
-      </section>
+      <Hero/>
       <HowItWorks/>
       <IdfBand/>
       <TripShowcase/>
       <ReviewsBand/>
+      <WhyBlade/>
       <ProBand/>
       <Faq/>
     </main>
@@ -117,7 +132,8 @@ export function DemoLogin() {
   const target = pro ? '/blade/pro' : (next && next !== '/blade/devenir-pro' ? next : '/blade/client');
   const nextQs = next ? `&next=${encodeURIComponent(next)}` : '';
   const navigate = useNavigate();
-  const { session, isPro, wantsPro, ready } = useSession();
+  const account = useSession();
+  const { session, isPro, wantsPro, ready } = account;
   const [email, setEmail] = useState(''); const [password, setPassword] = useState('');
   const [busy, setBusy] = useState(false); const [msg, setMsg] = useState('');
   // Un compte = un espace : chacun arrive dans le sien, quelle que soit la page de connexion utilisée.
@@ -134,8 +150,8 @@ export function DemoLogin() {
     // Inscription par e-mail : l'intention pro voyage dans les métadonnées du compte (aucun drapeau sur l'appareil).
     const { data, error } = signup ? await supabase.auth.signUp({ email, password, options: { ...(pro ? { data: { blade_space: 'pro' } } : {}), emailRedirectTo: pro ? `${window.location.origin}/blade/connexion?espace=pro&mode=inscription` : `${window.location.origin}${target}` } }) : await supabase.auth.signInWithPassword({ email, password });
     setBusy(false); if (error) setMsg(error.message); else if (signup && !data.session) setMsg('Vérifie tes e-mails pour confirmer ton compte.'); };
-  return <div className="bl-landing blade-app">
-    <header className="bl-header"><Link to="/blade" className="bl-logo" aria-label="BLADE Hairstyle — accueil"><span className="blade-lockup"><img src="/blade/logo-black.png" alt="BLADE" width="1920" height="402" /><span className="blade-hairstyle" aria-hidden="true">Hairstyle</span><span className="blade-tagline" aria-hidden="true">For men &amp; women</span></span></Link></header>
+  return <div className="bl-landing blade-app bl2 rl-account">
+    <PublicHeader account={account}/>
     <main className="bl-main bl-demo">
       <article className={`bl-card ${pro ? 'bl-card-dark' : ''}`}>
         <h1>{title}</h1>

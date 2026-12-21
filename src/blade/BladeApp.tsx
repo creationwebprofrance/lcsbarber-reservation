@@ -8,6 +8,7 @@ import { Landing, DemoLogin } from './landing';
 import { PricingPage } from './pricing';
 import { CityPage, CitiesIndex } from './city';
 import './blade.css';
+import './relook.css';
 import { BladePreferences } from './preferences';
 import { applyMeta } from './seo';
 import { usePlanPrices } from './plan-prices';
