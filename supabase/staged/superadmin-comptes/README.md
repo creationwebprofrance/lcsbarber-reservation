@@ -15,4 +15,4 @@ L’Edge Function purge le dossier UUID du prestataire dans `blade-provider-medi
 
 Sur la copie isolée, vérifier aussi la suppression d’une connexion propriétaire d’objets Storage. Les FK hors `public` ne figurent pas dans le relevé. Vérifier qu’un ancien jeton ne peut pas recréer une fiche via `blade_register_provider` après disparition de la connexion. Les objets Wallet externes et les fichiers du bucket `vehicle-documents` restent hors de cette purge.
 
-Test exécuté le 2026-12-22 dans une transaction annulée : tout OK, compteurs de la base identiques avant et après. Aucune FK de `storage` ne pointe vers `auth.users`. Aperçu (annulé) sur les 15 prestataires : 14 supprimables, le superadmin protégé. Migration non appliquée.
+Test exécuté le 2026-12-22 dans une transaction annulée : tout OK, compteurs de la base identiques avant et après. Aucune FK de `storage` ne pointe vers `auth.users`. Aperçu (annulé) sur les 15 prestataires : 14 supprimables, le superadmin protégé. Migration appliquée le 2026-12-22 : `20261222120000_blade_suppression_prestataire`.
