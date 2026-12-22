@@ -22,6 +22,12 @@
   # page d'accueil : le navigateur voit l'erreur et src/main.tsx recharge la page une fois.
   RewriteRule ^assets/ - [R=404,L]
 
+  # Aperçu des profils partagés : seuls les robots des messageries et réseaux reçoivent la page
+  # apercu-profil.php (nom et logo du prestataire). Les visiteurs gardent l'application.
+  RewriteCond %{HTTP_USER_AGENT} (facebookexternalhit|Facebot|WhatsApp|Twitterbot|TelegramBot|Discordbot|Slackbot|LinkedInBot|Pinterest|SkypeUriPreview|Snap\ URL\ Preview) [NC]
+  RewriteRule ^blade/profil/([A-Za-z0-9-]+)/?$ apercu-profil.php?p=$1 [L]
+  RewriteRule ^blade/apercu/([A-Za-z0-9-]+)\.jpg$ apercu-profil.php?p=$1&image=1 [L]
+
   # Toutes les autres adresses, dossiers compris, sont des pages React Router.
   RewriteRule ^ index.html [L]
 </IfModule>

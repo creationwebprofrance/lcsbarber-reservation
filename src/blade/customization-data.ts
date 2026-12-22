@@ -56,6 +56,8 @@ export const usePublicPage = (providerId: string | null, refresh = 0) => useAsyn
   if (page?.complete === false) page.services = page.services.filter(s => s.price > 0);
   return withBladeReviews(page);
 }, [providerId, refresh]);
+/** Nom court (ou identifiant) d’un profil public → prestataire et nom court actuel. */
+export const profileLink = (ref: string) => rpc<{ provider_id: string; slug: string } | null>('blade_profile_link', { p_ref: ref });
 // Seuls les formulaires du propriétaire doivent recharger une adresse masquée.
 export const useEditablePage = (providerId: string | null, refresh = 0) => useAsync(async () => {
   if (!providerId) return null;
