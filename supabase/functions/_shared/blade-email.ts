@@ -88,6 +88,12 @@ export async function sendEmail(to: string[], subject: string, html: string, ide
   return deliver(to, subject, html, idempotencyKey, replyTo, extraHeaders, throwOnUncertain);
 }
 
+/** E-mail de changement de plan (contenu : blade-plan-email.ts). */
+export function sendPlanEmail(to: string, m: { subject: string; name: string; title: string; body: string; rows: [string, string][] }, idempotencyKey: string) {
+  return sendEmail([to], m.subject, layout(m.title, `<p>Bonjour${m.name ? ` ${esc(m.name)}` : ''},</p><p>${m.body}</p>${detailRows(m.rows)}`,
+    { label: 'Voir mon abonnement', url: `${BLADE_SITE}/pro/abonnement` }), idempotencyKey);
+}
+
 // Exclusivement après blade_claim_media_* qui réserve déjà le destinataire dans la même transaction.
 export function sendReservedMedia(email: string, message: { subject: string; html: string }, idempotencyKey?: string) {
   return deliver([email], message.subject, message.html, idempotencyKey);

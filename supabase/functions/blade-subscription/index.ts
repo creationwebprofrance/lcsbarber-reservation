@@ -2,6 +2,8 @@ import { serve } from "https://deno.land/std@0.168.0/http/server.ts";
 import Stripe from "https://esm.sh/stripe@14.21.0?target=deno";
 import { z } from "https://esm.sh/zod@3.22.4";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2.57.2";
+import { sendPlanEmail } from "../_shared/blade-email.ts";
+import { paidChange, paidPlan, planEmail } from "../_shared/blade-plan-email.ts";
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
@@ -248,6 +250,20 @@ serve(async (req) => {
         had_trial: Boolean(row?.had_trial) || Boolean(sub.trial_start || sub.trial_end),
       });
 
+    // E-mail au prestataire si son plan payé a changé depuis le début de la requête. Un échec d'envoi ne bloque rien.
+    const before = existing as SubRow | null;
+    const notifyPaidChange = async (effective: unknown) => {
+      try {
+        const change = paidChange(before, row, effective);
+        const to = provider.email ?? user.email;
+        if (!change || !to) return;
+        const mail = planEmail({ name: provider.display_name, ...change });
+        await sendPlanEmail(to, mail, `blade-plan-${row?.stripe_subscription_id}-${paidPlan(before)}-${paidPlan(row)}`);
+      } catch {
+        log("Plan email failed", { provider: provider.id });
+      }
+    };
+
     const portalUrl = async (customer: string) => {
       const portal = await stripe.billingPortal.sessions.create({
         customer,
@@ -286,6 +302,7 @@ serve(async (req) => {
       const live = subs.data.find((s) => LIVE_STATUSES.includes(s.status));
       if (live) {
         await applySubscription(live);
+        await notifyPaidChange(null);
         log("Live subscription exists, returning portal", { sub: live.id });
         return json({ url: await portalUrl(customerId), portal: true });
       }
@@ -366,6 +383,7 @@ serve(async (req) => {
     // Single source of truth (Stripe, offered plan, superadmin) lives in SQL.
     const { data: effective, error: planError } = await admin.rpc("blade_effective_plan", { p_provider: provider.id });
     if (planError) throw planError;
+    await notifyPaidChange(effective);
     return json({ ...current, effective_plan: typeof effective === "string" ? effective : "free" });
   } catch (error) {
     const message = error instanceof Error ? error.message : String(error);
