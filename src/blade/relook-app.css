@@ -1,0 +1,613 @@
+/* Surfaces partagées des espaces BLADE */
+.blade-app, .blade-modal {
+  --rl-paper: #fffdf9;
+  --rl-line: 1px solid hsl(var(--border));
+  --rl-accent: #764226;
+  --rl-success: #205e3c;
+  --destructive: 3 68% 35%;
+  --secondary: var(--muted);
+  --secondary-foreground: var(--foreground);
+  accent-color: var(--rl-accent);
+}
+html[data-blade-theme=dark] :is(.blade-app, .blade-modal) {
+  --rl-paper: #211b17;
+  --rl-accent: #efbe92;
+  --rl-success: #9adeaf;
+  --destructive: 8 95% 78%;
+  --input: 25 14% 38%;
+}
+.blade-app.blade-client, .bl2.blade-app:has(.bl-city,.blade-pricing) {
+  background: radial-gradient(ellipse 75% 440px at 55% 0, hsl(var(--blade-signature) / .1), transparent), hsl(var(--background));
+}
+.blade-app :is(.blade-page-heading,.blade-discovery-heading,.blade-brand-identity) .blade-eyebrow,
+.blade-app .blade-pricing-eyebrow {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  color: var(--rl-accent);
+  font: 600 11px/1.5 var(--rl-mono);
+  letter-spacing: .12em;
+  margin: 0 0 10px;
+  text-transform: uppercase;
+  overflow-wrap: anywhere;
+}
+.blade-app .blade-eyebrow span { padding: 0 }
+.blade-app :is(.blade-page-heading,.blade-discovery-heading,.blade-brand-identity) .blade-eyebrow::before,
+.blade-app .blade-pricing-eyebrow::before,
+.rl-account :is(.bl-demo h1,.blade-local-form h1,.blade-empty h3)::before {
+  content: var(--rl-number, '01') ' ───' / '';
+  white-space: pre;
+  flex: none;
+  font: 600 12px/1.5 var(--rl-mono);
+}
+.blade-client:has(.blade-client-top :nth-child(2).active) { --rl-number: '02' }
+.blade-client:has(.blade-client-top :nth-child(3).active) { --rl-number: '03' }
+.blade-client:has(.blade-client-top :nth-child(4).active) { --rl-number: '04' }
+.blade-client:has(.blade-client-top :nth-child(5).active) { --rl-number: '05' }
+.blade-app .blade-page-heading h1 { font-size: clamp(29px, 3.2vw, 44px) }
+.blade-app .blade-lead { color: hsl(var(--muted-foreground)); line-height: 1.6 }
+.blade-app :is(.blade-main,.blade-pricing,.bl-city,.bl-demo), .blade-modal {
+  overflow-wrap: anywhere;
+}
+.blade-app :is(.blade-section-heading,.blade-toolbar,.blade-inline), .blade-modal-actions {
+  flex-wrap: wrap;
+}
+.blade-app :is(.blade-section-heading,.blade-results-heading) h2 { font-size: clamp(18px,2vw,23px) }
+:is(.blade-app,.blade-modal) .blade-button { max-width: 100%; font-weight: 650; line-height: 1.35 }
+.blade-app :is(.blade-local-form fieldset:disabled,.blade-switch input:disabled + span,
+  .blade-choice.is-locked:disabled,.blade-wadd button:disabled) { opacity: 1; color: hsl(var(--muted-foreground)) }
+:is(.blade-app,.blade-modal) .blade-button:disabled,
+.blade-app .blade-choice:disabled {
+  opacity: 1;
+  background: hsl(var(--muted)) !important;
+  color: hsl(var(--muted-foreground)) !important;
+  border-color: hsl(var(--border));
+  box-shadow: none;
+}
+:is(.blade-app,.blade-modal) :is(.blade-tabs,.blade-steps,.blade-place-options) .blade-button {
+  background: transparent !important;
+  color: hsl(var(--foreground)) !important;
+}
+:is(.blade-app,.blade-modal) :is(.blade-tabs,.blade-steps,.blade-place-options) .blade-button.active {
+  background: hsl(var(--primary)) !important;
+  color: hsl(var(--primary-foreground)) !important;
+  box-shadow: none;
+}
+.blade-app .blade-tabs, .blade-modal .blade-tabs { padding: 4px; gap: 3px; border-radius: 22px }
+:is(.blade-app,.blade-modal) .blade-tabs .blade-button { padding: 9px 14px; min-height: 40px; font-size: 13px }
+:is(.blade-app,.blade-modal) .blade-field { gap: 6px; font-weight: 650 }
+:is(.blade-app,.blade-modal) .blade-checkbox input { flex: none }
+:is(.blade-app,.blade-modal) .blade-field :is(input:not([type=checkbox],[type=radio],[type=range],[type=color]),textarea,select),
+.blade-app :is(.blade-search,.blade-period select,.blade-date-range input,.bl-demo-form input) {
+  background: hsl(var(--background));
+  color: hsl(var(--foreground));
+  border: 1px solid hsl(var(--input));
+  border-radius: 13px;
+  font-weight: 500;
+  max-width: 100%;
+}
+:is(.blade-app,.blade-modal) .blade-field :is(input,textarea,select):focus,
+.blade-app :is(.blade-search:focus-within,.bl-demo-form input:focus) {
+  border-color: var(--rl-accent);
+  box-shadow: 0 0 0 3px hsl(var(--ring) / .12);
+}
+:is(.blade-app,.blade-modal) :is(.blade-field,.blade-search) :is(input,textarea)::placeholder {
+  color: hsl(var(--muted-foreground));
+  opacity: 1;
+}
+:is(.blade-app,.blade-modal) .blade-field [aria-invalid=true] { border-color: hsl(var(--destructive)) !important }
+.blade-app .blade-choice {
+  border-radius: 15px;
+  background: var(--rl-paper);
+  gap: 6px;
+}
+.blade-app .blade-choice:is(.active,[aria-pressed=true]), .blade-app .blade-la-service[aria-pressed=true] {
+  border-color: var(--rl-accent);
+  background: hsl(var(--muted));
+  box-shadow: inset 0 0 0 1px var(--rl-accent);
+}
+.blade-app :is(.blade-pill,.blade-incomplete,.blade-tier-tag,.blade-reward-badge,.blade-sub-badge) {
+  border-radius: 999px;
+  padding: 4px 10px;
+  font-size: 12px;
+  font-weight: 700;
+}
+.blade-app :is(.blade-pill,.blade-incomplete,.blade-reward-badge,.blade-sub-badge) {
+  width: fit-content;
+  background: hsl(var(--muted));
+  color: var(--rl-accent);
+  border: var(--rl-line);
+}
+.blade-app .blade-save-ok { color: var(--rl-success) }
+.blade-app .blade-tier-tag { color: color-mix(in srgb,var(--tier-ink) 66%,hsl(var(--foreground))) }
+:is(.blade-main,.blade-modal,.bl-demo) :is(p[role=alert],.blade-form-error,.blade-note[role=status],.blade-save-ok) {
+  padding: 10px 14px;
+  border-radius: 12px;
+  background: hsl(var(--muted));
+  border-inline-start: 3px solid currentColor;
+  overflow-wrap: anywhere;
+}
+:is(.blade-app,.blade-modal) :is(.blade-field .blade-error,.blade-form-error,p[role=alert]) { color: hsl(var(--destructive)) }
+.blade-app .blade-empty { padding: clamp(24px,5vw,56px) 18px; min-height: 210px }
+.blade-app .blade-empty-compact { padding: 20px 12px; min-height: 0 }
+.blade-app .blade-empty h3 { font-size: 18px; line-height: 1.3 }
+.blade-app .blade-empty-icon {
+  color: var(--rl-accent);
+  background: hsl(var(--muted));
+  border: var(--rl-line);
+  margin-bottom: 14px;
+}
+.blade-app :is(.blade-route,.blade-discovery-results,.blade-main) > .blade-empty,
+.blade-app :is(.blade-account-menu,.blade-live-pro,.blade-osm-detail,.blade-loyalty-item,.blade-slot-requests li),
+.blade-client .blade-route > .blade-section, .blade-client .blade-two-columns > .blade-section,
+.blade-app .blade-widget > .blade-section {
+  background: var(--rl-paper);
+  border-radius: 22px;
+  border: var(--rl-line);
+  box-shadow: var(--blade-shadow);
+}
+.blade-client .blade-route > .blade-section, .blade-client .blade-two-columns > .blade-section,
+.blade-app .blade-widget > .blade-section { padding: clamp(16px,2vw,26px) }
+.blade-app .blade-account-menu { padding: 8px; border-radius: 18px }
+.blade-app .blade-account-menu :focus-visible { outline-color: var(--rl-accent) }
+.blade-app .blade-account-menu a { border-radius: 12px }
+.blade-modal { box-shadow: 0 20px 80px #10070355; background: var(--rl-paper) }
+.blade-modal::backdrop { background: #100a07a8; backdrop-filter: blur(4px) }
+.blade-modal > header, .blade-modal-content { padding: clamp(16px,3vw,24px) }
+.blade-modal > header { z-index: 6; padding-block: 14px }
+.blade-modal > header .blade-logo { width: 90px; margin-bottom: 6px; min-height: 0 }
+.blade-modal > header h2 { font-size: 21px; line-height: 1.2 }
+.blade-modal > header .blade-button { padding: 0; width: 44px; flex: none }
+.blade-modal .blade-more-nav a { border: 0; border-radius: 12px; min-height: 44px }
+.blade-modal .blade-more-nav a.active { background: hsl(var(--primary)); color: hsl(var(--primary-foreground)) }
+
+/* Navigation des comptes */
+.blade-app .blade-header-inner { gap: 16px; min-height: 78px; padding-block: 9px }
+.blade-app .blade-brand { gap: 2px }
+.blade-app .blade-brand > span { font: 11px/1.3 var(--rl-mono) }
+:is(.blade-header,.blade-modal) .blade-logo { background: transparent; width: 116px; padding-block: 0 }
+.blade-header-pro .blade-logo img, html[data-blade-theme=dark] :is(.blade-header,.blade-modal) .blade-logo img { filter: invert(1) }
+.blade-header-pro .blade-logo :is(.blade-hairstyle,.blade-tagline),
+html[data-blade-theme=dark] :is(.blade-header,.blade-modal) .blade-logo :is(.blade-hairstyle,.blade-tagline) { color: var(--rl-cream) }
+.blade-app .blade-client-top { padding: 4px; border-radius: 999px; background: hsl(var(--muted)); gap: 2px }
+.blade-client .blade-client-top a { border-radius: 999px; padding: 9px 14px; min-height: 40px; font-weight: 600 }
+.blade-client .blade-client-top a.active { background: hsl(var(--primary)); color: hsl(var(--primary-foreground)) }
+.blade-header .blade-account-trigger.blade-button { background: transparent !important; color: inherit !important; max-width: 225px }
+.blade-header-pro .blade-preferences :is(label,.blade-theme-toggle) {
+  background: hsl(var(--blade-navigation-active));
+  border-color: #ffffff29;
+  color: var(--rl-cream);
+  color-scheme: dark;
+}
+.blade-header-pro .blade-preferences option { background: var(--rl-ink) }
+.blade-app .blade-bottom { box-shadow: 0 -8px 26px #1609030d }
+.blade-pro .blade-pro-bottom > .blade-button { background: transparent !important; color: var(--rl-cream) !important }
+.blade-app .blade-bottom .active .blade-nav-icon { color: inherit }
+
+/* Recherche, carte et liste */
+.blade-app .blade-discovery-heading h1, .blade-app .bl-city-hero h1, .blade-app .blade-pricing-head h2 {
+  font: 800 clamp(36px,4.6vw,66px)/1.04 var(--rl-title);
+  letter-spacing: -.05em;
+  max-width: 22ch;
+  text-wrap: balance;
+}
+.blade-app .blade-discovery-heading h1 span, .blade-app :is(.bl-city-hero,.blade-pricing-head) em,
+.rl-account .blade-local-form h1 em {
+  font: italic 400 1.04em/1 Georgia, serif;
+  color: var(--rl-accent);
+  letter-spacing: -.05em;
+}
+.blade-discovery .blade-discovery-heading h1 span::after { content: none }
+.blade-client .blade-discovery-controls, .blade-client .blade-account-band {
+  background: var(--rl-paper);
+  border: var(--rl-line);
+  border-radius: 24px;
+  padding: clamp(14px,2vw,24px);
+  box-shadow: var(--blade-shadow);
+}
+.blade-client .blade-location-row .blade-search { border-radius: 999px; padding-inline: 18px }
+.blade-client .blade-location-row .blade-button { min-height: 48px }
+.blade-client .blade-discovery-modes { margin-top: 16px; flex-wrap: wrap }
+.blade-client .blade-place-options .blade-button { border-radius: 18px }
+.blade-client .blade-place-options .active small { color: inherit }
+.blade-client .blade-results-heading { margin-block: 0 16px }
+.blade-client :is(.blade-open-map,.blade-map-profiles a,.blade-osm-profile,.blade-live-reviews li) {
+  border-radius: 18px;
+  border: var(--rl-line);
+}
+.blade-client .blade-open-map { isolation: isolate; overflow: hidden; box-shadow: var(--blade-shadow) }
+.blade-client .blade-open-map .leaflet-control-attribution a { color: var(--rl-accent); text-decoration: underline }
+.blade-client .blade-live-pro-head h3 { font-size: 22px }
+.blade-client .blade-live-pro-head strong { font-variant-numeric: tabular-nums }
+.blade-client .blade-nearby-filters { gap: 12px }
+.blade-client .blade-account-band h2 { font-size: 18px }
+.blade-app .blade-key-values dd { font-variant-numeric: tabular-nums; white-space: normal }
+
+/* Fiches publiques et tunnel. Conserver la police et la teinte choisies par le pro.
+   Teinter les actions avec l'encre du thème pour les accents très clairs ou très foncés. */
+.blade-app .blade-brand-scope {
+  --rl-action: color-mix(in srgb, hsl(var(--foreground)) 65%, hsl(var(--primary)));
+  overflow-wrap: anywhere;
+}
+.blade-app .blade-brand-scope :focus-visible { outline-color: var(--rl-action) }
+.blade-app .blade-brand-scope :is(.blade-button.blade-primary,.blade-widget-cta,.blade-verified,
+  .blade-la-step.is-done .blade-la-num,.blade-button.active,.blade-brand-logo:not(:has(img))) {
+  background: var(--rl-action) !important;
+  color: hsl(var(--background)) !important;
+  border-color: var(--rl-action);
+}
+.blade-app .blade-brand-scope :is(.blade-brand-links a,.blade-text-link,.blade-eyebrow,.blade-la-price) { color: var(--rl-action) }
+.blade-brand-scope .blade-widget-cta span { opacity: 1 }
+.blade-app .blade-brand-scope .blade-widget-cta .blade-button.blade-primary {
+  background: hsl(var(--background)) !important;
+  color: var(--rl-action) !important;
+}
+.blade-main > .blade-button + .blade-brand-scope { margin-top: 22px }
+.blade-app .blade-brand-scope h1 { font-size: clamp(28px,3vw,42px); line-height: 1.1; letter-spacing: -.035em }
+.blade-app :is(.blade-brand-hero,.blade-lv-cover,.blade-la-flow,.blade-ls-services,.blade-la-who,
+  .blade-ls-box,.blade-lv-card,.blade-la-fold,.blade-salon-hero,.blade-widget-cta) {
+  border-radius: 22px;
+  box-shadow: var(--blade-shadow);
+}
+.blade-app :is(.blade-brand-cover,.blade-lv-cover):empty {
+  background: radial-gradient(ellipse at 32% 100%,hsl(var(--primary)),transparent 85%), var(--rl-ink);
+}
+.blade-app :is(.blade-la-flow,.blade-ls-services,.blade-la-who,.blade-ls-box,.blade-lv-card,.blade-la-fold) { background: var(--rl-paper) }
+.blade-app .blade-la-who { padding: 20px; border: var(--rl-line) }
+.blade-app .blade-la-who .blade-brand-bio, .blade-widget .blade-brand-bio { padding: 0 }
+.blade-app .blade-la-step h2 { font-size: 19px }
+.blade-app .blade-la-num, .blade-app .blade-steps .blade-button span {
+  font: 600 12px/1 var(--rl-mono);
+  flex: none;
+}
+.blade-app .blade-la-step.is-locked { opacity: 1; background: hsl(var(--muted)) }
+.blade-app .blade-la-mode .blade-button { min-height: 44px }
+.blade-app .blade-svc-group { border-radius: 16px }
+.blade-app .blade-svc-group > summary { font-weight: 700 }
+.blade-app .blade-svc-group > :is(.blade-lv-cards,.blade-choices,.blade-la-services) { padding: 12px }
+.blade-app .blade-la-service { border-radius: 12px }
+.blade-app .blade-la-dur { font: 12px/1.5 var(--rl-mono) }
+.blade-app .blade-ls-service .blade-la-dur { white-space: normal; max-width: 20ch }
+.blade-app .blade-la-price { font-size: 16px }
+.blade-app .blade-lv > .blade-section, .blade-app .blade-lv-rest .blade-section { margin: 0 }
+.blade-app :is(.blade-lv-gallery,.blade-ls-photos,.blade-gallery-grid) { gap: 10px }
+.blade-app :is(.blade-lv-gallery,.blade-ls-photos) figure, .blade-app .blade-gallery-grid :is(img,video) {
+  border-radius: 17px;
+  border: var(--rl-line);
+}
+.blade-app .blade-lv-gallery.n-4 figure:last-child { grid-column: span 2 }
+.blade-app .blade-lv-card h3 { font-size: 18px }
+.blade-app .blade-ls-tabs { gap: 8px; padding: 6px; border-radius: 22px; border: var(--rl-line) }
+.blade-app .blade-ls-tabs a { padding: 10px 14px; border: 0; border-radius: 999px; font-weight: 650 }
+.blade-app .blade-ls-tabs a:is(:hover,:focus-visible) { background: hsl(var(--muted)) }
+.blade-app .blade-steps { margin: 16px 0; gap: 6px }
+.blade-client .blade-steps + .blade-two-columns { align-items: start; gap: 16px }
+.blade-client .blade-steps + .blade-two-columns > .blade-section { margin: 0 }
+.blade-app .blade-choices-small .blade-choice { align-items: center; justify-content: center; font-variant-numeric: tabular-nums }
+.blade-app .blade-confirm-hero { border-radius: 24px; max-height: 340px; box-shadow: var(--blade-shadow) }
+.blade-app .blade-confirm-logo {
+  background: #fff8edf2;
+  color: var(--rl-ink);
+  padding: 6px 14px 6px 6px;
+  max-width: 100%;
+  border-radius: 24px;
+}
+.blade-app .blade-confirm-logo strong { display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden }
+.blade-client .blade-message-layout .blade-empty { min-height: 150px; padding-block: 18px }
+.blade-app .blade-chat-reply textarea { border-radius: 14px; padding: 10px 12px }
+.blade-app .blade-chat-replies li { padding: 12px 14px; border-radius: 14px; overflow-wrap: anywhere }
+.blade-app .blade-loyalty-grid { grid-template-columns: repeat(auto-fill,minmax(min(100%,300px),1fr)) }
+.blade-app .blade-loyalty-item { padding: 12px; gap: 12px }
+.blade-app .blade-card-signature {
+  --primary-foreground: 36 40% 97%;
+  background-color: color-mix(in srgb,hsl(var(--blade-signature)) 36%,var(--rl-ink));
+}
+.blade-app .blade-card-signature .blade-loyalty-rewards li { background: #100d0b38 }
+.blade-app .blade-loyalty-goal { opacity: 1 }
+.blade-app .blade-loyalty-points { font-family: var(--rl-title); font-variant-numeric: tabular-nums }
+.blade-app .blade-loyalty-history li { padding-block: 10px }
+.blade-app .blade-loyalty-details summary { font-weight: 650; padding-block: 8px }
+
+/* Connexion, inscription, villes et tarifs */
+.rl-account :is(.bl-demo h1,.blade-local-form h1,.blade-empty h3)::before {
+  display: block;
+  margin-bottom: 12px;
+  color: var(--rl-accent);
+}
+.rl-account .bl-card-dark h1::before { color: #efbe92 }
+.rl-account .bl-demo .bl-card { gap: 8px; background-color: var(--rl-paper) }
+.rl-account .bl-demo .bl-card-dark { background: radial-gradient(ellipse at 0 0,#52321f,transparent 65%),#1d1714 }
+.rl-account .bl-demo h1, .rl-account .blade-local-form h1 { font-size: clamp(30px,4vw,40px); text-wrap: balance }
+.rl-account .bl-demo-form { border-top: 1px solid color-mix(in srgb,currentColor 20%,transparent); padding-top: 18px; margin: 12px 0 4px; gap: 16px }
+.rl-account .bl-demo .bl-btn { width: 100%; justify-content: center; border-radius: 999px; min-height: 48px }
+.rl-account .bl-demo .bl-link { justify-content: center; text-underline-offset: 4px; min-height: 38px }
+.rl-account .blade-main > .blade-empty h3 { font-size: 28px }
+.bl2 .bl-city-hero { margin-block: clamp(28px,5vw,68px) }
+.bl2 .bl-city-block h2, .blade-app .blade-compare h3 { font-size: clamp(24px,3vw,34px); letter-spacing: -.04em }
+.bl2 .bl-city-steps { counter-reset: step }
+.bl2 .bl-city-steps li { counter-increment: step; position: relative; gap: 12px }
+.bl2 .bl-city-steps li::after {
+  content: counter(step,decimal-leading-zero) / '';
+  position: absolute;
+  top: 20px;
+  right: 20px;
+  color: var(--rl-accent);
+  font: 600 13px var(--rl-mono);
+}
+.bl2 :is(.bl-city-steps li,.bl-tool-results,.blade-plan,.blade-compare-scroll) {
+  border: var(--rl-line);
+  border-radius: 24px;
+  background: var(--rl-paper);
+  box-shadow: var(--blade-shadow);
+}
+.bl2 .bl-city-pro {
+  --primary: 32 65% 88%;
+  --primary-foreground: 21 20% 9%;
+  --blade-hover: 32 75% 94%;
+  background: linear-gradient(115deg,#462b1c,var(--rl-ink));
+  border-radius: 24px;
+}
+.bl2 .bl-city-actions a { border-radius: 999px; white-space: normal; text-align: center }
+.bl2 .blade-pricing-head { max-width: 850px }
+.bl2 .blade-pricing-grid { gap: 24px }
+.bl2 .blade-plan h3 { font-size: 26px }
+.bl2 .blade-plan-price strong { font: 750 clamp(36px,4vw,50px)/1 var(--rl-title); letter-spacing: -.05em }
+.bl2 .blade-plan ul { border-top: var(--rl-line); padding-top: 20px; align-content: start; gap: 14px }
+.bl2 .blade-plan-featured {
+  --primary: 32 65% 88%;
+  --primary-foreground: 21 20% 9%;
+  --muted-foreground: 31 26% 82%;
+  --rl-line: 1px solid #fff3;
+  --ring: 32 65% 88%;
+  --blade-hover: 32 75% 94%;
+  color: var(--rl-cream);
+  background: radial-gradient(ellipse at 100% 0,#62412b,transparent 70%),#1c1613;
+  border-color: #78513a;
+}
+.bl2 .blade-plan-badge { font: 700 20px/1.1 Caveat,cursive; transform: rotate(-3deg); top: -16px }
+.bl2 .blade-billing-save { opacity: 1 }
+.bl2 .blade-compare-group th { padding-block: 14px; color: var(--rl-accent); background: hsl(var(--muted)); font-family: var(--rl-mono) }
+.bl2 .blade-compare-no { color: hsl(var(--muted-foreground)) }
+
+/* Lecteur plein écran */
+.blade-app.bl-videos .bl-viewer { background: radial-gradient(ellipse at center,#442c1d,var(--rl-ink) 80%); color: var(--rl-cream) }
+.blade-app.bl-videos :is(.bl-viewer-brand,.bl-viewer-close,.bl-social-actions) {
+  background: #160f0cdb;
+  border: 1px solid #fff3;
+  border-radius: 999px;
+}
+.blade-app.bl-videos .bl-viewer-brand { padding: 4px 14px 4px 4px; width: fit-content; max-width: calc(100% - 88px) }
+.blade-app.bl-videos .bl-viewer-close { width: 44px; height: 44px }
+.blade-app.bl-videos .bl-social-actions { padding: 10px 4px }
+.blade-app.bl-videos .bl-viewer-profile { background: var(--rl-cream); max-width: calc(100% - 94px) }
+.blade-app.bl-videos .bl-social-panel { border: 1px solid #fff3; border-radius: 22px; background: #201914 }
+.blade-app.bl-videos .bl-social-panel small, .blade-app.bl-videos .bl-social-panel input::placeholder { color: #ddcdbf }
+.blade-app.bl-videos .bl-social-btn.is-liked { color: #ff91a4 !important }
+.blade-app .blade-clip-credit { padding: 3px 8px; border-radius: 8px; background: #160f0cdb; color: var(--rl-cream) }
+.blade-app.bl-videos .bl-viewer > p { padding: 24px; font: 600 18px/1.5 var(--rl-title) }
+
+/* Espace de travail */
+.blade-app.blade-pro {
+  background: hsl(var(--blade-canvas));
+  --blade-shadow: 0 2px 6px #180e080a;
+  font-variant-numeric: tabular-nums;
+}
+.blade-pro *, .blade-pro *::before, .blade-pro *::after,
+.blade-pro ~ .blade-assistant * {
+  animation: none !important;
+  transition: none !important;
+}
+.blade-pro .blade-button:active:not(:disabled) { transform: none }
+.blade-pro .blade-header { box-shadow: none }
+.blade-pro .blade-page-heading { margin: 0 0 18px; gap: 12px; flex-wrap: wrap }
+.blade-pro .blade-page-heading h1 { font-size: clamp(25px,2.1vw,32px); letter-spacing: -.03em }
+.blade-pro .blade-page-heading .blade-eyebrow { margin-bottom: 5px; font-size: 10px }
+.blade-pro .blade-page-heading .blade-lead { margin: 6px 0 0; font-size: 14px }
+.blade-pro .blade-section { margin: 16px 0 }
+.blade-pro .blade-section-heading { padding-bottom: 10px; margin-bottom: 12px; gap: 10px }
+.blade-pro .blade-section-heading h2 { font-size: 17px }
+.blade-pro :is(.blade-provider-dashboard,.blade-two-columns,.blade-wlayout,.blade-kpis,.blade-metrics) { gap: 14px }
+.blade-pro :is(.blade-route,.blade-provider-dashboard,.blade-two-columns,.blade-dm-layout) > .blade-section,
+.blade-pro :is(.blade-kpi,.blade-request-card,.blade-metric,.blade-sub-plan,.blade-wtile,
+  .blade-relance-preview,.blade-salon-form,.blade-checklist-list li) {
+  padding: 16px;
+  background: var(--rl-paper);
+  border: var(--rl-line);
+  border-radius: 16px;
+  box-shadow: none;
+}
+.blade-pro :is(.blade-two-columns,.blade-provider-dashboard) > .blade-section { margin: 0 }
+.blade-pro .blade-plan-banner { border-radius: 16px; background: var(--rl-paper); margin-bottom: 16px }
+.blade-pro .blade-sub-plan:is(.is-current,.is-wanted) { border: 2px solid hsl(var(--primary)) }
+.blade-pro .blade-wtile.is-over { border-color: hsl(var(--primary)); background: hsl(var(--muted)) }
+.blade-pro .blade-provider-track { border-radius: 6px 6px 0 0 }
+.blade-pro .blade-provider-chart small { font: 11px var(--rl-mono) }
+.blade-pro :is(.blade-kpi,.blade-metric) strong { letter-spacing: -.03em; font-family: var(--rl-title) }
+.blade-pro .blade-button:not(.blade-account-trigger) { font-size: 13px }
+.blade-pro .blade-local-form, .blade-pro .blade-fields { gap: 12px }
+.blade-pro :is(.blade-field,.blade-field label) { font-size: 13px }
+.blade-pro .blade-save-bar { background: var(--rl-paper); padding: 10px 12px; border-radius: 16px; box-shadow: 0 3px 15px #1e130d14 }
+.blade-pro :is(.blade-provider-list,.blade-live-table) { margin-top: 12px }
+.blade-pro :is(.blade-provider-list article,.blade-provider-maintenance,.blade-provider-price) { padding-block: 12px; gap: 8px 14px }
+.blade-pro .blade-provider-list article:last-child { border-bottom: 0 }
+.blade-pro .blade-provider-list p { margin-block: 3px; font-size: 13px }
+.blade-pro .blade-provider-list strong { white-space: normal }
+.blade-app .blade-live-table { border-radius: 14px; background: var(--rl-paper) }
+.blade-app .blade-live-row { padding: 12px 14px; font-variant-numeric: tabular-nums }
+.blade-app .blade-live-row:nth-child(even) { background: hsl(var(--muted) / .4) }
+.blade-app :is(.blade-live-head,.blade-list-columns) {
+  background: hsl(var(--muted));
+  color: hsl(var(--foreground));
+  font: 600 12px/1.5 var(--rl-mono);
+  border-top: 0;
+}
+.blade-pro :is(.blade-layout-thumb,.blade-media-empty,.blade-wpreview,.blade-preview-box,.blade-media-picker,
+  .blade-provider-email-preview,.blade-pa-scroll,.blade-pa-month,.blade-cat-manager) { border-radius: 14px }
+.blade-pro .blade-wtile-head { flex-wrap: wrap }
+.blade-pro .blade-wtile-tools { flex-wrap: wrap }
+.blade-pro .blade-wpreview :is(.blade-widgets,.blade-la,.blade-ls-grid,.blade-lv-rest) { grid-template-columns: minmax(0,1fr) }
+.blade-pro .blade-wpreview .blade-la-more { grid-column: 1 }
+.blade-pro .blade-wpreview :is(.blade-la-who,.blade-ls-side,.blade-ls-tabs) { position: static }
+.blade-pro .blade-wpreview .blade-widget > .blade-section { padding: 14px }
+.blade-pro .blade-wpreview .blade-brand-identity > div { min-width: min(140px,100%) }
+.blade-pro .blade-wpreview .blade-ls-service { display: flex; flex-wrap: wrap }
+.blade-pro .blade-wpreview .blade-la-service { grid-template-columns: minmax(0,1fr) auto; gap: 6px }
+.blade-pro .blade-wpreview .blade-la-dur { grid-column: 1; grid-row: 2 }
+.blade-pro .blade-wpreview .blade-la-price { grid-column: 2; grid-row: 1 / 3 }
+.blade-pro .blade-wpreview .blade-ls-service > span:first-child { flex-basis: 100% }
+.blade-pro .blade-layout-choices .blade-choice { padding: 12px }
+.blade-pro .blade-checklist-list li.done, .blade-pro .blade-pa-month-day.other { opacity: 1; color: hsl(var(--muted-foreground)) }
+.blade-pro .blade-pa-toolbar { margin-bottom: 12px }
+.blade-pro :is(.blade-pa-corner,.blade-pa-head,.blade-pa-month-head) { background: hsl(var(--muted)) }
+.blade-pro .blade-pa-head.blade-today { box-shadow: inset 0 3px var(--rl-accent) }
+.blade-pro :is(.blade-pa-time,.blade-pa-dayactions button,.blade-pa-booking) { font-size: 12px }
+.blade-pro .blade-pa-booking { border-radius: 7px; font-weight: 650 }
+.blade-pro .blade-pa-scroll { max-width: 100%; overscroll-behavior-inline: contain }
+.blade-pro .blade-pa-time, .blade-pro .blade-pa-corner {
+  position: sticky;
+  left: 0;
+  background: hsl(var(--background));
+  z-index: 2;
+  font-family: var(--rl-mono);
+}
+.blade-pro .blade-empty { min-height: 150px; padding: 24px 12px }
+.blade-pro .blade-empty h3 { font-size: 16px }
+.blade-pro .blade-empty-icon { width: 46px; height: 46px; margin-bottom: 10px }
+.blade-pro .blade-empty-icon svg { width: 22px }
+@media (min-width:768px) {
+  .blade-app.blade-pro {
+    display: grid;
+    grid-template-columns: 220px minmax(0,1fr);
+    grid-template-rows: auto 1fr;
+    align-items: start;
+  }
+  .blade-pro .blade-header { grid-column: 1/-1 }
+  .blade-pro .blade-pro-rail {
+    position: sticky;
+    top: 0;
+    height: 100dvh;
+    min-height: 0;
+    width: 100%;
+    padding: 14px 12px;
+    gap: 20px;
+    overflow-y: auto;
+    scrollbar-width: thin;
+    scrollbar-color: #786357 transparent;
+  }
+  .blade-pro .blade-pro-rail nav { gap: 2px }
+  .blade-pro .blade-pro-rail nav :is(a,.blade-nav-group-trigger) {
+    flex-direction: row;
+    text-align: left;
+    border-radius: 12px;
+    font: 600 13px/1.35 Manrope,Arial,sans-serif;
+    min-height: 40px;
+    padding: 9px 12px;
+    gap: 10px;
+  }
+  .blade-pro .blade-pro-rail nav a.active { background: var(--rl-cream); color: var(--rl-ink) }
+  .blade-pro .blade-rail-bottom { padding: 12px 0 0 }
+  .blade-pro .blade-main {
+    transform: none;
+    width: 100%;
+    margin: 0 auto;
+    padding: 24px clamp(18px,2.5vw,36px) 100px;
+  }
+  .blade-pro .blade-main .blade-button { min-height: 38px; padding: 8px 13px }
+  .blade-pro .blade-field :is(input:not([type=checkbox],[type=radio]),select) { min-height: 40px; font-size: 14px }
+  .blade-pro .blade-live-row { font-size: 13px; padding-block: 10px }
+}
+@media (min-width:768px) and (max-width:1099px) {
+  .blade-app.blade-pro { grid-template-columns: 178px minmax(0,1fr) }
+  .blade-pro .blade-pro-rail { padding-inline: 7px }
+  .blade-pro .blade-pro-rail nav :is(a,.blade-nav-group-trigger) { font-size: 12px; padding-inline: 8px }
+  .blade-pro :is(.blade-two-columns,.blade-wlayout,.blade-card-editor) { grid-template-columns: minmax(0,1fr) }
+}
+
+/* Petits écrans */
+@media (max-width:860px) {
+  .blade-app .blade-lv-gallery.n-2 figure:first-child { grid-column: auto }
+  .blade-app .blade-ls-photos { grid-template-rows: 180px; grid-auto-rows: 125px }
+  .blade-app .blade-ls-photos.n-1 figure:first-child { grid-column: auto }
+  .blade-app .blade-ls-photos.n-2 figure:nth-child(2) { grid-column: span 2 }
+  .blade-app .blade-lv-sticky { padding-bottom: max(10px,env(safe-area-inset-bottom)) }
+  .blade-app:has(.blade-lv-sticky) ~ .blade-assistant { bottom: calc(90px + env(safe-area-inset-bottom)) }
+}
+@media (max-width:767px) {
+  .blade-app .blade-header-inner { flex-wrap: nowrap; gap: 6px; padding: 9px 12px }
+  .blade-app .blade-header-inner > .blade-preferences { order: 0; width: auto; margin-left: auto; gap: 2px }
+  .blade-header .blade-preferences .blade-theme-toggle { flex: none; width: 44px; padding: 0 }
+  .blade-header .blade-preferences label { padding: 0 3px; border-color: transparent; background: transparent }
+  .blade-header .blade-preferences select { max-width: 80px; font-size: 12px }
+  .blade-header .blade-preferences label svg { display: none }
+  .blade-header .blade-account-trigger.blade-button { max-width: 104px; gap: 4px }
+  .blade-header .blade-greeting strong { max-width: 60px }
+  .blade-app .blade-brand > span { font-size: 9px; padding-left: 4px }
+  .blade-header .blade-logo { width: 98px; padding: 0 4px }
+  .blade-app .blade-bottom { gap: 1px; padding-inline: 2px }
+  .blade-app .blade-bottom > :is(a,.blade-button) { font-size: 10px; min-width: 0; padding-inline: 0; flex: 1 1 0 }
+  .blade-app .blade-bottom > .active { background: hsl(var(--muted)); border-radius: 16px }
+  .blade-app .blade-pro-bottom > .active { background: hsl(var(--blade-navigation-active)) !important }
+  .blade-app .blade-bottom > .active::after { display: none }
+  .blade-app .blade-pro-bottom > .blade-button { font-size: 11px }
+  .blade-app .blade-main { padding: 22px 14px calc(155px + env(safe-area-inset-bottom)) }
+  .blade-app.blade-pro .blade-main { padding-inline: 12px }
+  .blade-app .blade-page-heading { margin-bottom: 18px }
+  .blade-app .blade-section-heading { gap: 8px }
+  .blade-client .blade-discovery-heading { margin-bottom: 20px }
+  .blade-client .blade-discovery-modes { gap: 12px }
+  .blade-client .blade-location-row { gap: 10px }
+  .blade-client .blade-place-options > .blade-button { padding: 9px; gap: 6px }
+  .blade-client .blade-place-options small { font-size: 11px }
+  .blade-client .blade-results-heading { flex-flow: row wrap; gap: 6px; align-items: center }
+  .blade-client .blade-results-heading > .blade-tabs { width: auto }
+  .blade-client .blade-results-heading .blade-button { padding-inline: 9px }
+  .blade-app .blade-tabs .blade-button { padding: 8px; min-height: 44px; font-size: 12px }
+  .blade-app .blade-steps { display: grid; grid-template-columns: repeat(auto-fit,minmax(92px,1fr)) }
+  .blade-app .blade-steps .blade-button { font-size: 12px; border-radius: 15px; padding: 7px 4px }
+  .blade-app .blade-ls-tabs a { flex: 1; font-size: 13px; text-align: center; padding-inline: 4px }
+  .blade-app .blade-brand-identity > div { min-width: 140px }
+  .blade-app .blade-ls-service { padding: 12px }
+  .blade-app .blade-ls-service .blade-button { min-height: 44px }
+  .blade-app .blade-svc-group > .blade-ls-services { padding: 0 }
+  .blade-app .blade-gallery-grid { grid-template-columns: repeat(auto-fill,minmax(min(126px,100%),1fr)) }
+  .blade-app .blade-live-pro { padding: 15px }
+  .blade-app .blade-live-pro-head { flex-wrap: wrap; gap: 10px }
+  .blade-app .blade-live-pro-head h3 { font-size: 18px }
+  .blade-app .blade-live-pro-head > div { flex: 1 }
+  .blade-app .blade-choices:not(.blade-choices-small,.blade-layout-choices) { grid-template-columns: minmax(0,1fr) }
+  :is(.blade-app,.blade-modal) .blade-field :is(input,textarea,select), .blade-app .blade-search input { font-size: 16px }
+  .blade-app .blade-provider-list article > div { min-width: min(160px,100%) }
+  .blade-pro :is(.blade-kpis,.blade-layout-choices) { grid-template-columns: repeat(2,minmax(0,1fr)); gap: 8px }
+  .blade-pro .blade-pa-nav { width: 100%; gap: 4px }
+  .blade-pro .blade-pa-nav .blade-button { padding-inline: 10px }
+  .blade-pro .blade-provider-chart { gap: 2px }
+  .blade-pro .blade-provider-chart small { font-size: 10px }
+  .blade-app .blade-superadmin-options { min-width: min(240px,100%) }
+  .blade-pro .blade-signup-answers { grid-template-columns: minmax(0,1fr) }
+  .blade-pro .blade-signup-answers dd { margin-bottom: 6px }
+  .blade-app .blade-wpreview .blade-brand-identity { flex-direction: column; align-items: start; gap: 6px }
+  .blade-app .blade-wpreview .blade-brand-identity > div { margin-top: 0 }
+  .blade-client .blade-lv-sticky { bottom: calc(68px + env(safe-area-inset-bottom)) }
+  .blade-app .blade-lv-sticky > span { flex: 1 }
+  .blade-app .blade-lv-sticky strong { overflow: hidden; white-space: nowrap; text-overflow: ellipsis }
+  .blade-app .blade-save-bar { padding-right: 60px }
+  .blade-app:has(.blade-save-bar) ~ .blade-assistant { right: 6px }
+  .blade-client:has(.blade-lv-sticky) ~ .blade-assistant { bottom: calc(162px + env(safe-area-inset-bottom)) }
+  .bl2 .blade-pricing-grid { margin-inline: auto }
+  .bl2 .blade-billing-toggle button { padding-inline: 10px; font-size: 13px }
+  .bl2 .blade-compare :is(thead,tbody) { display: block }
+  .bl2 .blade-compare table { display: block }
+}
+@media (hover:hover) {
+  .blade-app .blade-client-top a:not(.active):hover,
+  .blade-app .blade-tabs .blade-button:not(.active):hover,
+  .blade-app .blade-choice:not(:disabled):hover,
+  .blade-app .blade-live-row:not(.blade-live-head):hover { background: hsl(var(--border) / .48) !important }
+  .blade-app .blade-brand-scope .blade-button.blade-primary:hover { text-decoration: underline; text-underline-offset: 3px }
+}
+
+/* Les onglets ne se coupent jamais en deux lignes */
+.blade-app .blade-tabs > .blade-button { white-space: nowrap; flex: 0 0 auto; }
+
+/* Le lien d’une alerte doit se distinguer du texte. */
+.blade-app .blade-delete-warning .blade-text-link { font-weight: 700; text-decoration: underline; text-underline-offset: 3px }

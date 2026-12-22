@@ -2,6 +2,7 @@
 // flèches pour avancer à la main. Mouvement réduit : défilement manuel uniquement.
 import { Children, cloneElement, isValidElement, useEffect, useRef, type ReactElement, type ReactNode } from 'react';
 import { ChevronLeft, ChevronRight } from 'lucide-react';
+import { useReducedMotion } from './preferences';
 
 export function Carousel({ label, children, speed = 38, className = '' }: { label: string; children: ReactNode; speed?: number; className?: string }) {
   const track = useRef<HTMLUListElement>(null);
@@ -9,7 +10,8 @@ export function Carousel({ label, children, speed = 38, className = '' }: { labe
   const hover = useRef(false);
   const pos = useRef(0);
   const items = Children.toArray(children).filter(isValidElement) as ReactElement[];
-  const auto = items.length > 1 && typeof window !== 'undefined' && !window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const reduced = useReducedMotion();
+  const auto = items.length > 1 && !reduced;
 
   // Les copies servent seulement à boucler sans à-coup : invisibles pour le clavier et les lecteurs d'écran.
   useEffect(() => { track.current?.querySelectorAll('[data-dup]').forEach(e => { e.setAttribute('inert', ''); e.setAttribute('aria-hidden', 'true'); }); });
@@ -41,7 +43,7 @@ export function Carousel({ label, children, speed = 38, className = '' }: { labe
     let target = el.scrollLeft + dir * ((item?.offsetWidth ?? el.clientWidth) + gap);
     if (!auto) { const max = el.scrollWidth - el.clientWidth; target = target > max + 4 ? 0 : target < -4 ? max : target; }
     else if (target < 0) { const dup = el.querySelector<HTMLElement>('[data-dup]'); const w = dup ? dup.offsetLeft - (el.firstElementChild as HTMLElement).offsetLeft : 0; el.scrollLeft += w; target += w; }
-    el.scrollTo({ left: target, behavior: 'smooth' });
+    el.scrollTo({ left: target, behavior: auto ? 'smooth' : 'instant' });
   };
 
   return <div className={`bl-carousel ${auto ? 'is-auto' : ''} ${className}`} role="region" aria-roledescription="carrousel" aria-label={label}

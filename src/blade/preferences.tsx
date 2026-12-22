@@ -12,11 +12,21 @@ applyTheme(defaults.theme);
 const Preferences = createContext({ ...defaults, setLanguage: (_:Language)=>{}, setTheme: (_:Theme)=>{}, t: (key:TextKey):string => fr[key] });
 export function BladePreferences({children}:{children:ReactNode}) {
   const [language,setLanguage]=useState(defaults.language); const [theme,setTheme]=useState(defaults.theme);
-  useEffect(()=>{ document.documentElement.lang=language; try { localStorage.setItem('blade-language',language); } catch {} },[language]);
-  useEffect(()=>{ applyTheme(theme); try {localStorage.setItem('blade-theme',theme);} catch {} const mq=matchMedia('(prefers-color-scheme: dark)'); const change=()=>applyTheme(theme); mq.addEventListener('change',change); return ()=>mq.removeEventListener('change',change); },[theme]);
+  useEffect(()=>{ document.documentElement.lang=language; try { localStorage.setItem('blade-language',language); } catch { /* Stockage local indisponible, la préférence reste en mémoire. */ } },[language]);
+  useEffect(()=>{ applyTheme(theme); try {localStorage.setItem('blade-theme',theme);} catch { /* Stockage local indisponible, la préférence reste en mémoire. */ } const mq=matchMedia('(prefers-color-scheme: dark)'); const change=()=>applyTheme(theme); mq.addEventListener('change',change); return ()=>mq.removeEventListener('change',change); },[theme]);
   return <Preferences.Provider value={{language,theme,setLanguage,setTheme,t:key=>({fr,en,es}[language][key])}}>{children}</Preferences.Provider>;
 }
 export const useBladePreferences=()=>useContext(Preferences);
+export function useReducedMotion() {
+  const [reduced, setReduced] = useState(() => matchMedia('(prefers-reduced-motion: reduce)').matches);
+  useEffect(() => {
+    const media = matchMedia('(prefers-reduced-motion: reduce)');
+    const update = () => setReduced(media.matches);
+    media.addEventListener('change', update);
+    return () => media.removeEventListener('change', update);
+  }, []);
+  return reduced;
+}
 export function PreferenceControls() {
  const {language,theme,setLanguage,setTheme,t}=useBladePreferences();
  const isDark=theme==='dark'||(theme==='system'&&matchMedia('(prefers-color-scheme: dark)').matches);

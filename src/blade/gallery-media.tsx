@@ -26,8 +26,9 @@ export function GalleryMedia({ poster, path, url, label, settings = {}, active: 
     const el = player.current;
     if (!observe || !el) return;
     let inView = false;
+    const motion = window.matchMedia('(prefers-reduced-motion: reduce)');
     function update() {
-      const show = inView && !document.hidden;
+      const show = inView && !document.hidden && !(thumbnail && motion.matches);
       if (!thumbnail) { setVisible(show); return; }
       if (show) visibleThumbnails.add(setVisible);
       else {
@@ -41,9 +42,11 @@ export function GalleryMedia({ poster, path, url, label, settings = {}, active: 
       update();
     }, { threshold: 0.6 });
     observer.observe(el);
+    if (thumbnail) motion.addEventListener('change', update);
     document.addEventListener('visibilitychange', update);
     return () => {
       observer.disconnect();
+      if (thumbnail) motion.removeEventListener('change', update);
       document.removeEventListener('visibilitychange', update);
       if (thumbnail && visibleThumbnails.delete(setVisible)) visibleThumbnails.values().next().value?.(true);
     };

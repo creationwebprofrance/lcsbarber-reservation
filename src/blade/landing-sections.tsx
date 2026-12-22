@@ -1,4 +1,5 @@
 // Sections de la page d'accueil BLADE : étapes, trajet estimé, Île-de-France, barbers, FAQ, appel final.
+import { HandNote } from './relook-stage';
 import { videoUrl } from './video-model';
 import { GalleryMedia } from './gallery-media';
 import { MUSIC_LIBRARY } from './music-library';
@@ -72,10 +73,21 @@ function ProShowcase({ label, soon, soonText, see }: { label: string; soon: stri
   useEffect(() => { db.rpc('blade_public_showcase').then(({ data }) => setItems((data as ShowItem[] | null) ?? []), () => setItems([])); }, []);
   const urls = useMediaUrls((items ?? []).flatMap(i => [i.path, i.logo_path]));
   const ready = (items ?? []).filter(i => urls[i.path]);
-  if (items === null) return <div className="bl-show-skeleton" aria-hidden="true" />;
+  const { language } = useBladePreferences();
+  const [eyebrow, title, accent, note] = {
+    fr: ['Réalisations', 'Ils sont déjà', 'en ligne', 'Le travail de nos pros'],
+    en: ['Showcase', 'Already', 'online', 'Our pros’ work'],
+    es: ['Trabajos', 'Ya están', 'en línea', 'El trabajo de nuestros pros'],
+  }[language];
+  const heading = <header className="rl-gallery-title bl-reveal">
+    <div><p className="rl-label"><i/>{eyebrow}</p><h2 id="bl-how-title">{title} <em>{accent}</em></h2></div>
+    <HandNote text={note}/>
+    <span className="rl-count" aria-label={eyebrow}>[ {String(ready.length).padStart(2, '0')} ]</span>
+  </header>;
+  if (items === null) return <>{heading}<div className="bl-show-skeleton" aria-hidden="true" /></>;
   const soonCard = (k: string) => <li key={k}><div className="bl-show-card is-soon"><Clapperboard size={30} aria-hidden="true" /><strong>{soon}</strong><span>{soonText}</span></div></li>;
-  if (!ready.length) return <div className="bl-show-empty"><Clapperboard size={34} aria-hidden="true" /><strong>{soon}</strong><span>{soonText}</span></div>;
-  return <><Carousel label={label} className="bl-show">
+  if (!ready.length) return <>{heading}<div className="bl-show-empty"><Clapperboard size={34} aria-hidden="true" /><strong>{soon}</strong><span>{soonText}</span></div></>;
+  return <>{heading}<Carousel label={label} className="bl-show">
     {ready.map(i => { const inside = <>
         <GalleryMedia path={i.path} url={urls[i.path]} label={`Réalisation de ${i.name}`} settings={i.gallery_media?.[i.path]} poster={i.logo_path ? urls[i.logo_path] : undefined} thumbnail/>
         {i.kind === 'video' && <span className="bl-show-badge"><Play size={12} aria-hidden="true" />Vidéo</span>}
@@ -99,8 +111,10 @@ export function HowItWorks() {
     es: { eyebrow: 'El trabajo de nuestros pros', title: 'Toda la peluquería, en casa o cerca', soon: '¡El contenido llega pronto!', soonText: 'Las fotos y vídeos de nuestros profesionales llegan muy pronto.', see: 'Ver perfil', becomePro: '¿Peluquero? Únete a BLADE como pro', stepsTitle: 'Tu corte en tres pasos', steps: [['Busca', 'Tu ciudad, a domicilio o cerca.'], ['Elige', 'Perfiles, opiniones y precios.'], ['Tu profesional llega', 'Sigue su trayecto hasta tu puerta.']] },
   });
   return <section id="blade-gallery" className="bl-section bl-how" aria-labelledby="bl-how-title">
-    <div className="bl-head bl-reveal"><Link to="/blade/tarifs" className="bl3-btn bl3-btn-solid bl-become-pro">{c.becomePro} <ArrowRight size={16} aria-hidden="true" /></Link><p className="bl-eyebrow">{c.eyebrow}</p><h2 id="bl-how-title">{c.title}</h2></div>
-    <ProShowcase label={c.eyebrow} soon={c.soon} soonText={c.soonText} see={c.see} />
+    <div className="rl-gallery-inner">
+      <ProShowcase label={c.eyebrow} soon={c.soon} soonText={c.soonText} see={c.see} />
+      <Link to="/blade/tarifs" className="bl3-btn bl3-btn-solid bl-become-pro">{c.becomePro} <ArrowRight size={16} aria-hidden="true" /></Link>
+    </div>
   </section>;
 }
 
@@ -147,6 +161,49 @@ export function IdfBand() {
     <div className="bl-idf-map" aria-hidden="true">
       <Suspense fallback={<div className="bl-idf-leaflet" />}><IdfMap /></Suspense>
     </div>
+  </section>;
+}
+
+export function WhyBlade() {
+  const { language } = useBladePreferences();
+  const c = L(language, {
+    fr: {
+      title: 'Pourquoi', cta: 'Devenir pro',
+      intro: "Pendant deux ans, j'ai coiffé à domicile, surtout en Île-de-France, mais aussi à Toulouse, à Bordeaux et ailleurs en France. Aujourd'hui, j'ai des clients un peu partout. J'ai créé BLADE pour qu'ils trouvent des coiffeurs de qualité près de chez eux.",
+      points: [
+        "C'est un système de rendez-vous fait par un coiffeur, pour les coiffeurs. Tu as ta page pro avec tes réalisations, et tes clients réservent en ligne, chez eux ou chez toi.",
+        "Pour les déplacements, c'est toi qui fixes tes tarifs : frais selon le temps de trajet, suppléments tôt le matin, le soir, le dimanche ou le jour même. Le client voit le prix exact avant de réserver et suit ton trajet en direct.",
+        "Tu gères ton agenda et ta fidélité au même endroit. Tu peux aussi partager des clients avec d'autres coiffeurs, mettre en avant tes promos et tes événements, et bientôt vendre tes produits dans ta boutique en ligne. Gratuit pour commencer.",
+      ],
+    },
+    en: {
+      title: 'Why', cta: 'Become a pro',
+      intro: 'For two years I made home visits, mainly in Île-de-France but also in Toulouse, Bordeaux and elsewhere in France. Today I have clients all over the country. I created BLADE to help them find great hairstylists close to home.',
+      points: [
+        'A booking system built by a hairstylist for hairstylists. Showcase your work on your own professional page and let clients book online, at their place or yours.',
+        'You set travel fees based on journey time and extras for early mornings, evenings, Sundays or same-day bookings. Clients see the exact price before booking and can follow your trip live.',
+        'Manage your calendar and loyalty programme in one place. You can also share clients with other stylists, promote offers and events, and soon sell products in your online shop. Free to start.',
+      ],
+    },
+    es: {
+      title: '¿Por qué', cta: 'Hazte pro',
+      intro: 'Durante dos años trabajé a domicilio, sobre todo en Île-de-France, pero también en Toulouse, Burdeos y otras partes de Francia. Hoy tengo clientes por todo el país. Creé BLADE para que encuentren buenos profesionales cerca de casa.',
+      points: [
+        'Un sistema de citas creado por un peluquero para peluqueros. Muestra tus trabajos en tu página profesional y deja que tus clientes reserven en línea, en su casa o en la tuya.',
+        'Tú fijas las tarifas según el tiempo de viaje y los suplementos por citas a primera hora, por la noche, los domingos o el mismo día. El cliente ve el precio exacto antes de reservar y sigue tu trayecto en directo.',
+        'Gestiona la agenda y la fidelización en un solo lugar. También puedes compartir clientes con otros profesionales, promocionar ofertas y eventos y, pronto, vender productos en tu tienda en línea. Empieza gratis.',
+      ],
+    },
+  });
+  return <section className="bl-section rl-why" aria-labelledby="rl-why-title">
+    <div className="bl-reveal">
+      <h2 id="rl-why-title">{c.title} <em>BLADE{language === 'fr' ? ' ?' : '?'}</em></h2>
+      <p>{c.intro}</p>
+      <Link to="/blade/devenir-pro" className="bl3-btn bl3-btn-solid">{c.cta} <ArrowRight size={18} aria-hidden="true"/></Link>
+    </div>
+    <ol>{c.points.map((text, i) => <li className="bl-reveal" key={i}>
+      <span className="rl-label">0{i + 1}<i/></span><p>{text}</p>
+    </li>)}</ol>
   </section>;
 }
 
