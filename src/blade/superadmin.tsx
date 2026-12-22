@@ -190,6 +190,31 @@ function IncompleteProfiles() {
   </Section>;
 }
 
+/** Fichier principal cité par la page servie : il change à chaque mise en ligne. */
+const mainScript = (html: string) => /\/assets\/index-[\w-]+\.js/.exec(html)?.[0];
+/** Prévient quand l'onglet est resté ouvert depuis avant une mise en ligne (contrôle au retour sur l'onglet et chaque minute). */
+function StaleVersionNotice() {
+  const [stale, setStale] = useState(false);
+  useEffect(() => {
+    const mine = mainScript(document.documentElement.innerHTML);
+    if (!mine || stale) return;
+    const check = async () => {
+      if (document.hidden) return;
+      try {
+        const r = await fetch('/blade', { cache: 'no-store' });
+        const live = r.ok ? mainScript(await r.text()) : undefined;
+        if (live && live !== mine) setStale(true);
+      } catch { /* hors ligne : on réessaiera */ }
+    };
+    void check();
+    const timer = window.setInterval(check, 60_000);
+    document.addEventListener('visibilitychange', check);
+    return () => { window.clearInterval(timer); document.removeEventListener('visibilitychange', check); };
+  }, [stale]);
+  if (!stale) return null;
+  return <p role="alert" className="blade-delete-warning"><strong>Nouvelle version disponible.</strong> Recharge la page avant de continuer, sinon certaines actions (comme les e-mails) peuvent manquer. <button className="blade-text-link" onClick={() => window.location.reload()}>Recharger</button></p>;
+}
+
 export function Superadmin() {
   const { ready, isSuperadmin } = useSession();
   const [refresh, setRefresh] = useState(0); const [tab, setTab] = useState('Prestataires'); const [query, setQuery] = useState('');
@@ -217,6 +242,7 @@ export function Superadmin() {
   if (!isSuperadmin) return <><PageHeading pro title="Superadmin"/><EmptyState icon="user" title="Accès réservé au superadmin LCS Barber"/></>;
   const pending = (data?.providers ?? []).filter(p => p.status === 'pending').length;
   return <AnswersContext.Provider value={answers}>
+    <StaleVersionNotice/>
     <PageHeading pro title="Superadmin" description="Tous les prestataires et tous les clients de BLADE"/>
     {data && <div className="blade-kpis">
       <Kpi icon="scissors" value={lcs?.bookings ?? data.honored_total} label="Prestations" hint={lcs ? `${data.honored_total} honorées · ${lcs.pending} en attente` : 'Terminées, ou confirmées et passées'} />
