@@ -1590,3 +1590,25 @@ button.bl-show-card{border:0;padding:0;font:inherit;text-align:left;cursor:point
 .bl-viewer-frame .blade-clip>img{width:100%;max-height:100dvh;object-fit:contain}
 .bl-viewer-frame .blade-clip-controls{inset:auto 16px max(16px,env(safe-area-inset-bottom))}
 .bl-viewer-frame .blade-clip-controls button{width:42px;height:42px}
+
+/* Comptes prestataires, superadmin */
+.blade-comp{font-size:14px;overflow-wrap:anywhere;border-top:1px solid hsl(var(--border));margin-top:8px}
+.blade-comp summary,.blade-app .blade-delete-link{min-height:44px;padding:12px 0;cursor:pointer;text-align:left}
+.blade-comp summary{font-weight:600;color:hsl(var(--blade-signature))}
+.blade-comp form,.blade-admin-delete{display:grid;grid-template-columns:minmax(0,1fr);gap:14px}
+.blade-comp .blade-note,.blade-admin-delete p,.blade-admin-delete dl{margin:0}
+.blade-app .blade-delete-link{align-self:flex-start;background:none;border:0;text-decoration:underline;text-underline-offset:3px;color:hsl(var(--muted-foreground));font-size:13px}
+.blade-admin-delete{overflow-wrap:anywhere;line-height:1.5;color:hsl(var(--foreground))}
+.blade-admin-delete dl>div{display:flex;justify-content:space-between;gap:12px;padding:6px 0;border-bottom:1px solid hsl(var(--border));font-size:14px}
+.blade-admin-delete dd{margin:0;font-weight:700}
+.blade-delete-warning,.blade-delete-result{padding:14px;border-radius:8px;background:hsl(var(--muted))}
+.blade-delete-warning{border-left:4px solid hsl(var(--destructive));background:hsl(var(--destructive) / .1)}
+.blade-delete-result{margin-top:12px}
+.blade-delete-result button{margin-top:10px}
+.blade-modal .blade-admin-delete .blade-button.blade-primary.blade-delete-submit{background:hsl(var(--destructive));color:white;border-color:transparent}
+.blade-modal .blade-button.blade-primary.blade-delete-submit:hover:not(:disabled){background:hsl(0 70% 35%)}
+@media(max-width:767px){
+  .blade-provider-list article>.blade-superadmin-options{flex-basis:100%}
+  .blade-admin-delete .blade-button,.blade-delete-result .blade-button{width:100%}
+  .blade-admin-delete input,.blade-comp input,.blade-comp select{font-size:16px}
+}

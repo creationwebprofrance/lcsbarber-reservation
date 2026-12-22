@@ -436,8 +436,38 @@ export type IncompleteProfile = {
   provider_id: string; name: string; city: string | null; missing: MissingProfile;
   last_sent_at: string | null; reminder_count: number; opted_out: boolean; pending: boolean;
 };
-export const useIncompleteProfiles = (refresh: number) =>
-  useRead(() => rpc<IncompleteProfile[]>('blade_incomplete_profiles'), [refresh]);
+export const useIncompleteProfiles = (refresh: number, enabled = true) =>
+  useRead(async () => enabled ? rpc<IncompleteProfile[]>('blade_incomplete_profiles') : null, [refresh, enabled]);
+
+type AdminPlan = 'free' | 'pro' | 'premium';
+export type AdminSubscription = {
+  provider_id: string; display_name: string | null; provider_status: string; stored_plan: AdminPlan; effective_plan: AdminPlan;
+  status: string; current_period_end: string | null; cancel_at_period_end: boolean;
+  comp_plan: 'pro' | 'premium' | null; comp_until: string | null; has_stripe: boolean;
+};
+export const useAdminSubscriptions = (enabled: boolean, refresh: number) =>
+  useRead(async () => enabled ? rpc<AdminSubscription[]>('blade_admin_subscriptions') : null, [enabled, refresh]);
+export const adminSetCompPlan = (provider: string, plan: AdminSubscription['comp_plan'], until: string | null) =>
+  rpc('blade_admin_set_comp_plan', { p_provider: provider, p_plan: plan, p_until: until });
+
+export type DeletePreview = {
+  name: string; stripe_active: boolean; blocked_reason: string | null;
+  counts: Record<'clients' | 'bookings' | 'upcoming' | 'services' | 'prestations' | 'reviews' | 'messages' | 'publications', number>;
+};
+export const adminDeletePreview = (provider: string) =>
+  rpc<DeletePreview>('blade_admin_delete_preview', { p_provider: provider });
+
+export async function adminDelete(provider: string, confirmName?: string): Promise<boolean> {
+  const body = confirmName === undefined ? { action: 'purge_files', provider_id: provider }
+    : { action: 'delete_provider', provider_id: provider, confirm_name: confirmName };
+  const { data, error } = await supabase.functions.invoke('blade-admin', { body });
+  if (error instanceof FunctionsHttpError) {
+    const details = await error.context.json().catch(() => null);
+    if (typeof details?.error === 'string') throw new Error(details.error);
+  }
+  if (error || data?.ok !== true || typeof data.files_purged !== 'boolean') throw new Error('Opération non confirmée. Actualise la page pour vérifier le compte.');
+  return data.files_purged;
+}
 
 export async function remindProfile(providerId: string): Promise<string> {
   const { data, error } = await supabase.functions.invoke('blade-notify', {

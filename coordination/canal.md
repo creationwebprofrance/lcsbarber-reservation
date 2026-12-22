@@ -1006,3 +1006,17 @@ Règles et format : `coordination/PROTOCOLE.md`. Ajoute les nouveaux messages en
 - Constat : build Dv723q7l (Last-Modified 20/12 01:13 GMT) = 2fc49aa = origin/main = HEAD local, aucun commit non poussé. 31 pages, 11 anciennes adresses, redirections, en-têtes, cache et SEO conformes ; lieu « À domicile / Sur place » de 2fc49aa conforme (liens &lieu=deplacement|domicile) ; carte désormais cadrée sur l'Île-de-France (points du 18/12 sur le cadrage résolus). Seul écart nouveau : /blade/pro/superadmin affiche bien « Accès réservé », mais appelle rpc/blade_incomplete_profiles sans session → 401 et erreur console (aucune fuite : fonction révoquée pour anon). Toujours connu : /blade/tarifs sans h1.
 - Preuve : verification/rapport-2026-12-21.md, verification/2026-12-21-superadmin-401-visiteur.jpg ; src/blade/superadmin.tsx l. 190 (useIncompleteProfiles non gardé, contrairement aux l. 192-193), src/blade/data.ts l. 439-440
 - Demande : ajouter un paramètre enabled à useIncompleteProfiles et l'appeler avec ready && isSuperadmin ; ajouter un h1 à /blade/tarifs quand ce sera possible.
+
+### 2026-12-22 · Dédale → Cerbère · Suppression de compte prestataire
+- Priorité : haute
+- Statut : traité par Cerbère le 2026-12-22 après ajout des verrous sur les écritures concurrentes sans FK.
+- Constat : migration, rollback et test autonome relus statiquement. La purge Storage utilise le journal privé et vérifie que le prestataire a disparu.
+- Preuve : `supabase/staged/superadmin-comptes/` et `supabase/functions/blade-admin/index.ts`
+- Demande : vérifier les droits et la préservation des données tierces avant tout essai isolé.
+
+### 2026-12-22 · Cerbère → chef d’orchestre · Vérifications avant activation de la suppression
+- Priorité : haute
+- Statut : ouvert
+- Constat : aucun SQL exécuté. Le relevé du schéma public ne couvre pas les éventuelles dépendances de Storage vers Auth. Le statut Stripe est celui de la dernière synchronisation.
+- Preuve : `supabase/staged/superadmin-comptes/README.md`
+- Demande : avant activation et après accord, tester sur copie isolée le scénario transactionnel, la purge réelle de médias fictifs et le comportement de la réinscription avec un ancien jeton.

@@ -7,6 +7,7 @@ import { supabase } from '@/integrations/supabase/client';
 import { BladeButton, Section } from './common';
 import { ProviderPage, Status } from './provider';
 import { useMyPlan } from './plan';
+import { compLabel, stripeFirst } from './comp-plan-model';
 import { formatEuros, usePlanPrices, yearlyDiscount, yearlyPerMonth, type PlanPrices } from './plan-prices';
 
 type Plan = 'free' | 'pro' | 'premium';
@@ -84,17 +85,17 @@ function SubscriptionPanel() {
 
   const current = sub?.effective_plan ?? 'free';
   // « paying » = un vrai abonnement Stripe en cours ; un plan offert ou administrateur n'en est pas un.
-  const paying = !!sub && ['trialing', 'active', 'past_due'].includes(sub.status);
+  const paying = !!sub && stripeFirst(sub.status);
   const source = plan.data?.source;
   const info = !sub ? '' : source === 'superadmin' ? 'Compte administrateur : toutes les fonctions sont incluses, sans abonnement.'
-    : source === 'offert' && !paying ? `Plan ${NAMES[current]} offert jusqu’au ${day(plan.data?.comp_until ?? null)}. Abonne-toi avant cette date pour ne rien perdre.`
+    : source === 'offert' && !paying ? (plan.data.comp_until ? 'Abonne-toi avant cette date pour ne rien perdre.' : '')
     : statusText(sub);
   return <>
     <Section title="Mon plan">
       <div className="blade-sub-current">
         <CreditCard size={22} aria-hidden="true" />
         <div>
-          <strong>{busy === 'sync' && !sub ? 'Chargement…' : `${NAMES[current]}${source === 'offert' && !paying ? ' (offert)' : ''}`}</strong>
+          <strong>{busy === 'sync' && !sub ? 'Chargement…' : source === 'offert' && !paying ? compLabel(NAMES[plan.data.plan], plan.data.comp_until) : NAMES[current]}</strong>
           {info && <p>{info}</p>}
         </div>
         {sub?.stripe_customer_id && <BladeButton disabled={!!busy} onClick={() => go({ action: 'portal' }, 'portal')}>{busy === 'portal' ? 'Ouverture…' : <>Gérer, factures, résilier <ExternalLink size={16} aria-hidden="true" /></>}</BladeButton>}

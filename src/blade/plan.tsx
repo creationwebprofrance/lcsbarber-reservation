@@ -7,13 +7,13 @@ import { supabase } from '@/integrations/supabase/client';
 import { BladeButton, EmptyState } from './common';
 import { useSession } from './data';
 import { useAsync } from './customization-data';
+import { compLabel } from './comp-plan-model';
 
 export type PlanId = 'free' | 'pro' | 'premium';
 export type MyPlan = { plan: PlanId; source: 'superadmin' | 'stripe' | 'offert' | 'gratuit'; comp_until: string | null; bookings_this_month: number; booking_limit: number | null };
 
 const RANK: Record<PlanId, number> = { free: 0, pro: 1, premium: 2 };
 export const PLAN_NAMES: Record<PlanId, string> = { free: 'Découverte', pro: 'Pro', premium: 'Premium' };
-const day = (iso: string | null) => (iso ? new Date(iso).toLocaleDateString('fr-FR', { day: 'numeric', month: 'long', year: 'numeric' }) : '');
 
 export function useMyPlan(refresh = 0) {
   return useAsync(async () => {
@@ -33,8 +33,8 @@ export function PlanBanner() {
   return <section className={`blade-plan-banner${free && used >= limit ? ' is-full' : ''}`} aria-label="Ton plan BLADE">
     <div>
       <p className="blade-eyebrow">Ton plan</p>
-      <strong>{PLAN_NAMES[data.plan]}{data.source === 'offert' ? ' offert' : ''}</strong>
-      {data.source === 'offert' && <p>Offert jusqu’au {day(data.comp_until)}. Abonne-toi avant cette date pour garder tes avantages.</p>}
+      <strong>{data.source === 'offert' ? compLabel(PLAN_NAMES[data.plan], data.comp_until) : PLAN_NAMES[data.plan]}</strong>
+      {data.source === 'offert' && data.comp_until && <p>Abonne-toi avant cette date pour garder tes avantages.</p>}
       {data.source === 'superadmin' && <p>Compte administrateur : toutes les fonctions sont incluses.</p>}
       {free && <>
         <p>{used >= limit ? 'Limite atteinte : tes clients ne peuvent plus réserver en ligne ce mois-ci.' : `${used} réservation${used > 1 ? 's' : ''} en ligne sur ${limit} ce mois-ci.`}</p>

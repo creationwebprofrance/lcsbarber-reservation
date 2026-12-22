@@ -30,3 +30,6 @@ verify_jwt = false
 
 [functions.blade-wallet]
 verify_jwt = false
+
+[functions.blade-admin]
+verify_jwt = false
