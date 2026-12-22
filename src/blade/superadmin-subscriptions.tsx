@@ -7,7 +7,7 @@ import { supabase } from '@/integrations/supabase/client';
 import { BladeButton, EmptyState, Section } from './common';
 import { formatEuros, parseEurosToCents, planPricesError, usePlanPrices, yearlyDiscount, type Billing, type PaidPlan, type PlanPrices } from './plan-prices';
 
-import { adminSetCompPlan, notifyPlanChange, type AdminSubscription, type useAdminSubscriptions } from './data';
+import { adminSetCompPlan, type AdminSubscription, type useAdminSubscriptions } from './data';
 import { compLabel, compUntil, DURATIONS, firstOfferDate, stripeFirst, type Duration } from './comp-plan-model';
 import { parisClock } from '../../supabase/functions/_shared/blade-booking-rules';
 
@@ -103,22 +103,10 @@ export function CompPlan({ s, onSaved, showStatus = true }: { s: AdminSubscripti
     try {
       await adminSetCompPlan(s.provider_id, next || null, until);
       setPlan(next);
-      // Rien de nouveau pour le prestataire : pas d'e-mail.
-      const same = (next || null) === s.comp_plan && (until ? Date.parse(until) : 0) === (s.comp_until ? Date.parse(s.comp_until) : 0);
-      const sent = !same && await notifyPlanChange(s.provider_id);
-      setMessage(`${next ? 'Plan offert enregistré.' : 'Plan offert retiré.'} ${same ? 'Aucun changement, pas d’e-mail.' : sent ? 'E-mail envoyé au prestataire.' : 'L’e-mail au prestataire n’est pas parti.'}`);
+      setMessage(next ? 'Plan offert enregistré.' : 'Plan offert retiré.');
       onSaved();
     } catch { setError('Impossible de modifier le plan offert. Réessaie après actualisation.'); }
     finally { setBusy(false); }
-  }
-
-  // Rattrapage : le serveur n'envoie qu'un e-mail par modification enregistrée, un second clic ne crée pas de doublon.
-  async function remind() {
-    if (busy || !window.confirm('Envoyer au prestataire l’e-mail qui annonce son plan offert ?')) return;
-    setBusy(true); setError(''); setMessage('');
-    const sent = await notifyPlanChange(s.provider_id);
-    setMessage(sent ? 'E-mail envoyé au prestataire.' : 'E-mail non envoyé : il est déjà parti pour cette modification, ou l’envoi a échoué.');
-    setBusy(false);
   }
 
   return <details className="blade-comp">
@@ -143,9 +131,8 @@ export function CompPlan({ s, onSaved, showStatus = true }: { s: AdminSubscripti
       <div className="blade-inline">
         <BladeButton type="submit" variant="default" disabled={busy || (!plan && !s.comp_plan)}>{busy ? 'Enregistrement…' : 'Enregistrer'}</BladeButton>
         {s.comp_plan && <BladeButton type="button" disabled={busy} onClick={() => save('')}>Retirer</BladeButton>}
-        {currentOffer(s) && <BladeButton type="button" disabled={busy} onClick={remind}>Prévenir par e-mail</BladeButton>}
       </div>
-      <p className="blade-note">Le prestataire est prévenu par e-mail à chaque changement.</p>
+      <p className="blade-note">Le prestataire est prévenu automatiquement par e-mail dans les minutes qui suivent, et aussi quand l’offre prend fin.</p>
       {error && <p className="blade-form-error" role="alert">{error}</p>}
       {message && <p className="blade-note" role="status">{message}</p>}
     </form>

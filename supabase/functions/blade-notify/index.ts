@@ -4,8 +4,7 @@ import { createClient } from 'npm:@supabase/supabase-js@2';
 import { corsHeaders } from 'npm:@supabase/supabase-js@2/cors';
 import { z } from 'npm:zod@4';
 import { mediaEmail } from '../_shared/blade-media-email.ts';
-import { sendReservedMedia, BLADE_SITE, detailRows, esc, frDate, layout, loyaltyCardHtml, sendEmail, sendPlanEmail, superadminEmails } from '../_shared/blade-email.ts';
-import { offerChange, planEmail } from '../_shared/blade-plan-email.ts';
+import { sendReservedMedia, BLADE_SITE, detailRows, esc, frDate, layout, loyaltyCardHtml, sendEmail, superadminEmails } from '../_shared/blade-email.ts';
 import { appointmentEnded, requestReview, type ReviewBooking } from '../_shared/blade-reviews.ts';
 import { allowRequest } from '../_shared/rate-limit.ts';
 import { LCS_PROVIDER_USER } from '../_shared/slot-requests.ts';
@@ -17,7 +16,6 @@ const Body = z.discriminatedUnion('event', [
   z.object({ event: z.literal('slot_request_completed'), request_id: z.uuid() }),
   z.object({ event: z.literal('provider_registered') }),
   z.object({ event: z.literal('provider_status'), provider_id: z.uuid() }),
-  z.object({ event: z.literal('provider_plan'), provider_id: z.uuid() }).strict(),
   z.object({ event: z.literal('profile_incomplete_reminder'), provider_id: z.uuid() }).strict(),
   z.object({ event: z.literal('booking_confirmed'), booking_id: z.uuid() }),
   z.object({ event: z.literal('booking_cancelled'), booking_id: z.uuid() }),
@@ -116,21 +114,6 @@ ${items}
           ? `<p>Bonjour ${esc(p.display_name)},</p><p>L’équipe BLADE a validé ton compte. Tu peux gérer ton profil, tes prestations, tes prix et tes rendez-vous depuis ton espace professionnel.</p>`
           : `<p>Bonjour ${esc(p.display_name)},</p><p>Ton compte prestataire a été suspendu par l’équipe BLADE. Ton profil n'apparaît plus dans la recherche. Contacte l’équipe BLADE pour en savoir plus.</p>`,
           active ? { label: 'Ouvrir mon espace', url: `${BLADE_SITE}/pro` } : undefined));
-      return res({ email_sent: sent });
-    }
-
-    if (input.event === 'provider_plan') {
-      if (!(await isSuperadmin())) return res({ error: 'Forbidden' }, 403);
-      const p = await providerOf({ id: input.provider_id });
-      if (!p?.email) return res({ email_sent: false, reason: 'no_email' });
-      const [sub, effective] = await Promise.all([
-        db.from('blade_subscriptions').select('plan,status,comp_plan,comp_until,updated_at').eq('provider_id', p.id).maybeSingle(),
-        db.rpc('blade_effective_plan', { p_provider: p.id }),
-      ]);
-      if (sub.error || effective.error || !sub.data) return res({ email_sent: false, reason: 'no_plan' });
-      const mail = planEmail({ name: p.display_name, ...offerChange(sub.data, effective.data) });
-      // Un seul e-mail par modification enregistrée, même si la demande part deux fois.
-      const sent = await sendPlanEmail(p.email, mail, `blade-plan-${p.id}-${sub.data.updated_at}`);
       return res({ email_sent: sent });
     }
 

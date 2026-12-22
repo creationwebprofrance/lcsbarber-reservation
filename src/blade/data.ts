@@ -449,9 +449,6 @@ export const useAdminSubscriptions = (enabled: boolean, refresh: number) =>
   useRead(async () => enabled ? rpc<AdminSubscription[]>('blade_admin_subscriptions') : null, [enabled, refresh]);
 export const adminSetCompPlan = (provider: string, plan: AdminSubscription['comp_plan'], until: string | null) =>
   rpc('blade_admin_set_comp_plan', { p_provider: provider, p_plan: plan, p_until: until });
-/** Prévient le prestataire par e-mail ; le serveur relit le plan en base. false = e-mail non parti. */
-export const notifyPlanChange = (provider: string) =>
-  notifyBlade({ event: 'provider_plan', provider_id: provider }).catch(() => false);
 
 export type DeletePreview = {
   name: string; stripe_active: boolean; blocked_reason: string | null;

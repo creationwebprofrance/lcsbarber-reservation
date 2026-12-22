@@ -1,9 +1,10 @@
 // Daily BLADE job (scheduled once a day): reminders for tomorrow's appointments, review requests for yesterday's and
 // one-month inactivity alerts. Idempotent: every email is recorded so repeat calls send nothing new.
-import { createClient } from 'npm:@supabase/supabase-js@2';
+import { createClient, type SupabaseClient } from 'npm:@supabase/supabase-js@2';
 import { corsHeaders } from 'npm:@supabase/supabase-js@2/cors';
 import { mediaEmail } from '../_shared/blade-media-email.ts';
-import { sendReservedMedia, BLADE_SITE, detailRows, esc, frDate, layout, sendEmail, superadminEmails } from '../_shared/blade-email.ts';
+import { sendReservedMedia, BLADE_SITE, detailRows, esc, frDate, layout, sendEmail, sendPlanEmail, superadminEmails } from '../_shared/blade-email.ts';
+import { offerChange, planEmail } from '../_shared/blade-plan-email.ts';
 import { requestReview, type ReviewBooking } from '../_shared/blade-reviews.ts';
 
 const res = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status, headers: { ...corsHeaders, 'Content-Type': 'application/json' } });
@@ -19,6 +20,25 @@ const safeEqual = (a: string, b: string) => {
   return diff === 0;
 };
 
+type PlanNotice = { provider_id: string; email: string; name: string | null; plan: string | null; status: string | null; comp_plan: string | null; comp_until: string | null; effective_plan: string; attempt: number };
+async function planNotices(db: SupabaseClient) {
+  const { data, error } = await db.rpc('blade_claim_plan_notices', { p_limit: 10 });
+  if (error) { console.error('Plan notices claim failed', error.code); return res({ error: 'Service indisponible' }, 503); }
+  let sent = 0;
+  const lot = (data ?? []) as PlanNotice[];
+  for (const [i, n] of lot.entries()) {
+    if (i) await new Promise(r => setTimeout(r, 600)); // limite de débit de Resend
+    const mail = planEmail({ name: n.name, ...offerChange(n, n.effective_plan) });
+    // Le numéro d'essai permet de réessayer après un échec : le quota refuse deux fois la même clé.
+    const key = `blade-offer-${n.provider_id}-${n.comp_plan ?? 'none'}-${n.comp_until ?? ''}-${n.attempt}`;
+    if (!(await sendPlanEmail(n.email, mail, key))) continue;
+    const done = await db.rpc('blade_plan_notice_sent', { p_provider: n.provider_id, p_plan: n.comp_plan, p_until: n.comp_until });
+    if (done.error) console.error('Plan notice not recorded', done.error.code);
+    sent++;
+  }
+  return res({ claimed: lot.length, sent });
+}
+
 Deno.serve(async req => {
   if (req.method === 'OPTIONS') return new Response('ok', { headers: corsHeaders });
   if (req.method !== 'POST') return res({ error: 'Method not allowed' }, 405);
@@ -27,6 +47,10 @@ Deno.serve(async req => {
   const url = Deno.env.get('SUPABASE_URL'), key = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY');
   if (!url || !key) return res({ error: 'Service indisponible' }, 503);
   const db = createClient(url, key, { auth: { persistSession: false } });
+  // Tâche courte appelée par le cron blade-plan-notices : e-mails de plan offert, sans le reste du travail quotidien.
+  const { job } = await req.json().catch(() => ({})) as { job?: unknown };
+  if (job === 'plan_notices') return await planNotices(db);
+  if (job !== undefined) return res({ error: 'Tâche inconnue' }, 400);
   let reminders = 0, inactivity = 0, reviews = 0;
 
   // 1. Reminders for tomorrow (Paris time), only for providers with automatic emails on.

@@ -212,7 +212,7 @@ function StaleVersionNotice() {
     return () => { window.clearInterval(timer); document.removeEventListener('visibilitychange', check); };
   }, [stale]);
   if (!stale) return null;
-  return <p role="alert" className="blade-delete-warning"><strong>Nouvelle version disponible.</strong> Recharge la page avant de continuer, sinon certaines actions (comme les e-mails) peuvent manquer. <button className="blade-text-link" onClick={() => window.location.reload()}>Recharger</button></p>;
+  return <p role="alert" className="blade-delete-warning"><strong>Nouvelle version disponible.</strong> Recharge la page avant de continuer, sinon certaines actions peuvent manquer. <button className="blade-text-link" onClick={() => window.location.reload()}>Recharger</button></p>;
 }
 
 export function Superadmin() {
