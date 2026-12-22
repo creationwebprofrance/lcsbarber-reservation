@@ -50,7 +50,9 @@ const day = (iso: string | null) => iso ? fmtDate(iso.slice(0, 10)) : '—';
 /** Bouton « Relancer » d'un profil incomplet, partagé par les onglets Prestataires et Profils incomplets. */
 function ReminderButton({ p, onDone }: { p: IncompleteProfile; onDone: () => void }) {
   const [busy, setBusy] = useState(false); const [feedback, setFeedback] = useState('');
-  const blocked = p.opted_out ? 'Désinscrit' : p.pending ? 'Envoi en attente de confirmation' : reminderCooldown(p.last_sent_at, Date.now());
+  const [now, setNow] = useState(Date.now);
+  useEffect(() => { const timer = window.setInterval(() => setNow(Date.now()), 60_000); return () => window.clearInterval(timer); }, []);
+  const blocked = p.opted_out ? 'Désinscrit' : p.pending ? 'Envoi en attente de confirmation' : reminderCooldown(p.last_sent_at, now);
   async function send() {
     if (!window.confirm(`Envoyer à ${p.name} un e-mail avec les éléments à compléter sur son profil ?`)) return;
     setBusy(true); setFeedback('');
@@ -59,7 +61,7 @@ function ReminderButton({ p, onDone }: { p: IncompleteProfile; onDone: () => voi
     finally { setBusy(false); onDone(); }
   }
   return <>
-    <BladeButton disabled={busy || !!blocked} onClick={send}>{blocked || 'Relancer'}</BladeButton>
+    <BladeButton disabled={busy || !!blocked} onClick={send}>{blocked || (p.last_sent_at ? 'Relancer à nouveau' : 'Relancer')}</BladeButton>
     {feedback && <p role="status" className="blade-note">{feedback}</p>}
   </>;
 }
@@ -89,7 +91,7 @@ function ProviderRow({ p, onSaved, incomplete, subscription, onPlanSaved, onDele
       {OPTIONS.map(o => <label key={o.key} className="blade-switch"><input type="checkbox" checked={p[o.key]} disabled={busy} onChange={e => save({ ...p, [o.key]: e.target.checked })}/><span>{o.label}</span></label>)}
       <label className="blade-switch"><input type="checkbox" checked={p.status === 'suspended'} disabled={busy || p.status === 'pending' || p.is_self} onChange={e => save({ ...p, status: e.target.checked ? 'suspended' : 'active' })}/><span>Compte suspendu</span></label>
       {incomplete && <div className="blade-provider-reminder">
-        <p className="blade-note"><strong>Profil incomplet :</strong> {missingProfileLabels(incomplete.missing).join(' · ')}. {incomplete.reminder_count} relance{incomplete.reminder_count > 1 ? 's' : ''}{incomplete.last_sent_at ? `, dernière le ${new Date(incomplete.last_sent_at).toLocaleDateString('fr-FR', { timeZone: 'Europe/Paris' })}` : ''}.</p>
+        <p className="blade-note"><strong>Profil incomplet :</strong> {missingProfileLabels(incomplete.missing).join(' · ')}. {incomplete.reminder_count} relance{incomplete.reminder_count > 1 ? 's' : ''}{incomplete.last_sent_at ? `, dernière le ${new Date(incomplete.last_sent_at).toLocaleString('fr-FR', { timeZone: 'Europe/Paris', dateStyle: 'short', timeStyle: 'short' })}` : ''}.</p>
         <ReminderButton p={incomplete} onDone={onSaved}/>
       </div>}
       {p.status === 'pending' && <BladeButton variant="default" disabled={busy} onClick={() => save({ ...p, status: 'active' })}>Valider ce prestataire</BladeButton>}
@@ -166,7 +168,7 @@ function IncompleteProfiles() {
   }
 
   return <Section title="Profils incomplets">
-    <p className="blade-note">Coche plusieurs prestataires pour les relancer à la suite. Chacun peut être relancé une fois tous les 7 jours ; les désinscriptions sont respectées.</p>
+    <p className="blade-note">Coche plusieurs prestataires pour les relancer à la suite. Tu peux relancer la même personne plusieurs fois ; les désinscriptions sont respectées.</p>
     {feedback.length > 0 && <div role="status">{feedback.map(l => <p key={l} className="blade-note">{l}</p>)}</div>}
     {error ? <p role="alert" className="blade-form-error">Impossible de charger les profils. <button className="blade-text-link" onClick={() => setRefresh(n => n + 1)}>Réessayer</button></p>
       : !data || loading ? <p role="status">Chargement…</p>
@@ -182,9 +184,9 @@ function IncompleteProfiles() {
           <div>
             <label className="blade-switch"><input type="checkbox" disabled={busy || !!blocked} checked={selected.has(p.provider_id)} onChange={() => toggle(p.provider_id)}/><span><strong>{p.name}</strong> · {p.city || 'Ville non renseignée'}</span></label>
             {missingProfileLabels(p.missing).map(label => <p key={label}>{label}</p>)}
-            <p className="blade-note">{p.reminder_count} relance{p.reminder_count > 1 ? 's' : ''} · Dernière relance {p.last_sent_at ? 'le ' + new Date(p.last_sent_at).toLocaleDateString('fr-FR', { timeZone: 'Europe/Paris' }) : 'jamais'}</p>
+            <p className="blade-note">{p.reminder_count} relance{p.reminder_count > 1 ? 's' : ''} · Dernière relance {p.last_sent_at ? 'le ' + new Date(p.last_sent_at).toLocaleString('fr-FR', { timeZone: 'Europe/Paris', dateStyle: 'short', timeStyle: 'short' }) : 'jamais'}</p>
           </div>
-          <BladeButton disabled={busy || !!blocked} onClick={() => send([p])}>{blocked || 'Relancer'}</BladeButton>
+          <BladeButton disabled={busy || !!blocked} onClick={() => send([p])}>{blocked || (p.last_sent_at ? 'Relancer à nouveau' : 'Relancer')}</BladeButton>
         </article>;
       })}</div></>}
   </Section>;

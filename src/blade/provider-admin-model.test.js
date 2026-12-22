@@ -13,12 +13,12 @@ test('Relance : détail personnalisé, avec ou sans zone', () => {
   expect(missingProfileLabels({ logo: false, bio: false, city: false, zone: true, services: false, photos: 5 })).toEqual([]);
 });
 
-test('Relance : autorisée à 168 h exactement, même au passage à l’heure d’été', () => {
-  const sent = '2026-03-26T12:00:00+01:00';
-  const end = Date.parse('2026-04-02T13:00:00+02:00');
+test('Relance : possible à nouveau après 5 minutes (protection contre le double clic)', () => {
+  const sent = '2026-12-22T12:00:00Z';
+  const end = Date.parse(sent) + 5 * 60_000;
   expect(reminderCooldown(null, end)).toBeNull();
-  expect(reminderCooldown(sent, Date.parse(sent))).toBeTruthy();
-  expect(reminderCooldown(sent, end - 1)).toBe('Relancé il y a 6 j');
+  expect(reminderCooldown(sent, Date.parse(sent) - 1000)).toBe('Relancé à l’instant');
+  expect(reminderCooldown(sent, end - 1)).toBe('Relancé à l’instant');
   expect(reminderCooldown(sent, end)).toBeNull();
 });
 import { paymentLinksError, validateTipLink, safeTipLink, TIP_LINK_ERROR, validatePaymentLink, proAccess, isInactive, needsDeposit, PAYMENT_OPTION_OFF } from './provider-admin-model';

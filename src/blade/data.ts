@@ -479,7 +479,7 @@ export async function remindProfile(providerId: string): Promise<string> {
     case 'no_email': return 'Aucune adresse e-mail disponible.';
     case 'opted_out': return 'Ce prestataire ne souhaite plus recevoir de relances.';
     case 'ineligible': return 'Ce profil ne remplit plus les conditions de relance.';
-    case 'cooldown': return 'Une relance a déjà été envoyée il y a moins de 7 jours.';
+    case 'cooldown': return 'Une relance vient d’être envoyée. Réessaie dans 5 minutes.';
     case 'pending': return 'Une relance est déjà en attente de confirmation.';
     default: return 'Échec de l’envoi.';
   }
