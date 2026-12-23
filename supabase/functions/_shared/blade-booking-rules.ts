@@ -23,6 +23,11 @@ export const DEFAULT_PRICING: Pricing = {
 
 /** "Le client se déplace" address and reduced prices of LCS Barber (no travel fee). */
 export const DOMICILE_ADDRESS = 'Imp. des Hirondelles Prolongée, 95380 Puiseux-en-France';
+// Les réservations en ligne sur place peuvent contenir l’adresse du salon.
+export function bookingAtHome(address: string | null, salon: string | null) {
+  const place = address?.trim();
+  return !!place && place !== salon?.trim() && place !== DOMICILE_ADDRESS && place !== 'Chez le professionnel';
+}
 export const DOMICILE_OFFERS: Record<string, { label: string; price: number }> = {
   'Contours': { label: 'Contours', price: 10 },
   'Coupe classique': { label: 'Coupe', price: 15 },

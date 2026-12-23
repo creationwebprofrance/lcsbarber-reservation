@@ -1,5 +1,6 @@
 import { describe, expect, test } from 'bun:test';
-import { addRange, blockLabel, blocksAt, dayBlock, dayPlan, DAY_TIMES, mondayOf, normalizeHours, rangeAt, removeRange, shift, suggestedEnd, visibleDates, weekOf } from './agenda-model';
+import { bookingAtHome } from '../../supabase/functions/_shared/blade-booking-rules.ts';
+import { addRange, blockLabel, blocksAt, dayBlock, dayPlan, DAY_TIMES, editableBlock, mondayOf, normalizeHours, rangeAt, removeRange, replaceRange, shift, suggestedEnd, visibleDates, weekOf } from './agenda-model';
 
 const hours = normalizeHours({
   legacy: false,
@@ -11,6 +12,28 @@ const hours = normalizeHours({
 });
 
 describe('agenda pro', () => {
+  test('distingue les adresses du salon et du client', () => {
+    expect(bookingAtHome(null, 'Salon')).toBe(false);
+    expect(bookingAtHome('Chez le professionnel', null)).toBe(false);
+    expect(bookingAtHome(' Salon ', 'Salon')).toBe(false);
+    expect(bookingAtHome('Rue du client', 'Salon')).toBe(true);
+  });
+  test('remplace une plage sans la compter deux fois et conserve les originales en cas d’erreur', () => {
+    const ranges = weekOf(hours.rules)[2];
+    const [first, second] = ranges;
+    const next = { ...first, start_time: '10:00', end_time: '14:00', mode: 'deplacement' };
+    expect(replaceRange(ranges, first, next)).toEqual({ ranges: [next, second], error: '' });
+    expect(replaceRange(ranges, next, first).error).toContain('n’existe plus');
+    const conflict = replaceRange(ranges, first, { ...next, mode: 'both', end_time: '14:30' });
+    expect(conflict.error).toContain('chevauche');
+    expect(conflict.ranges).toEqual([first, second]);
+  });
+  test('une indisponibilité peut finir à minuit mais pas déborder sur un autre jour', () => {
+    const start = { date: '2026-12-31', time: '00:00' };
+    expect(editableBlock(start, { date: '2027-01-01', time: '00:00' })).toBe(true);
+    expect(editableBlock(start, { date: '2027-01-01', time: '00:30' })).toBe(false);
+    expect(editableBlock(start, { date: '2027-01-02', time: '00:00' })).toBe(false);
+  });
   test('jours affichés', () => {
     expect(mondayOf('2026-12-06')).toBe('2026-11-30');
     expect(visibleDates('Semaine', '2026-12-02')).toEqual(['2026-11-30', '2026-12-01', '2026-12-02', '2026-12-03', '2026-12-04', '2026-12-05', '2026-12-06']);

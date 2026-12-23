@@ -146,6 +146,9 @@ serve(async (req: Request): Promise<Response> => {
             .from('bookings')
             .update({ [column]: new Date().toISOString() })
             .eq('id', booking.id)
+            .eq('status', 'pending')
+            .eq('appointment_date', booking.appointment_date)
+            .eq('appointment_time', booking.appointment_time)
             .is(column, null)
             .select('id');
           if (claimError || !claimed?.length) {
@@ -167,13 +170,13 @@ serve(async (req: Request): Promise<Response> => {
           }
           const barberOk = await sendEmail([barberEmail], `BLADE — Rendez-vous ${when} avec ${String(booking.client_name).replace(/[\r\n\t]+/g, ' ')}`,
             layout(`Rendez-vous ${when}`, `<p>Tu as un rendez-vous ${when}.</p>${detailRows([['Client', booking.client_name], ['Email', booking.client_email], ...rows])}`,
-              { label: 'Mon agenda', url: `${BLADE_SITE}/pro/agenda` }), `lcs-reminder-${type}-pro-${booking.id}`);
+              { label: 'Mon agenda', url: `${BLADE_SITE}/pro/agenda` }), `lcs-reminder-${type}-pro-${booking.id}-${booking.appointment_date}-${booking.appointment_time}`);
           if (!barberOk) console.warn(`Barber reminder failed for booking ${booking.id}`);
 
           const clientOk = await sendEmail([booking.client_email], `BLADE — Rappel : ton rendez-vous ${when === 'demain' ? 'est demain' : 'approche'}`,
             layout(type === 'tomorrow' ? 'Rappel : rendez-vous demain' : 'Rappel : rendez-vous dans 2 heures',
               `<p>Bonjour ${esc(booking.client_name)},</p><p>Petit rappel pour ton rendez-vous ${when} chez LCS Barber.</p>${detailRows([['Professionnel', 'LCS Barber'], ...rows])}<p>En cas d'empêchement, préviens ton professionnel au moins 1 heure avant.</p>`,
-              { label: 'Mes rendez-vous', url: `${BLADE_SITE}/client/rendez-vous` }), `lcs-reminder-${type}-client-${booking.id}`);
+              { label: 'Mes rendez-vous', url: `${BLADE_SITE}/client/rendez-vous` }), `lcs-reminder-${type}-client-${booking.id}-${booking.appointment_date}-${booking.appointment_time}`);
           if (!clientOk) console.warn(`Client reminder failed for booking ${booking.id}`);
 
           console.log(`Reminder processed for booking ${booking.id} (${type})`);

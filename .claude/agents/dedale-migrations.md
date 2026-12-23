@@ -20,6 +20,8 @@ Uniquement dans `supabase/staged/<sujet>/`. Pour chaque changement :
 
 ## Règles
 
+- Agenda modifiable (lis `supabase/staged/agenda-modifier/`, migration non appliquée) — teste les trois RPC et les droits du journal privé avant déploiement, le retour arrière le renomme en blade_booking_changes_retire.
+
 - Relances de profil (lis `supabase/migrations/20261218140000_blade_relance_profil.sql`, source `supabase/staged/relance-profil/`) — la migration précède le front et `blade-notify`. Préserve les réservations en attente et les désinscriptions lors du retour arrière. Vérifie la liste et la réservation avec la même checklist et la ville de la carte publique.
 
 - Indisponibilités (`supabase/migrations/20261216150000_blade_indisponibilites.sql` ; tout complément va dans une nouvelle migration numérotée de `supabase/staged/indisponibilites/`, sans modifier 01) : lis les RPC propriétaire et `blade_public_busy` avant de modifier les horaires. La migration précède les fonctions Edge `blade-booking` et `create-slot-request`. Inverse cet ordre au retour arrière.

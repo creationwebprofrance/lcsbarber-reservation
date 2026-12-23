@@ -71,8 +71,12 @@ Deno.serve(async req => {
       const service = (b.services as { name?: string } | null)?.name ?? 'Prestation';
       const ok = await sendEmail([b.client_email], 'BLADE — Rappel : ton rendez-vous est demain',
         layout('Rappel : rendez-vous demain', `<p>Bonjour ${esc(b.client_name)},</p><p>Petit rappel pour ton rendez-vous de demain.</p>${detailRows([['Professionnel', p.display_name ?? 'BLADE'], ['Prestation', service], ['Date', frDate(b.appointment_date)], ['Heure', String(b.appointment_time).slice(0, 5)]])}<p>En cas d'empêchement, préviens ton professionnel au moins 1 heure avant.</p>`,
-          { label: 'Mes rendez-vous', url: `${BLADE_SITE}/client/rendez-vous` }), `blade-reminder-${b.id}`, p.email ?? undefined);
-      if (ok) { reminders++; await db.from('bookings').update({ blade_reminder_sent_at: new Date().toISOString() }).eq('id', b.id); }
+          { label: 'Mes rendez-vous', url: `${BLADE_SITE}/client/rendez-vous` }), `blade-reminder-${b.id}-${b.appointment_date}-${b.appointment_time}`, p.email ?? undefined);
+      if (ok) {
+        reminders++;
+        await db.from('bookings').update({ blade_reminder_sent_at: new Date().toISOString() })
+          .eq('id', b.id).eq('appointment_date', b.appointment_date).eq('appointment_time', b.appointment_time);
+      }
     }
   }
 

@@ -82,6 +82,13 @@ export function addRange(ranges: HoursRange[], r: HoursRange): { ranges: HoursRa
 }
 export const removeRange = (ranges: HoursRange[], r: HoursRange) => ranges.filter(x => !sameRange(x, r));
 
+export function replaceRange(ranges: HoursRange[], ancienne: HoursRange, nouvelle: HoursRange) {
+  const remaining = removeRange(ranges, ancienne);
+  if (remaining.length === ranges.length) return { ranges, error: 'Cette disponibilité n’existe plus. Recharge ton agenda.' };
+  const result = addRange(remaining, nouvelle);
+  return result.error ? { ranges, error: result.error } : result;
+}
+
 /** Semaine type à partir des règles, et inversement. */
 export function weekOf(rules: AgendaRule[]): Week {
   const w = emptyWeek();
@@ -93,6 +100,9 @@ export function weekOf(rules: AgendaRule[]): Week {
 /** Part d'une indisponibilité qui tombe un jour donné, en minutes depuis minuit (heure de Paris). */
 export type DayBlock = { id: string; note: string | null; from: number; to: number };
 type LocalTime = { date: string; time: string };
+export function editableBlock(start: LocalTime, end: LocalTime) {
+  return end.date === start.date || (end.date === addDays(start.date, 1) && end.time === '00:00');
+}
 export function dayBlock(id: string, note: string | null, start: LocalTime, end: LocalTime, iso: string): DayBlock | null {
   if (start.date > iso || end.date < iso) return null;
   const from = start.date < iso ? 0 : toMin(start.time), to = end.date > iso ? 1440 : toMin(end.time);

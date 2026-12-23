@@ -3,6 +3,7 @@ export { splitAnnouncement } from '../../supabase/functions/_shared/blade-announ
 export type ProUpdate = { id: string; date: string; title: string; text: string; path: string };
 
 export const PRO_UPDATES: ProUpdate[] = [
+  { id: 'agenda-modifier', date: '2026-12-23', title: 'Modifie tout dans ton agenda', text: 'Touche une disponibilité, une indisponibilité ou un rendez-vous pour changer l’heure, la date ou les détails.', path: '/blade/pro/agenda' },
   { id: 'agenda-24h', date: '2026-12-23', title: 'Un agenda sur toute la journée', text: 'Ton agenda affiche maintenant toutes les heures, de 00h à 00h. Touche une case pour ajouter une disponibilité, une indisponibilité ou un rendez-vous.', path: '/blade/pro/agenda' },
   { id: 'partage-profil', date: '2026-12-23', title: 'Partage ton profil en un geste', text: 'Copie le lien de ton profil depuis ton accueil et mets-le dans ta bio Instagram ou envoie-le à tes clients.', path: '/blade/pro' },
   { id: 'niveau', date: '2026-12-23', title: 'Indique ton niveau', text: 'Débutant, intermédiaire ou confirmé : choisis ton niveau, il s’affiche sur ton profil et dans la recherche.', path: '/blade/pro/profil' },

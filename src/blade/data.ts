@@ -60,7 +60,7 @@ export function usePublicProviders() {
 
 export type ProviderService = Service & { is_active: boolean };
 export type ProviderClient = Client & { is_blacklisted: boolean; unpaid_amount: number };
-export type ProviderBooking = Booking & { client_id: string | null; city_normalized: string | null; client_phone: string; notes: string | null };
+export type ProviderBooking = Booking & { service_id: string; blade_duration_minutes: number | null; client_id: string | null; city_normalized: string | null; client_phone: string; notes: string | null };
 export type ProviderWork = { id: string; name: string; client_name: string | null; client_id: string | null; booking_id: string | null; amount: number; prestation_date: string; notes: string | null };
 export type ProviderTemplate = { id: string; template_type: string; subject: string; html_content: string };
 export type ProviderBundle = { provider_id: string; services: ProviderService[]; categories?: import('./service-categories-model').ServiceCategory[]; pricing: { id:string; setting_key:string; setting_value:number }[]; clients: ProviderClient[]; bookings: ProviderBooking[]; work: ProviderWork[]; templates: ProviderTemplate[]; merges: { merged_email:string; target_email:string; original_client_name:string }[] };

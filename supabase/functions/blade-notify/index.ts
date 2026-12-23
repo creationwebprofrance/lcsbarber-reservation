@@ -4,6 +4,7 @@ import { createClient } from 'npm:@supabase/supabase-js@2';
 import { corsHeaders } from 'npm:@supabase/supabase-js@2/cors';
 import { z } from 'npm:zod@4';
 import { mediaEmail } from '../_shared/blade-media-email.ts';
+import { bookingAtHome } from '../_shared/blade-booking-rules.ts';
 import { announcementEmail } from '../_shared/blade-announcement.ts';
 import { sendReservedMedia, BLADE_SITE, detailRows, esc, frDate, layout, loyaltyCardHtml, sendEmail, superadminEmails } from '../_shared/blade-email.ts';
 import { appointmentEnded, requestReview, type ReviewBooking } from '../_shared/blade-reviews.ts';
@@ -20,6 +21,7 @@ const Body = z.discriminatedUnion('event', [
   z.object({ event: z.literal('provider_status'), provider_id: z.uuid() }),
   z.object({ event: z.literal('profile_incomplete_reminder'), provider_id: z.uuid() }).strict(),
   z.object({ event: z.literal('booking_confirmed'), booking_id: z.uuid() }),
+  z.object({ event: z.literal('booking_updated'), change_id: z.uuid() }).strict(),
   z.object({ event: z.literal('booking_cancelled'), booking_id: z.uuid() }),
   z.object({ event: z.literal('offer_reply'), reply_id: z.uuid() }),
   z.object({ event: z.literal('loyalty_card'), card_id: z.uuid() }),
@@ -179,6 +181,34 @@ ${news.length ? `<p>Nouveau sur BLADE, tu peux maintenant :</p>\n${list(news)}` 
       const sent = await sendEmail([slot.client_email], `BLADE — ${title}`,
         layout(title, `<p>Bonjour ${esc(slot.client_name)},</p><p>${esc(p.display_name ?? 'LCS Barber')} ${info ? 'a besoin de précisions sur ta demande.' : 'ne peut pas accepter ta demande.'}</p>${rows}${note}`,
           info ? { label: 'Compléter ma demande', url: `${BLADE_SITE}/client/demande/${slot.id}` } : undefined), key, p.email ?? undefined);
+      return res({ email_sent: sent });
+    }
+
+    if (input.event === 'booking_updated') {
+      const { data: change, error } = await db.rpc('blade_claim_booking_change', { p_change: input.change_id, p_sender: user.id });
+      if (error || !change) return res({ email_sent: false });
+      const { data: b } = await db.from('bookings')
+        .select('provider_id,client_name,client_email,client_address,appointment_date,appointment_time,total_price,blade_duration_minutes,services(name)')
+        .eq('id', change.booking_id).eq('updated_at', change.booking_version)
+        .in('status', ['pending', 'confirmed']).maybeSingle();
+      if (!b?.provider_id) return res({ email_sent: false });
+      const p = await providerOf({ id: b.provider_id });
+      if (!p || p.user_id !== user.id || p.status !== 'active' || !p.opt_auto_emails) return res({ email_sent: false });
+      const { data: page, error: pageError } = await db.from('blade_provider_pages').select('salon_address').eq('provider_id', p.id).maybeSingle();
+      if (pageError) return res({ email_sent: false });
+      const service = (b.services as { name?: string } | null)?.name ?? 'Prestation';
+      const moved = change.old_date !== b.appointment_date || change.old_time !== b.appointment_time;
+      const slot = (date: string, time: string) => `${frDate(date)} à ${time.slice(0, 5)}`;
+      const rows: [string, string][] = [['Professionnel', p.display_name ?? 'BLADE']];
+      if (moved) rows.push(['Ancien créneau', slot(change.old_date, change.old_time)]);
+      rows.push([moved ? 'Nouveau créneau' : 'Créneau', slot(b.appointment_date, b.appointment_time)],
+        ['Prestation', service], ['Durée', `${b.blade_duration_minutes} min`], ['Total', `${Number(b.total_price)} €`],
+        ['Lieu', bookingAtHome(b.client_address, page?.salon_address) ? 'À domicile' : 'Sur place']);
+      const title = 'Ton rendez-vous a été modifié';
+      const sent = await sendEmail([b.client_email], title,
+        layout(title, `<p>Bonjour ${esc(b.client_name)},</p>${detailRows(rows)}`,
+          { label: 'Mes rendez-vous', url: `${BLADE_SITE}/client/rendez-vous` }),
+        `blade-booking-change-${input.change_id}`, p.email ?? undefined);
       return res({ email_sent: sent });
     }
 

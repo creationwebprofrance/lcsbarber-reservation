@@ -1,7 +1,6 @@
 // Agenda pro : le prestataire gère tout en cliquant sur la grille (disponibilités, indisponibilités, rendez-vous, fermetures).
 // Lectures : blade_agenda_hours (ses horaires, ou ceux de LCS Barber pour le superadmin) et ses rendez-vous (RLS).
-// Écritures : uniquement par RPC contrôlées côté serveur (blade_agenda_set_day, blade_agenda_save_week,
-// blade_pro_create_booking, blade_cancel_booking). blade-booking recalcule toujours les créneaux côté serveur.
+// Les RPC contrôlent les écritures. blade-booking recalcule les créneaux côté serveur.
 import { useMemo, useState, type CSSProperties, type ReactNode } from 'react';
 import { ArrowLeft, ArrowRight } from 'lucide-react';
 import type { SupabaseClient } from '@supabase/supabase-js';
@@ -12,12 +11,12 @@ import { useAsync } from './customization-data';
 import { cancelProviderBooking, fmtPrice, notifyBlade, requestClientReview, statusLabel, type ProviderBundle, type SlotRequest } from './data';
 import { RequestList } from './requests';
 import { addUnavailability, removeUnavailability, useUnavailability } from './data';
-import { parisClock, serviceDuration } from '../../supabase/functions/_shared/blade-booking-rules';
+import { bookingAtHome, parisClock, serviceDuration } from '../../supabase/functions/_shared/blade-booking-rules';
 import { PendingBookingList } from './provider-payments';
 import { fixedMode, normalizedEmail, pendingBookings } from './model';
 import { LiveAdminBookings } from './live';
 import { DAY_NAMES, MODE_LABELS, rulesFromWeek, type HoursMode, type HoursRange } from './hours-model';
-import { addRange, blockLabel, blocksAt, dayBlock, dayPlan, endMin, DAY_TIMES, isoOf, normalizeHours, parseIso, rangeAt, rangeLabel, removeRange, sameRange, shift, suggestedEnd, toMin, visibleDates, weekOf, weekdayOf, type AgendaHours, type AgendaView, type DayBlock, type DayPlan } from './agenda-model';
+import { editableBlock, replaceRange, addRange, blockLabel, blocksAt, dayBlock, dayPlan, endMin, DAY_TIMES, isoOf, normalizeHours, parseIso, rangeAt, rangeLabel, removeRange, sameRange, shift, suggestedEnd, toMin, visibleDates, weekOf, weekdayOf, type AgendaHours, type AgendaView, type DayBlock, type DayPlan } from './agenda-model';
 
 const db = supabase as SupabaseClient;
 const MISSING = 'L’agenda cliquable attend la mise à jour de la base. Réessaie un peu plus tard.';
@@ -26,7 +25,7 @@ async function rpc<T>(fn: string, args?: Record<string, unknown>): Promise<T> {
   if (error) throw new Error(error.code === 'PGRST202' ? MISSING : error.message);
   return data as T;
 }
-type AgendaBooking = { blade_duration_minutes?: number | null; id: string; client_name: string; client_email: string; client_phone: string; client_address: string | null; appointment_date: string; appointment_time: string; status: string; total_price: number; deposit_paid: boolean; notes: string | null; services: { name: string; duration_minutes?: number } | null };
+type AgendaBooking = ProviderBundle['bookings'][number];
 type AddTab = 'dispo' | 'indispo' | 'rdv';
 const ADD_TABS: Record<AddTab, string> = { dispo: 'Disponibilité', indispo: 'Indisponibilité', rdv: 'Rendez-vous' };
 type Popup =
@@ -96,7 +95,7 @@ function AgendaBody({ bundle }: { bundle: ProviderBundle }) {
   const bookings = useMemo(() => ({
     data: bundle.bookings
       .filter(b => b.appointment_date >= from && b.appointment_date <= to && (b.status === 'pending' || b.status === 'confirmed'))
-      .sort((a, b) => a.appointment_time.localeCompare(b.appointment_time)) as AgendaBooking[],
+      .sort((a, b) => a.appointment_time.localeCompare(b.appointment_time)),
   }), [bundle.bookings, from, to]);
   const h = hours.data;
   const unavailability = useUnavailability(tick);
@@ -106,7 +105,7 @@ function AgendaBody({ bundle }: { bundle: ProviderBundle }) {
     const local = (unavailability.data ?? []).map(u => ({ id: u.id, note: u.note, start: parisClock(new Date(u.starts_at)), end: parisClock(new Date(u.ends_at)) }));
     return Object.fromEntries(dates.map(d => [d, local.flatMap(u => dayBlock(u.id, u.note, u.start, u.end, d) ?? [])]));
   }, [dates, unavailability.data]);
-  const done = (message: string) => { setMsg({ message }); setPopup(null); setTick(t => t + 1); reload(); };
+  const done = (message: string, date?: string) => { if (date) setAnchor(date); setMsg({ message }); setPopup(null); setTick(t => t + 1); reload(); };
   const label = view === 'Mois' ? parseIso(anchor).toLocaleDateString('fr-FR', { month: 'long', year: 'numeric' })
     : view === 'Semaine' ? `${parseIso(from).toLocaleDateString('fr-FR', { day: 'numeric', month: 'long' })} – ${parseIso(to).toLocaleDateString('fr-FR', { day: 'numeric', month: 'long', year: 'numeric' })}`
     : dayLong(anchor);
@@ -157,8 +156,8 @@ function AgendaBody({ bundle }: { bundle: ProviderBundle }) {
         }} onBooking={b => { setMsg({}); setPopup({ kind: 'booking', booking: b }); }}/>}
     {popup?.kind === 'add' && h && <AddPopup key={`${popup.date}-${popup.time}-${popup.tab}`} popup={popup} hours={h} plan={plans[popup.date]} bundle={bundle} onClose={() => setPopup(null)} onDone={done}/>}
     {popup?.kind === 'open' && h && <OpenPopup popup={popup} hours={h} plan={plans[popup.date]} onClose={() => setPopup(null)} onDone={done} onAdd={tab => setPopup({ kind: 'add', date: popup.date, time: popup.time, tab })}/>}
-    {popup?.kind === 'blocked' && <BlockedPopup popup={popup} onClose={() => setPopup(null)} onDone={done}/>}
-    {popup?.kind === 'booking' && <BookingPopup booking={popup.booking} onClose={() => setPopup(null)} onDone={done}/>}
+    {popup?.kind === 'blocked' && <BlockedPopup originals={unavailability.data ?? []} popup={popup} onClose={() => setPopup(null)} onDone={done}/>}
+    {popup?.kind === 'booking' && <BookingPopup bundle={bundle} booking={popup.booking} onClose={() => setPopup(null)} onDone={done}/>}
   </>;
 }
 
@@ -229,21 +228,26 @@ function AddPopup({ popup, hours, plan, bundle, onClose, onDone }: { popup: Extr
   </Modal>;
 }
 
-function IndispoForm({ date, time, onClose, onDone }: { date: string; time: string; onClose: () => void; onDone: (m: string) => void }) {
+type BlockDraft = { id: string; date: string; start: string; end: string; note: string };
+function IndispoForm({ date: initialDate, time, edit, onClose, onDone }: { date: string; time: string; edit?: BlockDraft; onClose: () => void; onDone: (m: string) => void }) {
+  const [date, setDate] = useState(initialDate);
   const [start, setStart] = useState(time);
-  const [end, setEnd] = useState(() => suggestedEnd([], time, 60));
-  const [whole, setWhole] = useState(false);
-  const [note, setNote] = useState('');
+  const [end, setEnd] = useState(() => edit?.end ?? suggestedEnd([], time, 60));
+  const [whole, setWhole] = useState(time === '00:00' && edit?.end === '00:00');
+  const [note, setNote] = useState(edit?.note ?? '');
   const [busy, setBusy] = useState(false); const [error, setError] = useState('');
   const save = async () => {
+    if (!date) { setError('Choisis une date'); return; }
     if (!whole && (!start || !end || endMin(end) <= toMin(start))) { setError('L’heure de fin doit être après l’heure de début'); return; }
     setBusy(true); setError('');
     try {
-      await addUnavailability(date, whole ? null : start, whole ? null : end, note);
+      if (edit) await rpc('blade_update_unavailability', { p_id: edit.id, p_date: date, p_start: whole ? null : start, p_end: whole ? null : end, p_note: note });
+      else await addUnavailability(date, whole ? null : start, whole ? null : end, note);
       onDone(`Indisponible le ${dayLong(date)}, ${whole ? 'toute la journée' : `de ${start} à ${end}`}.`);
     } catch (e) { setError((e as Error).message); setBusy(false); }
   };
   return <div className="blade-local-form">
+    {edit && <label className="blade-field"><span>Date</span><input type="date" value={date} onChange={e => setDate(e.target.value)}/></label>}
     <label className="blade-pa-check"><input type="checkbox" checked={whole} onChange={e => setWhole(e.target.checked)}/> Toute la journée</label>
     {!whole && <div className="blade-pa-pair">
       <label className="blade-field"><span>Début</span><input type="time" step={1800} value={start} onChange={e => setStart(e.target.value)}/></label>
@@ -252,21 +256,32 @@ function IndispoForm({ date, time, onClose, onDone }: { date: string; time: stri
     <label className="blade-field"><span>Note privée (facultative)</span><input value={note} onChange={e => setNote(e.target.value)} maxLength={200} autoComplete="off"/></label>
     <p className="blade-note">Tes clients ne pourront pas réserver sur cette plage. Les rendez-vous déjà pris restent prévus.</p>
     <Status error={error}/>
-    <div className="blade-inline"><BladeButton onClick={onClose}>Fermer</BladeButton><BladeButton variant="default" disabled={busy} onClick={save}>{busy ? 'Enregistrement…' : 'Me rendre indisponible'}</BladeButton></div>
+    <div className="blade-inline"><BladeButton onClick={onClose}>Fermer</BladeButton><BladeButton variant="default" disabled={busy} onClick={save}>{busy ? 'Enregistrement…' : edit ? 'Enregistrer' : 'Me rendre indisponible'}</BladeButton></div>
   </div>;
 }
 
-function BlockedPopup({ popup, onClose, onDone }: { popup: Extract<Popup, { kind: 'blocked' }>; onClose: () => void; onDone: (m: string) => void }) {
+function BlockedPopup({ popup, originals, onClose, onDone }: { originals: import('./data').Unavailability[]; popup: Extract<Popup, { kind: 'blocked' }>; onClose: () => void; onDone: (m: string) => void }) {
   const [busy, setBusy] = useState(false); const [error, setError] = useState('');
+  const [edit, setEdit] = useState<BlockDraft | null>(null);
+  const drafts = new Map<string, BlockDraft>();
+  for (const u of originals) {
+    const start = parisClock(new Date(u.starts_at)), end = parisClock(new Date(u.ends_at));
+    if (editableBlock(start, end) && (start.date === end.date || new Date(u.ends_at).getTime() % 60000 === 0)) drafts.set(u.id, { id: u.id, date: start.date, start: start.time, end: end.time, note: u.note ?? '' });
+  }
   const remove = async (b: DayBlock) => {
     setBusy(true); setError('');
     try { await removeUnavailability(b.id); onDone(`Indisponibilité retirée le ${dayLong(popup.date)} (${blockLabel(b).toLowerCase()}).`); }
     catch (e) { setError((e as Error).message); setBusy(false); }
   };
+  if (edit) return <Modal title="Modifier l’indisponibilité" onClose={onClose}>
+    <IndispoForm date={edit.date} time={edit.start} edit={edit} onClose={onClose} onDone={onDone}/>
+  </Modal>;
   return <Modal title={`Indisponible · ${dayLong(popup.date)}`} onClose={onClose}>
     {popup.blocks.map(b => <div key={b.id}>
       <p className="blade-lead">{blockLabel(b)}{b.note ? ` · ${b.note}` : ''}</p>
-      <div className="blade-inline"><BladeButton className="blade-pa-danger" disabled={busy} onClick={() => remove(b)}>Retirer cette indisponibilité</BladeButton></div>
+      <div className="blade-inline">
+        {drafts.has(b.id) && <BladeButton disabled={busy} onClick={() => setEdit(drafts.get(b.id)!)}>Modifier</BladeButton>}
+        <BladeButton className="blade-pa-danger" disabled={busy} onClick={() => remove(b)}>Retirer cette indisponibilité</BladeButton></div>
     </div>)}
     <p className="blade-note">Une fois retirée, tes disponibilités habituelles s’appliquent de nouveau sur cette plage.</p>
     <Status error={error}/>
@@ -274,29 +289,36 @@ function BlockedPopup({ popup, onClose, onDone }: { popup: Extract<Popup, { kind
   </Modal>;
 }
 
-function DispoForm({ date, time, hours, plan, onClose, onDone }: { date: string; time: string; hours: AgendaHours; plan: DayPlan; onClose: () => void; onDone: (m: string) => void }) {
+function DispoForm({ date, time, hours, plan, edit, onClose, onDone }: { edit?: { range: HoursRange; weekly: boolean }; date: string; time: string; hours: AgendaHours; plan: DayPlan; onClose: () => void; onDone: (m: string) => void }) {
   const fixed = fixedMode(useProData().modes);
-  const [draft, setRange] = useState<HoursRange>({ start_time: time, end_time: suggestedEnd(plan.ranges, time), mode: plan.ranges[plan.ranges.length - 1]?.mode ?? 'both' });
+  const [draft, setRange] = useState<HoursRange>(edit?.range ?? { start_time: time, end_time: suggestedEnd(plan.ranges, time), mode: plan.ranges[plan.ranges.length - 1]?.mode ?? 'both' });
   const range = fixed ? { ...draft, mode: fixed } : draft;
-  const [weekly, setWeekly] = useState(false);
+  const [repeat, setWeekly] = useState(false);
+  const weekly = edit?.weekly ?? repeat;
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const save = async () => {
-    const day = addRange(plan.ranges, range);
-    if (day.error) { setError(day.error); return; }
     setBusy(true); setError('');
     try {
+      const current = edit ? normalizeHours(await rpc('blade_agenda_hours', { p_from: date, p_to: date })) : hours;
+      const latest = dayPlan(current, date);
+      if (edit && plan.source === 'week' && !weekOf(current.rules)[weekdayOf(date)].some(r => sameRange(r, edit.range))) {
+        throw new Error('Cette disponibilité n’existe plus dans ta semaine type. Recharge ton agenda.');
+      }
+      if (edit && !weekly && latest.source !== plan.source) throw new Error('Les horaires de ce jour ont changé. Recharge ton agenda.');
+      const day = edit ? replaceRange(latest.ranges, edit.range, range) : addRange(plan.ranges, range);
+      if (day.error && (!weekly || !edit)) throw new Error(day.error);
       if (weekly) {
-        const week = weekOf(hours.rules); const wd = weekdayOf(date);
-        const next = addRange(week[wd], range);
+        const week = weekOf(current.rules); const wd = weekdayOf(date);
+        const next = edit ? replaceRange(week[wd], edit.range, range) : addRange(week[wd], range);
         if (next.error) throw new Error(`Semaine type : ${next.error}`);
         await rpc('blade_agenda_save_week', { p_rules: rulesFromWeek({ ...week, [wd]: next.ranges }) });
         // Ce jour-là a des horaires spéciaux ou est fermé : on y ajoute aussi la plage, pour qu'elle apparaisse.
-        if (plan.source !== 'week') await rpc('blade_agenda_set_day', { p_date: date, p_ranges: day.ranges });
+        if (!edit && plan.source !== 'week') await rpc('blade_agenda_set_day', { p_date: date, p_ranges: day.ranges });
       } else {
         await rpc('blade_agenda_set_day', { p_date: date, p_ranges: day.ranges });
       }
-      onDone(`Disponibilité ajoutée ${weekly ? weekdayPlural(date) : `le ${dayLong(date)}`}, de ${range.start_time} à ${range.end_time}.`);
+      onDone(`Disponibilité ${edit ? 'modifiée' : 'ajoutée'} ${weekly ? weekdayPlural(date) : `le ${dayLong(date)}`}, de ${range.start_time} à ${range.end_time}.`);
     } catch (e) { setError((e as Error).message); setBusy(false); }
   };
   return <div className="blade-local-form">
@@ -305,30 +327,44 @@ function DispoForm({ date, time, hours, plan, onClose, onDone }: { date: string;
       <label className="blade-field"><span>Fin</span><input type="time" step={1800} value={range.end_time} onChange={e => setRange(r => ({ ...r, end_time: e.target.value }))}/></label>
     </div>
     {!fixed && <ModeSelect value={range.mode} onChange={mode => setRange(r => ({ ...r, mode }))}/>}
-    <label className="blade-pa-check"><input type="checkbox" checked={weekly} onChange={e => setWeekly(e.target.checked)}/> Répéter {weekdayPlural(date)}</label>
+    {!edit && <label className="blade-pa-check"><input type="checkbox" checked={weekly} onChange={e => setWeekly(e.target.checked)}/> Répéter {weekdayPlural(date)}</label>}
     <Status error={error}/>
-    <div className="blade-inline"><BladeButton onClick={onClose}>Fermer</BladeButton><BladeButton variant="default" disabled={busy} onClick={save}>{busy ? 'Enregistrement…' : 'Ajouter la disponibilité'}</BladeButton></div>
+    <div className="blade-inline"><BladeButton onClick={onClose}>Fermer</BladeButton><BladeButton variant="default" disabled={busy} onClick={save}>{busy ? 'Enregistrement…' : edit ? 'Enregistrer' : 'Ajouter la disponibilité'}</BladeButton></div>
   </div>;
 }
 
 const NEW_CLIENT = '__new__';
-function BookingForm({ date, time, bundle, initial, onClose, onDone }: {
-  date: string; time: string; bundle: ProviderBundle; onClose: () => void; onDone: (m: string) => void;
+function BookingForm({ date: initialDate, time, bundle, initial, edit, onClose, onDone }: {
+  date: string; time: string; bundle: ProviderBundle; onClose: () => void; onDone: (m: string, date?: string) => void;
+  edit?: AgendaBooking;
   initial?: { name?: string; email?: string; home?: boolean; clientId?: string };
 }) {
-  const services = bundle.services.filter(s => s.is_active);
+  const [date, setDate] = useState(initialDate);
+  const services = bundle.services.filter(s => s.is_active || s.id === edit?.service_id);
+  const current = services.find(s => s.id === edit?.service_id);
+  const [duration, setDuration] = useState(String(edit?.blade_duration_minutes ?? (current?.duration_minutes || 30)));
+  const [price, setPrice] = useState(String(edit?.total_price ?? 0));
   const clients = useMemo(() => [...bundle.clients].filter(c => !c.is_blacklisted).sort((a, b) => a.name.localeCompare(b.name, 'fr')), [bundle.clients]);
-  const [serviceId, setServiceId] = useState(services[0]?.id ?? '');
+  const [serviceId, setServiceId] = useState(edit?.service_id ?? services[0]?.id ?? '');
   const [at, setAt] = useState(time);
   const client = clients.find(c => c.id === initial?.clientId);
   const [clientId, setClientId] = useState(client?.id ?? NEW_CLIENT);
-  const [name, setName] = useState(initial?.name ?? client?.name ?? '');
-  const [phone, setPhone] = useState(client?.phone ?? '');
-  const [email, setEmail] = useState(initial?.email ?? client?.email ?? '');
-  const fixed = fixedMode(useProData().modes);
+  const [name, setName] = useState(edit?.client_name ?? initial?.name ?? client?.name ?? '');
+  const [phone, setPhone] = useState(edit?.client_phone ?? client?.phone ?? '');
+  const [email, setEmail] = useState(edit?.client_email ?? initial?.email ?? client?.email ?? '');
+  const { modes } = useProData();
+  const fixed = edit ? null : fixedMode(modes);
   const [homeChoice, setHome] = useState(initial?.home ?? false);
   const home = fixed ? fixed === 'deplacement' : homeChoice;
-  const [address, setAddress] = useState(client?.address ?? '');
+  const [address, setAddress] = useState(edit ? (initial?.home ? edit.client_address ?? '' : '') : client?.address ?? '');
+  function selectService(id: string) {
+    setServiceId(id);
+    const service = services.find(s => s.id === id);
+    if (edit && service) {
+      setDuration(String(serviceDuration(service, home ? 'deplacement' : 'domicile')));
+      setPrice(String(service.price));
+    }
+  }
   const [busy, setBusy] = useState(false); const [error, setError] = useState('');
   function selectClient(id: string) {
     setClientId(id);
@@ -337,6 +373,24 @@ function BookingForm({ date, time, bundle, initial, onClose, onDone }: {
   }
   if (!services.length) return <EmptyState compact icon="scissors" title="Aucune prestation active" description="Ajoute d’abord une prestation dans Prestations."/>;
   const save = async () => {
+    if (edit) {
+      if (!date || !at || (at !== time && toMin(at) % 30)) return setError('Choisis une date et une heure à la demi-heure');
+      if (!Number.isInteger(Number(duration)) || +duration < 5 || +duration > 600) return setError('Indique une durée de 5 à 600 minutes');
+      if (!price || +price < 0 || +price > 10000) return setError('Indique un prix de 0 à 10 000 €');
+      if (home && address !== edit.client_address && address.trim().length < 5) return setError('Indique l’adresse du rendez-vous à domicile');
+      setBusy(true); setError('');
+      try {
+        const change = await rpc<{ change_id: string | null; notify: boolean }>('blade_pro_update_booking', {
+          p_booking: edit.id, p_service: serviceId, p_date: date, p_time: at === time ? edit.appointment_time : at,
+          p_duration: Number(duration), p_price: Number(price), p_name: name, p_phone: phone,
+          p_address: home ? address : initial?.home ? null : edit.client_address,
+        });
+        if (!change.change_id) return onDone('Aucune modification.');
+        const sent = change.notify && await notifyBlade({ event: 'booking_updated', change_id: change.change_id }).catch(() => false);
+        onDone(sent ? 'Rendez-vous modifié. E-mail envoyé au client.' : 'Rendez-vous modifié. Aucun e-mail envoyé au client.', date !== initialDate ? date : undefined);
+      } catch (e) { setError((e as Error).message); setBusy(false); }
+      return;
+    }
     if (name.trim().length < 2) { setError('Indique le nom du client'); return; }
     if (phone.trim().length < 6) { setError('Indique le téléphone du client'); return; }
     if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email.trim())) { setError('Indique un email valide : le client y reçoit la confirmation'); return; }
@@ -350,25 +404,33 @@ function BookingForm({ date, time, bundle, initial, onClose, onDone }: {
     } catch (e) { setError((e as Error).message); setBusy(false); }
   };
   return <div className="blade-local-form">
-    <label className="blade-field"><span>Prestation</span><select value={serviceId} onChange={e => setServiceId(e.target.value)}>{services.map(s => <option key={s.id} value={s.id}>{s.name} · {serviceDuration(s, home ? 'deplacement' : 'domicile')} min · {fmtPrice(s.price)}</option>)}</select></label>
+    <label className="blade-field"><span>Prestation</span><select value={serviceId} onChange={e => selectService(e.target.value)}>{services.map(s => <option key={s.id} value={s.id}>{s.name} · {serviceDuration(s, home ? 'deplacement' : 'domicile')} min · {fmtPrice(s.price)}</option>)}</select></label>
+    {edit && <>
+      <div className="blade-pa-pair">
+        <label className="blade-field"><span>Durée (min)</span><input type="number" min={5} max={600} value={duration} onChange={e => setDuration(e.target.value)}/></label>
+        <label className="blade-field"><span>Prix total (€)</span><input type="number" min={0} max={10000} step="0.01" value={price} onChange={e => setPrice(e.target.value)}/></label>
+      </div>
+      <label className="blade-field"><span>Date</span><input type="date" value={date} onChange={e => setDate(e.target.value)}/></label>
+    </>}
     <label className="blade-field"><span>Heure</span><input type="time" step={1800} value={at} onChange={e => setAt(e.target.value)}/></label>
-    <label className="blade-field"><span>Client</span><select value={clientId} onChange={e => selectClient(e.target.value)}><option value={NEW_CLIENT}>Nouveau client</option>{clients.map(c => <option key={c.id} value={c.id}>{c.name}</option>)}</select></label>
+    {!edit && <label className="blade-field"><span>Client</span><select value={clientId} onChange={e => selectClient(e.target.value)}><option value={NEW_CLIENT}>Nouveau client</option>{clients.map(c => <option key={c.id} value={c.id}>{c.name}</option>)}</select></label>}
     <div className="blade-pa-pair">
       <label className="blade-field"><span>Nom</span><input value={name} onChange={e => setName(e.target.value)} autoComplete="off" maxLength={80}/></label>
       <label className="blade-field"><span>Téléphone</span><input type="tel" value={phone} onChange={e => setPhone(e.target.value)} autoComplete="off" maxLength={30}/></label>
     </div>
-    <label className="blade-field"><span>Email (le client y reçoit la confirmation)</span><input type="email" value={email} onChange={e => setEmail(e.target.value)} autoComplete="off" maxLength={254}/></label>
+    {edit ? <p className="blade-note">E-mail du client · {email}</p> : <label className="blade-field"><span>Email (le client y reçoit la confirmation)</span><input type="email" value={email} onChange={e => setEmail(e.target.value)} autoComplete="off" maxLength={254}/></label>}
     {!fixed && <label className="blade-field"><span>Lieu</span><select value={home ? 'home' : 'here'} onChange={e => setHome(e.target.value === 'home')}><option value="here">Sur place</option><option value="home">À domicile</option></select></label>}
     {home && <label className="blade-field"><span>Adresse du client</span><input value={address} onChange={e => setAddress(e.target.value)} maxLength={300}/></label>}
-    <p className="blade-note">Le rendez-vous est confirmé tout de suite, au prix de la prestation{home ? ', sans frais de déplacement' : ''}.</p>
+    {edit ? <p className="blade-note">Le client sera prévenu par e-mail si tes e-mails automatiques sont activés.</p> : <p className="blade-note">Le rendez-vous est confirmé tout de suite, au prix de la prestation{home ? ', sans frais de déplacement' : ''}.</p>}
     <Status error={error}/>
-    <div className="blade-inline"><BladeButton onClick={onClose}>Fermer</BladeButton><BladeButton variant="default" disabled={busy} onClick={save}>{busy ? 'Création…' : 'Créer le rendez-vous'}</BladeButton></div>
+    <div className="blade-inline"><BladeButton onClick={onClose}>Fermer</BladeButton><BladeButton variant="default" disabled={busy} onClick={save}>{busy ? 'Enregistrement…' : edit ? 'Enregistrer' : 'Créer le rendez-vous'}</BladeButton></div>
   </div>;
 }
 
 function OpenPopup({ popup, hours, plan, onClose, onDone, onAdd }: { popup: Extract<Popup, { kind: 'open' }>; hours: AgendaHours; plan: DayPlan; onClose: () => void; onDone: (m: string) => void; onAdd: (tab: AddTab) => void }) {
   const fixed = fixedMode(useProData().modes);
   const { date, time, range } = popup;
+  const [editing, setEditing] = useState(false);
   const recurring = plan.source === 'week';
   const [scope, setScope] = useState<'day' | 'week'>('day');
   const [busy, setBusy] = useState(false); const [error, setError] = useState('');
@@ -387,21 +449,31 @@ function OpenPopup({ popup, hours, plan, onClose, onDone, onAdd }: { popup: Extr
   };
   return <Modal title={`Disponibilité · ${dayLong(date)}`} onClose={onClose}>
     <p className="blade-lead">{range.start_time} – {range.end_time} · {rangeModeLabel(range.mode, fixed)}{recurring ? ` · se répète ${weekdayPlural(date)}` : ' · ce jour seulement'}</p>
-    <div className="blade-inline"><BladeButton variant="default" onClick={() => onAdd('indispo')}>Me rendre indisponible à {time}</BladeButton><BladeButton onClick={() => onAdd('rdv')}>Ajouter un rendez-vous à {time}</BladeButton></div>
+    {!editing && <div className="blade-inline"><BladeButton variant="default" onClick={() => onAdd('indispo')}>Me rendre indisponible à {time}</BladeButton><BladeButton onClick={() => onAdd('rdv')}>Ajouter un rendez-vous à {time}</BladeButton></div>}
     <fieldset className="blade-pa-scope">
-      <legend>Retirer cette disponibilité</legend>
+      <legend>{editing ? 'Modifier cette disponibilité' : 'Modifier ou retirer cette disponibilité'}</legend>
       {recurring && <>
         <label><input type="radio" name="scope" checked={scope === 'day'} onChange={() => setScope('day')}/> Le {dayLong(date)} seulement</label>
         <label><input type="radio" name="scope" checked={scope === 'week'} onChange={() => setScope('week')}/> {weekdayPlural(date).replace(/^t/, 'T')}</label>
       </>}
       <p className="blade-note">Les rendez-vous déjà pris sur cette plage restent prévus.</p>
     </fieldset>
-    <Status error={error}/>
-    <div className="blade-inline"><BladeButton onClick={onClose}>Fermer</BladeButton><BladeButton className="blade-pa-danger" disabled={busy} onClick={remove}>{busy ? 'Retrait…' : 'Retirer'}</BladeButton></div>
+    {editing ? <DispoForm date={date} time={time} plan={plan} hours={hours} edit={{ range, weekly: recurring && scope === 'week' }} onClose={onClose} onDone={onDone}/> : <>
+      <Status error={error}/>
+      <div className="blade-inline">
+        <BladeButton onClick={onClose}>Fermer</BladeButton>
+        <BladeButton disabled={busy} onClick={() => setEditing(true)}>Modifier</BladeButton>
+        <BladeButton className="blade-pa-danger" disabled={busy} onClick={remove}>{busy ? 'Retrait…' : 'Retirer'}</BladeButton>
+      </div>
+    </>}
   </Modal>;
 }
 
-function BookingPopup({ booking: b, onClose, onDone }: { booking: AgendaBooking; onClose: () => void; onDone: (m: string) => void }) {
+function BookingPopup({ booking: b, bundle, onClose, onDone }: { booking: AgendaBooking; bundle: ProviderBundle; onClose: () => void; onDone: (m: string, date?: string) => void }) {
+  const [editing, setEditing] = useState(false);
+  const salon = useAsync(async () => b.client_address
+    ? rpc<string | null>('blade_my_salon_address', { p_provider: bundle.provider_id }) : null, [bundle.provider_id, b.client_address]);
+  const home = bookingAtHome(b.client_address, salon.data);
   const [confirming, setConfirming] = useState(false);
   const [busy, setBusy] = useState(false); const [error, setError] = useState('');
   const [reviewNote, setReviewNote] = useState('');
@@ -418,22 +490,27 @@ function BookingPopup({ booking: b, onClose, onDone }: { booking: AgendaBooking;
     try { const sent = await cancelProviderBooking(b.id); onDone(`Rendez-vous de ${b.client_name} annulé.${sent ? ' Le client a été prévenu par email.' : ''}`); }
     catch (e) { setError((e as Error).message); setBusy(false); }
   };
-  const duration = b.blade_duration_minutes ?? b.services?.duration_minutes;
+  const duration = b.blade_duration_minutes ?? bundle.services.find(s => s.id === b.service_id)?.duration_minutes;
+  if (editing) return <Modal title="Modifier le rendez-vous" onClose={onClose}>
+    <BookingForm date={b.appointment_date} time={hm(b.appointment_time)} bundle={bundle} edit={b} initial={{ home }} onClose={onClose} onDone={onDone}/>
+  </Modal>;
   return <Modal title={`Rendez-vous · ${dayLong(b.appointment_date)} · ${hm(b.appointment_time)}`} onClose={onClose}>
     <dl className="blade-pa-details">
       <dt>Statut</dt><dd>{statusLabel[b.status] ?? b.status}{b.status === 'pending' && !b.deposit_paid ? ' (acompte attendu)' : ''}</dd>
       <dt>Client</dt><dd>{b.client_name}</dd>
       <dt>Prestation</dt><dd>{b.services?.name ?? '—'}{duration ? ` · ${duration} min` : ''} · {fmtPrice(b.total_price)}</dd>
-      <dt>Lieu</dt><dd>{b.client_address ? `À domicile · ${b.client_address}` : 'Sur place'}</dd>
+      <dt>Lieu</dt><dd>{salon.loading || salon.error ? b.client_address : home ? `À domicile · ${b.client_address}` : 'Sur place'}</dd>
       <dt>Téléphone</dt><dd><a href={`tel:${b.client_phone.replace(/[^\d+]/g, '')}`}>{b.client_phone}</a></dd>
       <dt>Email</dt><dd>{b.client_email}</dd>
       {b.notes && <><dt>Notes</dt><dd className="blade-pa-notes">{b.notes}</dd></>}
     </dl>
-    <Status error={error}/>
+    <Status error={error || salon.error}/>
     {reviewNote && <p className="blade-note" role="status">{reviewNote}</p>}
     {canAskReview && !confirming && <div className="blade-inline"><BladeButton disabled={busy} onClick={() => { void askReview(); }}>{busy ? 'Envoi…' : 'Demander un avis'}</BladeButton></div>}
     {confirming
       ? <div className="blade-inline"><span>Annuler ce rendez-vous ? Le client sera prévenu si tes emails automatiques sont activés.</span><BladeButton onClick={() => setConfirming(false)} disabled={busy}>Garder</BladeButton><BladeButton className="blade-pa-danger" disabled={busy} onClick={cancel}>{busy ? 'Annulation…' : 'Confirmer l’annulation'}</BladeButton></div>
-      : <div className="blade-inline"><BladeButton onClick={onClose}>Fermer</BladeButton><BladeButton className="blade-pa-danger" onClick={() => setConfirming(true)}>Annuler le rendez-vous</BladeButton></div>}
+      : <div className="blade-inline"><BladeButton onClick={onClose}>Fermer</BladeButton>
+        {['pending', 'confirmed'].includes(b.status) && <BladeButton disabled={busy || salon.loading || !!salon.error} onClick={() => setEditing(true)}>Modifier</BladeButton>}
+        <BladeButton className="blade-pa-danger" onClick={() => setConfirming(true)}>Annuler le rendez-vous</BladeButton></div>}
   </Modal>;
 }

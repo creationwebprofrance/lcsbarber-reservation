@@ -1,5 +1,7 @@
 # Architecture rules
 
+- L’édition de l’agenda réutilise les RPC horaires et ajoute deux RPC propriétaire et un envoi unique via blade-notify (voir `supabase/staged/agenda-modifier/`, migration non appliquée).
+
 - Select BLADE at the root entry using an exact /blade path boundary and dynamic imports; never import the account/legal App (src/App.tsx), its providers or stylesheet on that branch.
 - BLADE accesses shared LCSBARBER data through src/blade/data.ts; provider business reads and explicit saves use owner-validated RPCs, while vehicles retain existing owner-scoped tables, to avoid client-side authorization assumptions.
 - BLADE slot requests are live through the create-slot-request server function; drafts must still stage new server source outside auto-deployed functions to preserve draft isolation.
