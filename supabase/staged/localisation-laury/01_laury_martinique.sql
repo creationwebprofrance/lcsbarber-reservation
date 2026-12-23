@@ -1,5 +1,5 @@
 -- Laury locks (demande du propriétaire, 2026-12-23) : Saint-Joseph est en Martinique (97212), pas dans la Manche.
--- NON APPLIQUÉE. Une seule fiche touchée ; toute valeur inattendue annule la transaction.
+-- APPLIQUÉE le 2026-12-23. Une seule fiche touchée ; toute valeur inattendue annule la transaction.
 BEGIN;
 SET LOCAL lock_timeout = '5s';
 DO $$

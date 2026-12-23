@@ -1,5 +1,5 @@
 -- Niveau d'expérience du prestataire (débutant, intermédiaire, confirmé), public comme le métier.
--- NON APPLIQUÉE, NON TESTÉE en base (jeton Supabase refusé le 2026-12-23). Test prêt : test_corps.sql.
+-- APPLIQUÉE le 2026-12-23 (testée avant dans une transaction annulée, retour arrière compris : test_corps.sql).
 -- Additive : une colonne facultative et trois fonctions. Aucune fonction existante n'est modifiée.
 --   blade_provider_levels()  lecture publique des comptes actifs visibles ; tous pour le superadmin
 --   blade_my_level()         son propre niveau (connecté)
