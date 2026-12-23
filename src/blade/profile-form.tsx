@@ -8,6 +8,7 @@ import { TRADES, TRADE_KEYS, cleanTrades, type Trade } from './trades-model';
 import { allowedModes, type BookingModes } from '../../supabase/functions/_shared/blade-booking-rules';
 import { receives, travels } from './model';
 import { pageOf, useEditablePage, useAsync } from './customization-data';
+import { CityField } from './city-field';
 import { useProData, BladeButton, Section, Icon, ArrowRight } from './common';
 
 export type Prefs = { place?: string; channel?: string; hair?: string; travel_conditions?: string; notes?: string; notif_booking?: boolean; notif_payment?: boolean; notif_reminders?: boolean; consent_reminders?: boolean };
@@ -169,8 +170,8 @@ export function ProProfileForm() {
             <input type="radio" name="booking_modes" value={value} checked={booking_modes === value} onChange={() => setChoice(value)} />{label}
           </label>)}
         </fieldset>}
-        {provider && receives(modes) && <Text label="Adresse du salon (sur place)" full value={biz.salon_address} max={200} onChange={v => b({ salon_address: v })} />}
-        {provider && <Text label={receives(modes) ? 'Ville' : 'Ville (zone de déplacement)'} full value={biz.city} max={80} onChange={v => b({ city: v })} />}
+        {provider && <CityField label={receives(modes) ? 'Commune' : 'Commune de départ'} value={biz.city} onChange={v => b({ city: v })} />}
+        {provider && receives(modes) && <Text label="Adresse où tu reçois (numéro et rue)" full value={biz.salon_address} max={200} onChange={v => b({ salon_address: v })} hint="Exemple : 12 rue des Écoles, bâtiment B. Tu choisis de l’afficher ou non dans Personnalisation." />}
         {travels(modes) && <Text label="Conditions de déplacement" kind="textarea" full value={draft.prefs.travel_conditions ?? ''} onChange={v => setPref({ travel_conditions: v })} />}
       </div></Section>
     </div>

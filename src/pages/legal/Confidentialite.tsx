@@ -73,6 +73,10 @@ export default function Confidentialite() {
             OpenStreetMap : fonds de carte et recherche d'adresse. Ces services voient votre adresse
             IP quand une carte s'affiche.
           </li>
+          <li>
+            geo.api.gouv.fr (service public français) : reçoit un code postal pour retrouver la commune
+            d'un professionnel, ainsi que votre adresse IP.
+          </li>
           <li>Google : connexion avec Google et polices de caractères (votre adresse IP).</li>
           <li>
             Google Wallet : seulement si vous ajoutez votre carte de fidélité à Google Wallet. Google

@@ -7,6 +7,7 @@ import type { PublicProvider } from './discovery-model';
 import type { PublicPage } from './customization-data';
 import { allowedModes, addDaysIso, parisClock, requestDays, type BusyCalendar, type BusyInterval } from '../../supabase/functions/_shared/blade-booking-rules';
 import type { ProviderAccount } from './provider-admin-model';
+import { communesOf, matchCommune, parseCity } from './location-model';
 import type { MissingProfile } from '../../supabase/functions/_shared/blade-profile-reminder';
 import { supabase } from '@/integrations/supabase/client';
 
@@ -138,7 +139,11 @@ export function geocodeProviderCity(city:string):Promise<CityPoint|null> {
   const hit = cityCache.get(key);
   if (hit && Date.now() - hit.at < CITY_TTL) return hit.p;
   const forget = () => { if (cityCache.get(key)?.p === p) cityCache.delete(key); };
-  const p: Promise<CityPoint | null> = supabase.functions.invoke('geocode-city', { body: { city } }).then(({ data, error }) => {
+  // Avec un code postal, la commune officielle suffit et lève les homonymes ; sinon, recherche par nom.
+  const { name, cp } = parseCity(city);
+  const official = cp ? communesOf(cp).then(list => matchCommune(list, name), () => null) : Promise.resolve(null);
+  const p: Promise<CityPoint | null> = official.then(c => c ? { lat: c.lat, lng: c.lng } : byName());
+  const byName = () => supabase.functions.invoke('geocode-city', { body: { city } }).then(({ data, error }) => {
     // Ville introuvable (404) : gardée comme les autres. Limite (429), erreur serveur ou réseau : jamais gardées.
     if (error && (error as { context?: { status?: number } }).context?.status === 404) return null;
     if (error || !validPoint(data?.lat, data?.lng)) { forget(); return null; }

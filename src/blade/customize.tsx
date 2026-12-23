@@ -3,6 +3,7 @@ import { useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { useProData, BladeButton, EmptyState, Section, Tabs, Plus, ArrowRight } from './common';
 import { Field, ProviderPage, Status } from './provider';
+import { CityField } from './city-field';
 import { useMyPlan } from './plan';
 import { FONTS, FONT_KEYS, LAYOUTS, LAYOUT_KEYS, PALETTE, isVideoPath, layoutAllowed, layoutOf, moveItem, parseOptions, sectionsOfWidgets, shortId, widgetsOf, type FontKey } from './customization-model';
 import { pageOf, uploadMedia, useMediaUrls, useEditablePage, type PageSettings } from './customization-data';
@@ -145,7 +146,7 @@ function CustomizeBody({ providerId }: { providerId: string }) {
       <Section title="Présentation">
         <div className="blade-fields">
           <div className="blade-field-full"><Field label="Présentation (bio)" type="textarea" value={draft.bio ?? ''} onChange={v => set({ bio: v })}/></div>
-          <Field label="Ville" value={draft.city ?? ''} onChange={v => set({ city: v })}/>
+          <CityField value={draft.city ?? ''} onChange={v => set({ city: v })}/>
           {showSalon && <Field label="Adresse du salon (sur place)" value={draft.salon_address ?? ''} onChange={v => set({ salon_address: v })}/>}
           {showSalon && state.data?.page && 'salon_address_visible' in state.data.page && <div className="blade-field-full">
             <label className="blade-checkbox"><input type="checkbox" checked={draft.salon_address_visible} onChange={e => set({ salon_address_visible: e.target.checked })}/>Afficher mon adresse sur mon profil</label>
