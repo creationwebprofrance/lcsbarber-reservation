@@ -1,4 +1,4 @@
--- En attente d’application. À installer avant blade-notify et le front.
+-- APPLIQUÉE le 2026-12-23. À installer avant blade-notify et le front.
 BEGIN;
 SET LOCAL lock_timeout = '5s';
 
