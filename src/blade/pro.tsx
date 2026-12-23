@@ -7,6 +7,7 @@ import type { Mode } from '../../supabase/functions/_shared/blade-booking-rules'
 import { useProData, PageHeading, Section, MetricCard, EmptyState, BladeButton, Icon, PeriodFilter, ResponsiveList, Tabs, LocalMap, LocalField, LocalForm, KeyValues, DisabledAction, SearchField, Modal, StatePreview, ArrowRight, Plus, Check } from './common';
 import { profileRemindersStopped, useServices, usePricingRules, fmtPrice, defaultPricing, type Service, type PricingRules } from './data';
 import { ProviderPage } from './provider';
+import { ShareProfile } from './pro-home';
 import { searchPlaces, routeBetween } from './trip-sim';
 import type { LngLat } from './trip-model';
 import { supabase } from '@/integrations/supabase/client';
@@ -46,8 +47,13 @@ function ProfileReminderSettings() {
   </Section>;
 }
 
+function ShareMyProfile() {
+  const { provider } = useProData();
+  return provider?.status === 'active' ? <ShareProfile provider={provider.id} name={provider.display_name}/> : null;
+}
+
 export function ProProfile() {
-  return <><PageHeading pro title="Profil et réglages" description="Ton identité professionnelle"/><ProfileReminderSettings/><ProProfileForm/></>;
+  return <><PageHeading pro title="Profil et réglages" description="Ton identité professionnelle"/><ShareMyProfile/><ProfileReminderSettings/><ProProfileForm/></>;
 }
 
 type CatalogPhoto = { id: string; url: string; name: string; title: string; serviceId: string; description: string; visibility: string; cover: boolean };

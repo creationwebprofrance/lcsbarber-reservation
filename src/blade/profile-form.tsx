@@ -1,5 +1,5 @@
 // Profils enregistrés pour de vrai : coordonnées personnelles, préférences et, côté pro, l'identité publique.
-import { useEffect, useId, useState, type FormEvent, type ReactNode } from 'react';
+import { useEffect, useId, useRef, useState, type FormEvent, type ReactNode } from 'react';
 import { Link } from 'react-router-dom';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { supabase } from '@/integrations/supabase/client';
@@ -141,6 +141,10 @@ export function ProProfileForm() {
     void myLevel().then(r => { if (alive && r) { setSavedLevel(r.level); setLevelDraft(r.level); } }).catch(() => undefined);
     return () => { alive = false; };
   }, [provider?.id]);
+  // Arrivée depuis l'annonce « Indique ton niveau » (#niveau).
+  const levelRef = useRef<HTMLDivElement>(null);
+  const levelReady = savedLevel !== undefined && !loading && !page.loading;
+  useEffect(() => { if (levelReady && window.location.hash === '#niveau') levelRef.current?.scrollIntoView({ block: 'center' }); }, [levelReady]);
   const toggleTrade = (t: Trade) => setTrades(l => l.includes(t) ? l.filter(x => x !== t) : TRADE_KEYS.filter(k => k === t || l.includes(k)));
   useEffect(() => { if (current) setBiz(b => ({ ...b, bio: current.bio ?? '', city: current.city ?? '', salon_address: current.salon_address ?? '' })); }, [page.data]);
   const { busy, message, error, submit } = useSubmit(async () => {
@@ -173,7 +177,7 @@ export function ProProfileForm() {
     {provider && <Section title="Ton métier"><fieldset className="blade-trades" aria-label="Ton métier">
       {TRADE_KEYS.map(t => <label key={t} className="blade-checkbox"><input type="checkbox" checked={trades.includes(t)} onChange={() => toggleTrade(t)} />{TRADES[t]}</label>)}
     </fieldset><p className="blade-note">Un ou plusieurs. Les clients te trouvent dans l’onglet correspondant de la recherche (Barbers, Coiffeuses, Lockticien(ne)s).</p></Section>}
-    {provider && savedLevel !== undefined && <Section title="Ton niveau"><LevelChoice value={level} onChange={setLevelDraft}/><p className="blade-note">Affiché à tes clients dans la recherche et sur ton profil. BLADE peut le corriger.</p></Section>}
+    {provider && savedLevel !== undefined && <div ref={levelRef}><Section title="Ton niveau"><LevelChoice value={level} onChange={setLevelDraft}/><p className="blade-note">Affiché à tes clients dans la recherche et sur ton profil. BLADE peut le corriger.</p></Section></div>}
     {provider && <Section title="Prestations, durées et catégories"><p className="blade-note">Change le temps d’une coupe, son prix, et range tes prestations par catégorie.</p><BladeButton asChild><Link to="/blade/pro/prestations"><Icon name="scissors"/>Gérer mes prestations</Link></BladeButton></Section>}
     <Section title="Photos et logo"><p className="blade-note">Ton logo, ta photo de couverture et ta galerie se gèrent dans la personnalisation de ton profil.</p><BladeButton asChild><Link to="/blade/pro/personnalisation"><Icon name="palette" />Gérer mes photos</Link></BladeButton></Section>
     <div className="blade-two-columns">

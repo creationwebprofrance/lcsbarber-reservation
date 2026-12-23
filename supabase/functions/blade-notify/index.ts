@@ -8,7 +8,7 @@ import { sendReservedMedia, BLADE_SITE, detailRows, esc, frDate, layout, loyalty
 import { appointmentEnded, requestReview, type ReviewBooking } from '../_shared/blade-reviews.ts';
 import { allowRequest } from '../_shared/rate-limit.ts';
 import { LCS_PROVIDER_USER } from '../_shared/slot-requests.ts';
-import { missingProfileSteps } from '../_shared/blade-profile-reminder.ts';
+import { missingProfileSteps, newFeatureSteps, type ProfileStep } from '../_shared/blade-profile-reminder.ts';
 
 const Body = z.discriminatedUnion('event', [
   z.object({ event: z.literal('slot_request_refused'), request_id: z.uuid() }),
@@ -64,6 +64,18 @@ Deno.serve(async req => {
     }
     if (input.event === 'profile_incomplete_reminder') {
       if (!(await isSuperadmin())) return res({ error: 'Accès refusé' }, 403);
+      // Nouveautés : signalées seulement si la lecture a réussi et que rien n'est encore rempli.
+      // Lues avant la réservation : un échec ici ne laisse jamais une relance en attente.
+      const today = new Date().toISOString().slice(0, 10);
+      const [week, dates, lvl] = await Promise.all([
+        db.from('blade_provider_hours').select('id').eq('provider_id', input.provider_id).limit(1),
+        db.from('blade_provider_date_overrides').select('id').eq('provider_id', input.provider_id).eq('is_available', true).gte('date', today).limit(1),
+        db.from('blade_providers').select('level').eq('id', input.provider_id).maybeSingle(),
+      ]);
+      const news = newFeatureSteps({
+        agenda: !week.error && !dates.error && !week.data?.length && !dates.data?.length,
+        level: !lvl.error && !!lvl.data && !lvl.data.level,
+      });
       const { data: reservation, error } = await db.rpc('blade_reserve_profile_reminder', {
         p_provider: input.provider_id, p_sender: user.id,
       });
@@ -75,12 +87,14 @@ Deno.serve(async req => {
       const steps = missingProfileSteps(reservation.missing);
       const name = ((await providerOf({ id: input.provider_id }))?.display_name ?? '').trim().slice(0, 60);
       const title = steps.length > 1 ? `Ton profil BLADE : ${steps.length} points à compléter` : 'Ton profil BLADE : un point à compléter';
-      const items = steps.map((st, i) => `<p style="margin:0 0 12px">${i + 1}. <b>${esc(st.title)}</b><br>${esc(st.why)}<br>${esc(st.action)} : <a href="${BLADE_SITE}${st.path}">${BLADE_SITE.replace('https://', '')}${st.path}</a></p>`).join('');
+      const list = (l: ProfileStep[]) => l.map((st, i) => `<p style="margin:0 0 12px">${i + 1}. <b>${esc(st.title)}</b><br>${esc(st.why)}<br>${esc(st.action)} : <a href="${BLADE_SITE}${st.path}">${BLADE_SITE.replace('https://', '')}${st.path}</a></p>`).join('');
+      const items = list(steps);
       const html = `<!doctype html><html><body style="font-family:Arial,Helvetica,sans-serif;font-size:15px;line-height:1.55;color:#222">
 <p>Bonjour${name ? ' ' + esc(name) : ''},</p>
 <p>Ton profil BLADE est en ligne, mais il n’est pas encore complet : les clients voient la mention « Profil incomplet » sur ta fiche. Voici ${steps.length > 1 ? `les ${steps.length} points` : 'le point'} qu’il te reste à faire :</p>
 ${items}
 <p>Une fois ${steps.length > 1 ? 'ces points faits' : 'ce point fait'}, la mention disparaît toute seule.</p>
+${news.length ? `<p>Nouveau sur BLADE, tu peux maintenant :</p>\n${list(news)}` : ''}
 <p>À bientôt,<br>L’équipe BLADE</p>
 <p style="font-size:12px;color:#777">Tu reçois ce message parce que tu as un compte professionnel BLADE. <a href="${BLADE_SITE}/pro/profil" style="color:#777">Ne plus recevoir ces rappels</a></p>
 </body></html>`;

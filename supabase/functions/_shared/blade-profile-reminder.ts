@@ -30,3 +30,11 @@ export function missingProfileSteps(m: MissingProfile): ProfileStep[] {
   }
   return steps;
 }
+
+/** Nouveautés à signaler dans la relance : agenda pas encore ouvert, niveau pas encore choisi. */
+export function newFeatureSteps(todo: { agenda: boolean; level: boolean }): ProfileStep[] {
+  const steps: ProfileStep[] = [];
+  if (todo.agenda) steps.push({ title: 'Ouvre ton agenda', why: 'Indique tes jours et tes heures : les clients verront tes créneaux libres.', path: '/pro/agenda', action: 'Ouvrir mon agenda' });
+  if (todo.level) steps.push({ title: 'Indique ton niveau', why: 'Débutant, intermédiaire ou confirmé : il s’affiche sur ton profil.', path: '/pro/profil', action: 'Choisir mon niveau' });
+  return steps;
+}
