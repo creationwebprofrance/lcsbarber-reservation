@@ -18,7 +18,7 @@ Si on te donne une branche ou des fichiers, relis ceux-là.
 
 ## Points de contrôle propres à BLADE
 
-- Agenda modifiable (lis `supabase/staged/agenda-modifier/`, migration non appliquée) — journal privé sans politique ni accès direct, modifications par le propriétaire actif, réservation unique de l’envoi par service_role dans blade-notify.
+- Agenda modifiable (lis `supabase/staged/agenda-modifier/`, appliquée le 2026-12-23) — journal privé sans politique ni accès direct, modifications par le propriétaire actif, réservation unique de l’envoi par service_role dans blade-notify.
 
 - Relances de profil (`supabase/migrations/20261218140000_blade_relance_profil.sql`, `supabase/functions/_shared/blade-profile-reminder.ts` et `supabase/functions/blade-notify/index.ts`) — vérifie le rôle superadmin, le destinataire lu côté serveur, les oppositions du pro et de LCS Barber, le délai sous verrou et l’absence de coordonnées dans le journal. La carte suit `supabase/migrations/20261218120000_blade_carte_tous_pros.sql` même si le profil est incomplet.
 

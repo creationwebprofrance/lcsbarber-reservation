@@ -1,4 +1,4 @@
--- Agenda pro, non appliqué. Installer avant blade-notify et le front.
+-- Agenda pro, appliqué le 2026-12-23. Installer avant blade-notify et le front.
 -- Un déplacement réarme les rappels. Le trajet périmé et son lien sont retirés.
 -- Contrôle préalable (zéro ligne attendue) : exécuter le SELECT de la garde.
 BEGIN;

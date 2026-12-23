@@ -20,7 +20,7 @@ Uniquement dans `supabase/staged/<sujet>/`. Pour chaque changement :
 
 ## Règles
 
-- Agenda modifiable (lis `supabase/staged/agenda-modifier/`, migration non appliquée) — teste les trois RPC et les droits du journal privé avant déploiement, le retour arrière le renomme en blade_booking_changes_retire.
+- Agenda modifiable (lis `supabase/staged/agenda-modifier/`, appliquée le 2026-12-23) — teste les trois RPC et les droits du journal privé avant déploiement, le retour arrière le renomme en blade_booking_changes_retire.
 
 - Relances de profil (lis `supabase/migrations/20261218140000_blade_relance_profil.sql`, source `supabase/staged/relance-profil/`) — la migration précède le front et `blade-notify`. Préserve les réservations en attente et les désinscriptions lors du retour arrière. Vérifie la liste et la réservation avec la même checklist et la ville de la carte publique.
 
