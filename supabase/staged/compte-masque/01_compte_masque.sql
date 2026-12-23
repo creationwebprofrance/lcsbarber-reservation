@@ -1,6 +1,6 @@
 -- Un compte masqué de la recherche (opt_searchable = false) ne laisse plus lire sa page ni ses médias par l'API.
 -- Le site n'est pas concerné : il lit les pages par blade_public_page, déjà fermée pour ces comptes.
--- NON APPLIQUÉE. Aucune donnée modifiée. Le propriétaire garde sa lecture.
+-- APPLIQUÉE le 2026-12-23. Aucune donnée modifiée. Le propriétaire garde sa lecture.
 BEGIN;
 SET LOCAL lock_timeout = '5s';
 CREATE FUNCTION public.blade_provider_listed(p_provider uuid) RETURNS boolean

@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test';
-import { addRange, blockLabel, blocksAt, dayBlock, dayPlan, gridTimes, mondayOf, normalizeHours, rangeAt, removeRange, shift, suggestedEnd, visibleDates, weekOf } from './agenda-model';
+import { addRange, blockLabel, blocksAt, dayBlock, dayPlan, DAY_TIMES, mondayOf, normalizeHours, rangeAt, removeRange, shift, suggestedEnd, visibleDates, weekOf } from './agenda-model';
 
 const hours = normalizeHours({
   legacy: false,
@@ -42,10 +42,8 @@ describe('agenda pro', () => {
   });
   test('semaine type et grille', () => {
     expect(weekOf(hours.rules)[2].length).toBe(2);
-    const times = gridTimes([dayPlan(hours, '2026-12-01')], ['07:30']);
-    expect(times[0]).toBe('07:30');
-    expect(times[times.length - 1]).toBe('19:30');
-    expect(gridTimes([{ source: 'day', ranges: [{ start_time: '22:00', end_time: '00:00', mode: 'both' }] }], []).at(-1)).toBe('23:30');
+    expect(DAY_TIMES.length).toBe(48);
+    expect([DAY_TIMES[0], DAY_TIMES[1], DAY_TIMES.at(-1)]).toEqual(['00:00', '00:30', '23:30']);
     expect(suggestedEnd([{ start_time: '14:00', end_time: '19:00', mode: 'both' }], '13:00')).toBe('14:00');
     expect(suggestedEnd([], '23:00')).toBe('00:00');
   });
@@ -60,8 +58,6 @@ describe('agenda pro', () => {
     const whole = dayBlock('y', null, at(day, '00:00'), at('2026-12-25', '00:00'), day);
     expect(blockLabel(whole)).toBe('Journée entière');
     expect(dayBlock('y', null, at(day, '00:00'), at('2026-12-25', '00:00'), '2026-12-25')).toBeNull();
-    expect(gridTimes([], [], [whole])[0]).toBe('08:00');
-    expect(gridTimes([], [], [dayBlock('z', null, at(day, '21:00'), at('2026-12-25', '00:00'), day)]).at(-1)).toBe('23:30');
     expect(suggestedEnd([], '23:30', 60)).toBe('00:00');
     expect(suggestedEnd([], '14:00', 60)).toBe('15:00');
   });

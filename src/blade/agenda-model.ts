@@ -103,17 +103,8 @@ export const isWholeDay = (b: DayBlock) => b.from === 0 && b.to === 1440;
 export const blocksAt = (blocks: DayBlock[], time: string) => blocks.filter(b => b.from < toMin(time) + STEP && b.to > toMin(time));
 export const blockLabel = (b: DayBlock) => isWholeDay(b) ? 'Journée entière' : `${toTime(b.from)} – ${toTime(b.to)}`;
 
-/** Heures affichées dans la grille : 08:00–20:00 au minimum, élargies aux plages, rendez-vous et indisponibilités partielles visibles. */
-export function gridTimes(plans: DayPlan[], bookingTimes: string[], blocks: DayBlock[] = []): string[] {
-  let from = 8 * 60, to = 20 * 60;
-  for (const p of plans) for (const r of p.ranges) { from = Math.min(from, toMin(r.start_time)); to = Math.max(to, endMin(r.end_time)); }
-  for (const t of bookingTimes) { from = Math.min(from, toMin(t)); to = Math.max(to, toMin(t) + STEP); }
-  for (const b of blocks) if (!isWholeDay(b)) { from = Math.min(from, b.from); to = Math.max(to, b.to); }
-  from = Math.floor(from / STEP) * STEP; to = Math.min(1440, Math.ceil(to / STEP) * STEP);
-  const out: string[] = [];
-  for (let m = from; m < to; m += STEP) out.push(toTime(m));
-  return out;
-}
+/** Heures affichées dans la grille : la journée entière, de 00:00 à minuit, par demi-heure. */
+export const DAY_TIMES: string[] = Array.from({ length: 1440 / STEP }, (_, i) => toTime(i * STEP));
 
 /** Fin proposée : +2 h pour une disponibilité (1 h pour une indisponibilité), sans dépasser la plage suivante ni minuit. */
 export function suggestedEnd(ranges: HoursRange[], start: string, length = 120) {

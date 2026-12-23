@@ -17,7 +17,7 @@ import { PendingBookingList } from './provider-payments';
 import { fixedMode, normalizedEmail, pendingBookings } from './model';
 import { LiveAdminBookings } from './live';
 import { DAY_NAMES, MODE_LABELS, rulesFromWeek, type HoursMode, type HoursRange } from './hours-model';
-import { addRange, blockLabel, blocksAt, dayBlock, dayPlan, endMin, gridTimes, isoOf, normalizeHours, parseIso, rangeAt, rangeLabel, removeRange, sameRange, shift, suggestedEnd, toMin, visibleDates, weekOf, weekdayOf, type AgendaHours, type AgendaView, type DayBlock, type DayPlan } from './agenda-model';
+import { addRange, blockLabel, blocksAt, dayBlock, dayPlan, endMin, DAY_TIMES, isoOf, normalizeHours, parseIso, rangeAt, rangeLabel, removeRange, sameRange, shift, suggestedEnd, toMin, visibleDates, weekOf, weekdayOf, type AgendaHours, type AgendaView, type DayBlock, type DayPlan } from './agenda-model';
 
 const db = supabase as SupabaseClient;
 const MISSING = 'L’agenda cliquable attend la mise à jour de la base. Réessaie un peu plus tard.';
@@ -164,7 +164,6 @@ function AgendaBody({ bundle }: { bundle: ProviderBundle }) {
 
 function TimeGrid({ dates, today, plans, byDay, blocks, dayActions, onCell, onBooking }: { dates: string[]; today: string; plans: Record<string, DayPlan>; byDay: Record<string, AgendaBooking[]>; blocks: Record<string, DayBlock[]>; dayActions: (d: string) => ReactNode; onCell: (date: string, time: string) => void; onBooking: (b: AgendaBooking) => void }) {
   const fixed = fixedMode(useProData().modes);
-  const times = gridTimes(dates.map(d => plans[d]), dates.flatMap(d => (byDay[d] ?? []).map(b => hm(b.appointment_time))), dates.flatMap(d => blocks[d]));
   const nowMin = new Date().getHours() * 60 + new Date().getMinutes();
   return <div className="blade-pa-scroll"><div className={`blade-pa-grid ${dates.length === 1 ? 'blade-pa-one' : ''}`} style={{ '--blade-pa-cols': dates.length } as CSSProperties} role="grid" aria-label="Agenda">
     <div className="blade-pa-corner" role="presentation"/>
@@ -173,7 +172,7 @@ function TimeGrid({ dates, today, plans, byDay, blocks, dayActions, onCell, onBo
       <small>{plans[d].source === 'closed' ? <span className="blade-pa-closed">Fermé</span> : plans[d].source === 'day' ? 'Horaires spéciaux' : plans[d].ranges.length ? 'Semaine type' : 'Aucune disponibilité'}</small>
       {dayActions(d)}
     </div>)}
-    {times.map(t => <div key={t} className="blade-pa-row" role="row">
+    {DAY_TIMES.map(t => <div key={t} className="blade-pa-row" role="row">
       <span className="blade-pa-time" role="rowheader">{t.endsWith(':00') ? t : ''}</span>
       {dates.map(d => {
         const past = d < today || (d === today && toMin(t) + 30 <= nowMin);
@@ -181,7 +180,7 @@ function TimeGrid({ dates, today, plans, byDay, blocks, dayActions, onCell, onBo
         const here = (byDay[d] ?? []).filter(b => hm(b.appointment_time) === t);
         const blocked = blocksAt(blocks[d], t);
         // Le libellé n'apparaît que sur la première case visible de chaque indisponibilité.
-        const starting = blocked.find(b => t === times[0] || b.from >= toMin(t));
+        const starting = blocked.find(b => t === DAY_TIMES[0] || b.from >= toMin(t));
         const state = here.length ? 'réservé' : blocked.length ? 'indisponible' : open ? `disponible, ${rangeModeLabel(open.mode, fixed).toLowerCase()}` : 'sans disponibilité';
         return <div key={d} role="gridcell" className={`blade-pa-cell ${blocked.length ? 'blocked' : open ? 'open' : ''} ${past ? 'past' : ''}`}>
           {!past && <button type="button" className="blade-pa-hit" onClick={() => onCell(d, t)} aria-label={`${dayLong(d)}, ${t}, ${state}`}/>}
@@ -192,6 +191,7 @@ function TimeGrid({ dates, today, plans, byDay, blocks, dayActions, onCell, onBo
         </div>;
       })}
     </div>)}
+    <span className="blade-pa-time" aria-hidden="true">00:00</span>
   </div></div>;
 }
 
