@@ -1,10 +1,11 @@
 // Provider-branded views: accent color + font scope and the public profile.
 import { GalleryMedia } from './gallery-media';
-import { useEffect, useState, type CSSProperties, type ReactNode } from 'react';
-import { Link } from 'react-router-dom';
+import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react';
+import { Link, useLocation } from 'react-router-dom';
 import { Star } from 'lucide-react';
 import { BladeButton, EmptyState, Section, ArrowRight } from './common';
 import { VerifiedBadge } from './plan';
+import { LevelBadge } from './level';
 import { canBook, profileBadge } from './discovery-model';
 import { fmtPrice } from './data';
 import { FONTS, brandVars, cleanLogoStyle, isVideoPath, layoutOf, logoStyleVars, shownAddress, widgetsOf, type FontKey, type LogoStyle, type Widget } from './customization-model';
@@ -17,8 +18,13 @@ import type { Service } from './data';
 /** Prestations rangées par catégorie (groupes repliables, le premier ouvert) ; sans catégorie, rendu inchangé. */
 export function ServiceGroups({ data, children }: { data: Pick<PublicPage, 'services' | 'categories'>; children: (services: Service[]) => ReactNode }) {
   const groups = groupServices(data.services, data.categories);
+  // ?categorie=… : lien direct vers une catégorie, seule ouverte à l'arrivée.
+  const asked = new URLSearchParams(useLocation().search).get('categorie');
+  const target = groups.some(g => g.id && g.id === asked) ? asked : null;
+  const opened = useRef<HTMLDetailsElement>(null);
+  useEffect(() => { if (target) opened.current?.scrollIntoView({ block: 'center' }); }, [target]);
   if (groups.length <= 1 && !groups[0]?.name) return <>{children(data.services)}</>;
-  return <div className="blade-svc-groups">{groups.map((g, i) => <details key={g.id ?? 'autres'} className="blade-svc-group" open={i === 0}>
+  return <div className="blade-svc-groups">{groups.map((g, i) => <details key={g.id ?? 'autres'} ref={target && g.id === target ? opened : undefined} className="blade-svc-group" open={target ? g.id === target : i === 0}>
     <summary><strong>{g.name}</strong><small>{servicesCount(g.services.length)}</small></summary>
     {children(g.services)}
   </details>)}</div>;
@@ -71,7 +77,8 @@ export function ProviderProfileView({ data, preview = false, intro = !preview, l
   const banner = badge && <p className="blade-checklist-banner" role="status"><strong>{badge}</strong> — Ce professionnel n’a pas encore terminé son profil.{!bookable && ' Aucune prestation avec tarif n’est disponible pour le moment.'}</p>;
   const widgets = widgetsOf(page);
   const urls = useMediaUrls([page.logo_path, page.cover_path, ...page.gallery_paths]);
-  const book = `/blade/client/reserver?pro=${data.provider_id}`;
+  const category = new URLSearchParams(useLocation().search).get('categorie');
+  const book = `/blade/client/reserver?pro=${data.provider_id}${category && data.categories?.some(c => c.id === category) ? `&categorie=${category}` : ''}`;
   const modes = allowedModes(page.booking_modes);
   const place = shownAddress(page, data.is_lcs);
   const avg = data.reviews.length ? data.reviews.reduce((s, r) => s + r.rating, 0) / data.reviews.length : null;
@@ -119,7 +126,7 @@ export function ProviderProfileView({ data, preview = false, intro = !preview, l
       <div className="blade-brand-cover">{page.cover_path && urls[page.cover_path] && <img src={urls[page.cover_path]} alt="" />}</div>
       <div className="blade-brand-identity">
         <BrandLogo url={logoUrl} name={data.name} logoStyle={page.logo_style} />
-        <div><p className="blade-eyebrow">Professionnel</p><h1>{data.name}</h1>{data.is_premium && <VerifiedBadge/>}{page.city && <p>{page.city}</p>}
+        <div><p className="blade-eyebrow">Professionnel</p><h1>{data.name}</h1>{data.is_premium && <VerifiedBadge/>}<LevelBadge provider={data.provider_id}/>{page.city && <p>{page.city}</p>}
           {avg !== null && <span className="blade-rating" aria-label={`Note ${avg.toFixed(1)} sur 5`}><strong>{avg.toFixed(1).replace('.', ',')}</strong><Stars value={avg} /></span>}</div>
         {bookable && !preview && <BladeButton asChild variant="default"><Link to={book}>Réserver</Link></BladeButton>}
       </div>
@@ -180,7 +187,7 @@ function AgendaLayout(c: LayoutCtx) {
   return <div className="blade-la">
     <aside className="blade-la-who">
       <BrandLogo url={c.logoUrl} name={data.name} logoStyle={page.logo_style} />
-      <div><h1>{data.name}</h1>{data.is_premium && <VerifiedBadge />}{page.city && <p>{page.city}</p>}<Rating c={c} /></div>
+      <div><h1>{data.name}</h1>{data.is_premium && <VerifiedBadge />}<LevelBadge provider={data.provider_id}/>{page.city && <p>{page.city}</p>}<Rating c={c} /></div>
       <dl className="blade-key-values"><PlaceFacts c={c} /></dl>
       {page.bio && <p className="blade-brand-bio">{page.bio}</p>}
       {(page.instagram || page.tiktok) && c.render({ id: 'social', type: 'social', size: 'full' })}
@@ -231,7 +238,7 @@ function VitrineLayout(c: LayoutCtx) {
       <div className="blade-lv-cover">{page.cover_path && urls[page.cover_path] && <img src={urls[page.cover_path]} alt="" />}</div>
       <div className="blade-lv-id">
         <BrandLogo url={c.logoUrl} name={data.name} logoStyle={page.logo_style} />
-        <div><h1>{data.name}</h1>{data.is_premium && <VerifiedBadge />}
+        <div><h1>{data.name}</h1>{data.is_premium && <VerifiedBadge />}<LevelBadge provider={data.provider_id}/>
           <p className="blade-lv-meta"><Rating c={c} />{page.city && <span>{page.city}</span>}{from !== null && <span>Dès {fmtPrice(from)}</span>}</p></div>
         <BookLink c={c} className="blade-lv-book">Réserver</BookLink>
       </div>
@@ -261,7 +268,7 @@ function SalonLayout(c: LayoutCtx) {
   const extra = others(c, ['services', 'booking', 'reviews', 'hours', 'map', 'gallery']);
   return <div className="blade-ls">
     <header className="blade-ls-head">
-      <h1>{data.name}</h1>{data.is_premium && <VerifiedBadge />}
+      <h1>{data.name}</h1>{data.is_premium && <VerifiedBadge />}<LevelBadge provider={data.provider_id}/>
       <p className="blade-ls-line"><Rating c={c} />{address && <span>{address}</span>}{c.modes.includes('deplacement') && <span>Se déplace à domicile</span>}</p>
       {photos.length > 0 && <div className={`blade-ls-photos n-${photos.length}`}>{photos.map(p => <figure key={p}>{page.gallery_media[p]?.music ? <GalleryMedia path={p} url={urls[p]} label={`Réalisation de ${data.name}`} settings={page.gallery_media[p]}/> : <img src={urls[p]} alt="" loading={p === photos[0] ? "eager" : "lazy"} fetchPriority={p === photos[0] ? "high" : "auto"} />}</figure>)}</div>}
     </header>

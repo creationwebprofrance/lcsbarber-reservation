@@ -9,6 +9,8 @@ import { allowedModes, type BookingModes } from '../../supabase/functions/_share
 import { receives, travels } from './model';
 import { pageOf, useEditablePage, useAsync } from './customization-data';
 import { CityField } from './city-field';
+import { LevelChoice, myLevel, setLevel } from './level';
+import type { Level } from './level-model';
 import { useProData, BladeButton, Section, Icon, ArrowRight } from './common';
 
 export type Prefs = { place?: string; channel?: string; hair?: string; travel_conditions?: string; notes?: string; notif_booking?: boolean; notif_payment?: boolean; notif_reminders?: boolean; consent_reminders?: boolean };
@@ -129,10 +131,21 @@ export function ProProfileForm() {
   const savedTrades = cleanTrades(provider?.trades);
   const [trades, setTrades] = useState<Trade[]>(savedTrades);
   useEffect(() => { setTrades(cleanTrades(provider?.trades)); }, [provider?.id, (provider?.trades ?? []).join(',')]);
+  // undefined : réglage indisponible (section masquée, rien n'est enregistré).
+  const [savedLevel, setSavedLevel] = useState<Level | null | undefined>(undefined);
+  const [level, setLevelDraft] = useState<Level | null>(null);
+  useEffect(() => {
+    setSavedLevel(undefined); setLevelDraft(null);
+    if (!provider?.id) return;
+    let alive = true;
+    void myLevel().then(r => { if (alive && r) { setSavedLevel(r.level); setLevelDraft(r.level); } }).catch(() => undefined);
+    return () => { alive = false; };
+  }, [provider?.id]);
   const toggleTrade = (t: Trade) => setTrades(l => l.includes(t) ? l.filter(x => x !== t) : TRADE_KEYS.filter(k => k === t || l.includes(k)));
   useEffect(() => { if (current) setBiz(b => ({ ...b, bio: current.bio ?? '', city: current.city ?? '', salon_address: current.salon_address ?? '' })); }, [page.data]);
   const { busy, message, error, submit } = useSubmit(async () => {
     if (provider && trades.join(',') !== savedTrades.join(',')) await setMyTrades(trades);
+    if (provider && savedLevel !== undefined && level !== savedLevel) { await setLevel(level); setSavedLevel(level); }
     await saveMyProfile(draft);
     if (!provider) return;
     if (biz.name.trim() && biz.name.trim() !== (provider.display_name ?? '')) {
@@ -160,6 +173,8 @@ export function ProProfileForm() {
     {provider && <Section title="Ton métier"><fieldset className="blade-trades" aria-label="Ton métier">
       {TRADE_KEYS.map(t => <label key={t} className="blade-checkbox"><input type="checkbox" checked={trades.includes(t)} onChange={() => toggleTrade(t)} />{TRADES[t]}</label>)}
     </fieldset><p className="blade-note">Un ou plusieurs. Les clients te trouvent dans l’onglet correspondant de la recherche (Barbers, Coiffeuses, Lockticien(ne)s).</p></Section>}
+    {provider && savedLevel !== undefined && <Section title="Ton niveau"><LevelChoice value={level} onChange={setLevelDraft}/><p className="blade-note">Affiché à tes clients dans la recherche et sur ton profil. BLADE peut le corriger.</p></Section>}
+    {provider && <Section title="Prestations, durées et catégories"><p className="blade-note">Change le temps d’une coupe, son prix, et range tes prestations par catégorie.</p><BladeButton asChild><Link to="/blade/pro/prestations"><Icon name="scissors"/>Gérer mes prestations</Link></BladeButton></Section>}
     <Section title="Photos et logo"><p className="blade-note">Ton logo, ta photo de couverture et ta galerie se gèrent dans la personnalisation de ton profil.</p><BladeButton asChild><Link to="/blade/pro/personnalisation"><Icon name="palette" />Gérer mes photos</Link></BladeButton></Section>
     <div className="blade-two-columns">
       <Section title="Disponibilités"><p className="blade-note">Tes horaires et tes créneaux se règlent dans l’agenda.</p><Link className="blade-text-link" to="/blade/pro/agenda">Ouvrir l’agenda <ArrowRight size={16} /></Link></Section>

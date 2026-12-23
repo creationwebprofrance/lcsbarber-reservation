@@ -37,3 +37,26 @@ export function moveItem<T>(list: T[], i: number, delta: number): T[] {
 }
 
 export const servicesCount = (n: number) => `${n} prestation${n > 1 ? 's' : ''}`;
+
+/** Comme groupServices, mais garde les catégories vides : le pro doit pouvoir y ajouter une prestation. */
+export function groupsForEditor<S extends { category_id?: string | null }>(services: S[], categories: ServiceCategory[] | null | undefined): ServiceGroup<S>[] {
+  if (!categories?.length) return services.length ? [{ id: null, name: null, services }] : [];
+  const ids = new Set(categories.map(c => c.id));
+  const groups: ServiceGroup<S>[] = categories.map(c => ({ id: c.id, name: c.name, services: services.filter(s => s.category_id === c.id) }));
+  const rest = services.filter(s => !s.category_id || !ids.has(s.category_id));
+  return rest.length ? [...groups, { id: null, name: OTHER_GROUP, services: rest }] : groups;
+}
+
+// Mêmes bornes que la fiche prestation (serviceSchema) et la base.
+const MAIN = [1, 1440] as const, ON_SITE = [5, 600] as const;
+/** Une durée spécifique sur place est la seule utilisée quand le pro ne travaille que sur place. */
+export const usesOnSite = (s: { duration_domicile_minutes?: number | null }, fixed: string | null | undefined) => fixed === 'domicile' && s.duration_domicile_minutes != null;
+/** Durées à enregistrer d'après la saisie, ou null si elle est invalide. `main` : durée à domicile ou unique ; `onSite` : vide = la même. */
+export function durationPatch(s: { duration_minutes: number; duration_domicile_minutes?: number | null }, fixed: string | null | undefined, main: string, onSite: string) {
+  const read = (v: string, [min, max]: readonly [number, number]) => { const n = Number(v); return v.trim() && Number.isInteger(n) && n >= min && n <= max ? n : null; };
+  const own = usesOnSite(s, fixed);
+  const m = read(main, own ? ON_SITE : MAIN), o = onSite.trim() ? read(onSite, ON_SITE) : null;
+  if (m === null || (!fixed && onSite.trim() && o === null)) return null;
+  if (own) return { duration_minutes: s.duration_minutes, duration_domicile_minutes: m };
+  return fixed ? { duration_minutes: m } : { duration_minutes: m, duration_domicile_minutes: o };
+}

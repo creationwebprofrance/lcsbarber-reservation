@@ -12,6 +12,7 @@ import { useServices, useReviews, useAvailability, useBookings, useClients, useS
 import { needsDeposit, REVOLUT_LINK, STRIPE_LINK, safeTipLink } from './provider-admin-model';
 import { profileBadge, type PublicProvider } from './discovery-model';
 import { BrandLogo } from './brand';
+import { LevelBadge } from './level';
 
 function Loading() { return <p className="blade-note" role="status"><LoaderCircle className="blade-spinner" size={16} /> Chargement…</p>; }
 function Failed({ error }: { error: string }) { return <p className="blade-note blade-error" role="alert">Impossible de charger les données : {error}</p>; }
@@ -50,6 +51,7 @@ export function LiveProCard({ provider, mode, logo }: { provider: PublicProvider
       <div>
         <h3>{provider.name}</h3>
         {badge && <span className="blade-incomplete">{badge}</span>}
+        <LevelBadge provider={provider.provider_id}/>
         <p>{mode === 'deplacement' ? 'Se déplace chez toi' : 'Sur place'}{place && ` · ${place}`}</p>
       </div>
     </div>

@@ -5,6 +5,7 @@ import { BladeButton, EmptyState, Icon, PageHeading, Section, Tabs, ArrowRight }
 import { adminSetProvider, fmtDate, useAdminOverview, useLcsTotals, useSession, useSignupAnswers, type AdminProvider, type SignupAnswers } from './data';
 import { isInactive, providerStatusLabel, reminderCooldown } from './provider-admin-model';
 import { remindProfile, useIncompleteProfiles, type IncompleteProfile } from './data';
+import { AdminLevel } from './level';
 import { missingProfileLabels } from '../../supabase/functions/_shared/blade-profile-reminder';
 import { CompPlan, SubscriptionsTab } from './superadmin-subscriptions';
 import { useAdminSubscriptions, type AdminSubscription } from './data';
@@ -94,6 +95,7 @@ function ProviderRow({ p, onSaved, incomplete, subscription, onPlanSaved, onDele
         <p className="blade-note"><strong>Profil incomplet :</strong> {missingProfileLabels(incomplete.missing).join(' · ')}. {incomplete.reminder_count} relance{incomplete.reminder_count > 1 ? 's' : ''}{incomplete.last_sent_at ? `, dernière le ${new Date(incomplete.last_sent_at).toLocaleString('fr-FR', { timeZone: 'Europe/Paris', dateStyle: 'short', timeStyle: 'short' })}` : ''}.</p>
         <ReminderButton p={incomplete} onDone={onSaved}/>
       </div>}
+      <AdminLevel provider={p.id} name={p.display_name ?? 'ce prestataire'}/>
       {p.status === 'pending' && <BladeButton variant="default" disabled={busy} onClick={() => save({ ...p, status: 'active' })}>Valider ce prestataire</BladeButton>}
       {!p.is_self && subscription && <CompPlan s={subscription} onSaved={onPlanSaved}/>}
       {error && <p className="blade-form-error" role="alert">{error}</p>}

@@ -30,6 +30,8 @@ export function Reserve() {
   const back = new URLSearchParams({ pro });
   if (prestation) back.set('prestation', prestation);
   if (lieu) back.set('lieu', lieu);
+  const categorie = params.get('categorie');
+  if (categorie) back.set('categorie', categorie);
   if (!session) return <><PageHeading title="Réserver" description="Choisis ta prestation et ton créneau."/><EmptyState title="Connexion requise" description="Connecte-toi pour réserver un rendez-vous." action={<BladeButton asChild variant="default"><Link to={`/blade/connexion?espace=client&next=${encodeURIComponent(`/blade/client/reserver?${back}`)}`}>Se connecter</Link></BladeButton>}/></>;
   if (page.loading) return <p role="status">Chargement…</p>;
   if (!page.data) return <><PageHeading title="Réserver"/><EmptyState icon="user" title="Professionnel introuvable" description="Ce professionnel ne prend pas de rendez-vous en ligne pour le moment." action={<BladeButton asChild><Link to="/blade/client">Rechercher un professionnel</Link></BladeButton>}/></>;
