@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test';
-import { addRange, dayPlan, gridTimes, mondayOf, normalizeHours, rangeAt, removeRange, shift, suggestedEnd, visibleDates, weekOf } from './agenda-model';
+import { addRange, blockLabel, blocksAt, dayBlock, dayPlan, gridTimes, mondayOf, normalizeHours, rangeAt, removeRange, shift, suggestedEnd, visibleDates, weekOf } from './agenda-model';
 
 const hours = normalizeHours({
   legacy: false,
@@ -48,5 +48,21 @@ describe('agenda pro', () => {
     expect(gridTimes([{ source: 'day', ranges: [{ start_time: '22:00', end_time: '00:00', mode: 'both' }] }], []).at(-1)).toBe('23:30');
     expect(suggestedEnd([{ start_time: '14:00', end_time: '19:00', mode: 'both' }], '13:00')).toBe('14:00');
     expect(suggestedEnd([], '23:00')).toBe('00:00');
+  });
+
+  test('indisponibilités dans la grille', () => {
+    const at = (date, time) => ({ date, time });
+    const day = '2026-12-24';
+    const b = dayBlock('x', null, at(day, '14:15'), at(day, '15:30'), day);
+    expect(blockLabel(b)).toBe('14:15 – 15:30');
+    expect(['13:30', '14:00', '15:00', '15:30'].map(t => blocksAt([b], t).length)).toEqual([0, 1, 1, 0]);
+    expect(dayBlock('x', null, at(day, '14:00'), at(day, '15:00'), '2026-12-25')).toBeNull();
+    const whole = dayBlock('y', null, at(day, '00:00'), at('2026-12-25', '00:00'), day);
+    expect(blockLabel(whole)).toBe('Journée entière');
+    expect(dayBlock('y', null, at(day, '00:00'), at('2026-12-25', '00:00'), '2026-12-25')).toBeNull();
+    expect(gridTimes([], [], [whole])[0]).toBe('08:00');
+    expect(gridTimes([], [], [dayBlock('z', null, at(day, '21:00'), at('2026-12-25', '00:00'), day)]).at(-1)).toBe('23:30');
+    expect(suggestedEnd([], '23:30', 60)).toBe('00:00');
+    expect(suggestedEnd([], '14:00', 60)).toBe('15:00');
   });
 });

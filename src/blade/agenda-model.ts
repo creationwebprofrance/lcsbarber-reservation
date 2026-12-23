@@ -90,22 +90,36 @@ export function weekOf(rules: AgendaRule[]): Week {
   return w;
 }
 
-/** Heures affichées dans la grille : 08:00–20:00 au minimum, élargies aux plages et rendez-vous visibles. */
-export function gridTimes(plans: DayPlan[], bookingTimes: string[]): string[] {
+/** Part d'une indisponibilité qui tombe un jour donné, en minutes depuis minuit (heure de Paris). */
+export type DayBlock = { id: string; note: string | null; from: number; to: number };
+type LocalTime = { date: string; time: string };
+export function dayBlock(id: string, note: string | null, start: LocalTime, end: LocalTime, iso: string): DayBlock | null {
+  if (start.date > iso || end.date < iso) return null;
+  const from = start.date < iso ? 0 : toMin(start.time), to = end.date > iso ? 1440 : toMin(end.time);
+  return to > from ? { id, note, from, to } : null;
+}
+export const isWholeDay = (b: DayBlock) => b.from === 0 && b.to === 1440;
+/** Indisponibilités qui touchent la demi-heure commençant à l'heure donnée. */
+export const blocksAt = (blocks: DayBlock[], time: string) => blocks.filter(b => b.from < toMin(time) + STEP && b.to > toMin(time));
+export const blockLabel = (b: DayBlock) => isWholeDay(b) ? 'Journée entière' : `${toTime(b.from)} – ${toTime(b.to)}`;
+
+/** Heures affichées dans la grille : 08:00–20:00 au minimum, élargies aux plages, rendez-vous et indisponibilités partielles visibles. */
+export function gridTimes(plans: DayPlan[], bookingTimes: string[], blocks: DayBlock[] = []): string[] {
   let from = 8 * 60, to = 20 * 60;
   for (const p of plans) for (const r of p.ranges) { from = Math.min(from, toMin(r.start_time)); to = Math.max(to, endMin(r.end_time)); }
   for (const t of bookingTimes) { from = Math.min(from, toMin(t)); to = Math.max(to, toMin(t) + STEP); }
+  for (const b of blocks) if (!isWholeDay(b)) { from = Math.min(from, b.from); to = Math.max(to, b.to); }
   from = Math.floor(from / STEP) * STEP; to = Math.min(1440, Math.ceil(to / STEP) * STEP);
   const out: string[] = [];
   for (let m = from; m < to; m += STEP) out.push(toTime(m));
   return out;
 }
 
-/** Fin proposée pour une nouvelle disponibilité : +2 h, sans dépasser la plage suivante ni minuit. */
-export function suggestedEnd(ranges: HoursRange[], start: string) {
+/** Fin proposée : +2 h pour une disponibilité (1 h pour une indisponibilité), sans dépasser la plage suivante ni minuit. */
+export function suggestedEnd(ranges: HoursRange[], start: string, length = 120) {
   const s = toMin(start);
   const next = ranges.map(r => toMin(r.start_time)).filter(m => m > s).sort((a, b) => a - b)[0] ?? 1440;
-  return toTime(Math.min(s + 120, next, 1440));
+  return toTime(Math.min(s + length, next, 1440));
 }
 
 export function rangeLabel(ranges: HoursRange[]) { return ranges.map(r => `${r.start_time}–${r.end_time}`).join(', '); }

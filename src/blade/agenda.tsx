@@ -1,4 +1,4 @@
-// Agenda pro : le prestataire gère tout en cliquant sur la grille (disponibilités, rendez-vous, fermetures).
+// Agenda pro : le prestataire gère tout en cliquant sur la grille (disponibilités, indisponibilités, rendez-vous, fermetures).
 // Lectures : blade_agenda_hours (ses horaires, ou ceux de LCS Barber pour le superadmin) et ses rendez-vous (RLS).
 // Écritures : uniquement par RPC contrôlées côté serveur (blade_agenda_set_day, blade_agenda_save_week,
 // blade_pro_create_booking, blade_cancel_booking). blade-booking recalcule toujours les créneaux côté serveur.
@@ -11,13 +11,13 @@ import { ProviderPage, Status } from './provider';
 import { useAsync } from './customization-data';
 import { cancelProviderBooking, fmtPrice, notifyBlade, requestClientReview, statusLabel, type ProviderBundle, type SlotRequest } from './data';
 import { RequestList } from './requests';
-import { addUnavailability, removeUnavailability, useUnavailability, type Unavailability } from './data';
-import { parisClock, addDaysIso, serviceDuration } from '../../supabase/functions/_shared/blade-booking-rules';
+import { addUnavailability, removeUnavailability, useUnavailability } from './data';
+import { parisClock, serviceDuration } from '../../supabase/functions/_shared/blade-booking-rules';
 import { PendingBookingList } from './provider-payments';
 import { fixedMode, normalizedEmail, pendingBookings } from './model';
 import { LiveAdminBookings } from './live';
 import { DAY_NAMES, MODE_LABELS, rulesFromWeek, type HoursMode, type HoursRange } from './hours-model';
-import { addRange, dayPlan, gridTimes, isoOf, normalizeHours, parseIso, rangeAt, rangeLabel, removeRange, sameRange, shift, suggestedEnd, toMin, visibleDates, weekOf, weekdayOf, type AgendaHours, type AgendaView, type DayPlan } from './agenda-model';
+import { addRange, blockLabel, blocksAt, dayBlock, dayPlan, endMin, gridTimes, isoOf, normalizeHours, parseIso, rangeAt, rangeLabel, removeRange, sameRange, shift, suggestedEnd, toMin, visibleDates, weekOf, weekdayOf, type AgendaHours, type AgendaView, type DayBlock, type DayPlan } from './agenda-model';
 
 const db = supabase as SupabaseClient;
 const MISSING = 'L’agenda cliquable attend la mise à jour de la base. Réessaie un peu plus tard.';
@@ -27,8 +27,11 @@ async function rpc<T>(fn: string, args?: Record<string, unknown>): Promise<T> {
   return data as T;
 }
 type AgendaBooking = { blade_duration_minutes?: number | null; id: string; client_name: string; client_email: string; client_phone: string; client_address: string | null; appointment_date: string; appointment_time: string; status: string; total_price: number; deposit_paid: boolean; notes: string | null; services: { name: string; duration_minutes?: number } | null };
+type AddTab = 'dispo' | 'indispo' | 'rdv';
+const ADD_TABS: Record<AddTab, string> = { dispo: 'Disponibilité', indispo: 'Indisponibilité', rdv: 'Rendez-vous' };
 type Popup =
-  | { kind: 'add'; date: string; time: string; tab: 'dispo' | 'rdv' }
+  | { kind: 'add'; date: string; time: string; tab: AddTab }
+  | { kind: 'blocked'; date: string; blocks: DayBlock[] }
   | { kind: 'open'; date: string; time: string; range: HoursRange }
   | { kind: 'booking'; booking: AgendaBooking };
 
@@ -48,79 +51,8 @@ export function Agenda() {
   return <ProviderPage title="Agenda">{data => <>
     <PendingSection bundle={data}/>
     <AgendaBody bundle={data}/>
-    <UnavailabilitySection key={data.provider_id}/>
     <Section title="30 prochains jours"><LiveAdminBookings days={30} title="Aucun rendez-vous à venir"/></Section>
   </>}</ProviderPage>;
-}
-
-function blockLabel(block: Unavailability) {
-  const start = parisClock(new Date(block.starts_at)), end = parisClock(new Date(block.ends_at));
-  const whole = start.time === '00:00' && end.time === '00:00' && end.date === addDaysIso(start.date, 1);
-  return `${dayLong(start.date)} ${start.date.slice(0, 4)} · ${whole ? 'Journée entière' : start.time + ' – ' + end.time}`;
-}
-
-function UnavailabilitySection() {
-  const [refresh, setRefresh] = useState(0);
-  const { data, loading, error } = useUnavailability(refresh);
-  const [whole, setWhole] = useState(false);
-  const [pending, setPending] = useState<Unavailability | null>(null);
-  const [saving, setSaving] = useState(false);
-  const [failure, setFailure] = useState('');
-  const today = parisClock(new Date()).date;
-
-  async function save(form?: HTMLFormElement) {
-    if (saving) return;
-    setSaving(true); setFailure('');
-    try {
-      if (form) {
-        const fields = new FormData(form);
-        const start = String(fields.get('start')), end = String(fields.get('end'));
-        if (!whole && end <= start && !(end === '00:00' && start !== end)) {
-          setFailure('Choisis une heure de fin après le début.'); return;
-        }
-        await addUnavailability(String(fields.get('date')), whole ? null : start, whole ? null : end, String(fields.get('note')));
-        form.reset(); setWhole(false);
-      } else if (pending) {
-        await removeUnavailability(pending.id);
-        setPending(null);
-      }
-      setRefresh(n => n + 1);
-    } catch {
-      setFailure(form ? 'Ajout impossible. Vérifie que la plage est valide et pas déjà terminée.' : 'Suppression impossible. Réessaie.');
-    } finally { setSaving(false); }
-  }
-  const close = () => { if (!saving) { setPending(null); setFailure(''); } };
-  return <Section title="Mes indisponibilités">
-    <p className="blade-note">Heure de Paris. Les rendez-vous déjà pris restent en place.</p>
-    <form className="blade-local-form" onSubmit={event => { event.preventDefault(); void save(event.currentTarget); }}>
-      <fieldset className="blade-fields" disabled={saving || loading || !!error}>
-        <label className="blade-field">Date<input name="date" type="date" min={today} defaultValue={today} required/></label>
-        <label className="flex items-center gap-2"><input type="checkbox" checked={whole} onChange={e => setWhole(e.target.checked)}/>Journée entière</label>
-        {!whole && <>
-          <label className="blade-field">Début<input type="time" name="start" required/></label>
-          <label className="blade-field">Fin<input type="time" name="end" required/></label>
-        </>}
-        <label className="blade-field blade-field-full">Note privée (facultative, 200 caractères max.)<textarea name="note" maxLength={200}/></label>
-        <BladeButton type="submit" variant="default">Ajouter une indisponibilité</BladeButton>
-      </fieldset>
-      {!pending && failure && <p role="alert" className="blade-error">{failure}</p>}
-    </form>
-    {loading ? <p role="status">Chargement…</p> : error ? <p role="alert">Indisponibilités inaccessibles. <BladeButton onClick={() => setRefresh(n => n + 1)}>Réessayer</BladeButton></p>
-      : !data?.length ? <p className="blade-note">Aucune indisponibilité à venir.</p>
-      : <ul className="blade-slot-requests">{data.map(block => <li key={block.id}>
-        <strong>{blockLabel(block)}</strong>
-        {block.note && <p className="break-words">{block.note}</p>}
-        <BladeButton disabled={saving} onClick={() => { setFailure(''); setPending(block); }}>Supprimer</BladeButton>
-      </li>)}</ul>}
-    {pending && <Modal title="Supprimer cette indisponibilité ?" onClose={close}>
-      <p>{blockLabel(pending)}</p>
-      {failure && <p role="alert" className="blade-error">{failure}</p>}
-      <div className="flex flex-wrap justify-end gap-2 mt-4">
-        <BladeButton disabled={saving} onClick={close}>Annuler</BladeButton>
-        <BladeButton disabled={saving} variant="default" onClick={() => save()}>Supprimer</BladeButton>
-      </div>
-    </Modal>}
-  </Section>;
 }
 
 function PendingSection({ bundle }: { bundle: ProviderBundle }) {
@@ -167,8 +99,13 @@ function AgendaBody({ bundle }: { bundle: ProviderBundle }) {
       .sort((a, b) => a.appointment_time.localeCompare(b.appointment_time)) as AgendaBooking[],
   }), [bundle.bookings, from, to]);
   const h = hours.data;
+  const unavailability = useUnavailability(tick);
   const plans = useMemo(() => Object.fromEntries(dates.map(d => [d, h ? dayPlan(h, d) : { source: 'week', ranges: [] } as DayPlan])), [dates, h]);
   const byDay = useMemo(() => { const m: Record<string, AgendaBooking[]> = {}; for (const b of bookings.data ?? []) (m[b.appointment_date] ??= []).push(b); return m; }, [bookings.data]);
+  const blocks = useMemo(() => {
+    const local = (unavailability.data ?? []).map(u => ({ id: u.id, note: u.note, start: parisClock(new Date(u.starts_at)), end: parisClock(new Date(u.ends_at)) }));
+    return Object.fromEntries(dates.map(d => [d, local.flatMap(u => dayBlock(u.id, u.note, u.start, u.end, d) ?? [])]));
+  }, [dates, unavailability.data]);
   const done = (message: string) => { setMsg({ message }); setPopup(null); setTick(t => t + 1); reload(); };
   const label = view === 'Mois' ? parseIso(anchor).toLocaleDateString('fr-FR', { month: 'long', year: 'numeric' })
     : view === 'Semaine' ? `${parseIso(from).toLocaleDateString('fr-FR', { day: 'numeric', month: 'long' })} – ${parseIso(to).toLocaleDateString('fr-FR', { day: 'numeric', month: 'long', year: 'numeric' })}`
@@ -194,7 +131,7 @@ function AgendaBody({ bundle }: { bundle: ProviderBundle }) {
   };
 
   return <>
-    <p className="blade-lead">Clique sur une case pour ouvrir une disponibilité ou ajouter un rendez-vous, sur une disponibilité pour la retirer, sur un rendez-vous pour l’annuler.</p>
+    <p className="blade-lead">Choisis une heure dans le calendrier pour te mettre disponible ou indisponible, ou pour ajouter un rendez-vous. Clique sur une plage ou un rendez-vous pour le modifier.</p>
     <div className="blade-toolbar blade-pa-toolbar">
       <Tabs options={VIEWS} value={view} onChange={v => setView(v as AgendaView)}/>
       <div className="blade-pa-nav">
@@ -206,25 +143,28 @@ function AgendaBody({ bundle }: { bundle: ProviderBundle }) {
     </div>
     <ul className="blade-pa-legend" aria-label="Légende">
       <li><i className="blade-pa-swatch open"/>Disponible · {fixed ? MODE_LABELS[fixed] : 'Tes clients peuvent réserver'}</li>
+      <li><i className="blade-pa-swatch blocked"/>Indisponible</li>
       <li><i className="blade-pa-swatch booked"/>Rendez-vous confirmé</li>
       <li><i className="blade-pa-swatch pending"/>En attente d’acompte</li>
     </ul>
     <Status error={msg.error ?? hours.error} message={msg.message}/>
+    {unavailability.error && <p role="alert" className="blade-error">Tes indisponibilités ne s’affichent pas. <BladeButton onClick={() => setTick(t => t + 1)}>Réessayer</BladeButton></p>}
     {hours.loading && !h ? <p role="status">Chargement…</p> : !h ? null
-      : view === 'Mois' ? <MonthGrid dates={dates} anchor={anchor} today={today} plans={plans} byDay={byDay} onPick={d => { setAnchor(d); setView('Jour'); }}/>
-      : <TimeGrid dates={dates} today={today} plans={plans} byDay={byDay} dayActions={dayActions} onCell={(date, time) => {
-          const range = rangeAt(plans[date].ranges, time);
-          setMsg({}); setPopup(range ? { kind: 'open', date, time, range } : { kind: 'add', date, time, tab: 'dispo' });
+      : view === 'Mois' ? <MonthGrid dates={dates} anchor={anchor} today={today} plans={plans} byDay={byDay} blocks={blocks} onPick={d => { setAnchor(d); setView('Jour'); }}/>
+      : <TimeGrid dates={dates} today={today} plans={plans} byDay={byDay} blocks={blocks} dayActions={dayActions} onCell={(date, time) => {
+          const range = rangeAt(plans[date].ranges, time), blocked = blocksAt(blocks[date], time);
+          setMsg({}); setPopup(blocked.length ? { kind: 'blocked', date, blocks: blocked } : range ? { kind: 'open', date, time, range } : { kind: 'add', date, time, tab: 'dispo' });
         }} onBooking={b => { setMsg({}); setPopup({ kind: 'booking', booking: b }); }}/>}
     {popup?.kind === 'add' && h && <AddPopup key={`${popup.date}-${popup.time}-${popup.tab}`} popup={popup} hours={h} plan={plans[popup.date]} bundle={bundle} onClose={() => setPopup(null)} onDone={done}/>}
-    {popup?.kind === 'open' && h && <OpenPopup popup={popup} hours={h} plan={plans[popup.date]} onClose={() => setPopup(null)} onDone={done} onBook={() => setPopup({ kind: 'add', date: popup.date, time: popup.time, tab: 'rdv' })}/>}
+    {popup?.kind === 'open' && h && <OpenPopup popup={popup} hours={h} plan={plans[popup.date]} onClose={() => setPopup(null)} onDone={done} onAdd={tab => setPopup({ kind: 'add', date: popup.date, time: popup.time, tab })}/>}
+    {popup?.kind === 'blocked' && <BlockedPopup popup={popup} onClose={() => setPopup(null)} onDone={done}/>}
     {popup?.kind === 'booking' && <BookingPopup booking={popup.booking} onClose={() => setPopup(null)} onDone={done}/>}
   </>;
 }
 
-function TimeGrid({ dates, today, plans, byDay, dayActions, onCell, onBooking }: { dates: string[]; today: string; plans: Record<string, DayPlan>; byDay: Record<string, AgendaBooking[]>; dayActions: (d: string) => ReactNode; onCell: (date: string, time: string) => void; onBooking: (b: AgendaBooking) => void }) {
+function TimeGrid({ dates, today, plans, byDay, blocks, dayActions, onCell, onBooking }: { dates: string[]; today: string; plans: Record<string, DayPlan>; byDay: Record<string, AgendaBooking[]>; blocks: Record<string, DayBlock[]>; dayActions: (d: string) => ReactNode; onCell: (date: string, time: string) => void; onBooking: (b: AgendaBooking) => void }) {
   const fixed = fixedMode(useProData().modes);
-  const times = gridTimes(dates.map(d => plans[d]), dates.flatMap(d => (byDay[d] ?? []).map(b => hm(b.appointment_time))));
+  const times = gridTimes(dates.map(d => plans[d]), dates.flatMap(d => (byDay[d] ?? []).map(b => hm(b.appointment_time))), dates.flatMap(d => blocks[d]));
   const nowMin = new Date().getHours() * 60 + new Date().getMinutes();
   return <div className="blade-pa-scroll"><div className={`blade-pa-grid ${dates.length === 1 ? 'blade-pa-one' : ''}`} style={{ '--blade-pa-cols': dates.length } as CSSProperties} role="grid" aria-label="Agenda">
     <div className="blade-pa-corner" role="presentation"/>
@@ -239,9 +179,13 @@ function TimeGrid({ dates, today, plans, byDay, dayActions, onCell, onBooking }:
         const past = d < today || (d === today && toMin(t) + 30 <= nowMin);
         const open = rangeAt(plans[d].ranges, t);
         const here = (byDay[d] ?? []).filter(b => hm(b.appointment_time) === t);
-        const state = here.length ? 'réservé' : open ? `disponible, ${rangeModeLabel(open.mode, fixed).toLowerCase()}` : 'sans disponibilité';
-        return <div key={d} role="gridcell" className={`blade-pa-cell ${open ? 'open' : ''} ${past ? 'past' : ''}`}>
+        const blocked = blocksAt(blocks[d], t);
+        // Le libellé n'apparaît que sur la première case visible de chaque indisponibilité.
+        const starting = blocked.find(b => t === times[0] || b.from >= toMin(t));
+        const state = here.length ? 'réservé' : blocked.length ? 'indisponible' : open ? `disponible, ${rangeModeLabel(open.mode, fixed).toLowerCase()}` : 'sans disponibilité';
+        return <div key={d} role="gridcell" className={`blade-pa-cell ${blocked.length ? 'blocked' : open ? 'open' : ''} ${past ? 'past' : ''}`}>
           {!past && <button type="button" className="blade-pa-hit" onClick={() => onCell(d, t)} aria-label={`${dayLong(d)}, ${t}, ${state}`}/>}
+          {starting && !here.length && <span className="blade-pa-block-label" aria-hidden="true">{starting.note || 'Indisponible'}</span>}
           {here.map((b, i) => <button type="button" key={b.id} className={`blade-pa-booking ${b.status === 'pending' ? 'pending' : ''}`} style={i ? { top: `${i * 6}px` } : undefined} onClick={() => onBooking(b)} aria-label={`Rendez-vous ${t}, ${b.client_name}, ${b.services?.name ?? ''}, ${statusLabel[b.status] ?? b.status}`}>
             {t} {b.client_name}{b.services?.name ? ` · ${b.services.name}` : ''}
           </button>)}
@@ -251,16 +195,18 @@ function TimeGrid({ dates, today, plans, byDay, dayActions, onCell, onBooking }:
   </div></div>;
 }
 
-function MonthGrid({ dates, anchor, today, plans, byDay, onPick }: { dates: string[]; anchor: string; today: string; plans: Record<string, DayPlan>; byDay: Record<string, AgendaBooking[]>; onPick: (d: string) => void }) {
+function MonthGrid({ dates, anchor, today, plans, byDay, blocks, onPick }: { dates: string[]; anchor: string; today: string; plans: Record<string, DayPlan>; byDay: Record<string, AgendaBooking[]>; blocks: Record<string, DayBlock[]>; onPick: (d: string) => void }) {
   const month = anchor.slice(0, 7);
   return <div className="blade-pa-month">
     {['Lun', 'Mar', 'Mer', 'Jeu', 'Ven', 'Sam', 'Dim'].map(d => <span key={d} className="blade-pa-month-head">{d}</span>)}
     {dates.map(d => {
       const p = plans[d]; const n = byDay[d]?.length ?? 0;
+      const off = blocks[d].map(blockLabel).join(', ');
       const summary = p.source === 'closed' ? 'Fermé' : p.ranges.length ? rangeLabel(p.ranges) : 'Aucune disponibilité';
-      return <button type="button" key={d} onClick={() => onPick(d)} className={`blade-pa-month-day ${d.slice(0, 7) !== month ? 'other' : ''} ${d === today ? 'blade-today' : ''} ${p.ranges.length ? 'open' : ''}`} aria-label={`${dayLong(d)} : ${summary}${n ? `, ${n} rendez-vous` : ''}. Ouvrir la journée`}>
+      return <button type="button" key={d} onClick={() => onPick(d)} className={`blade-pa-month-day ${d.slice(0, 7) !== month ? 'other' : ''} ${d === today ? 'blade-today' : ''} ${p.ranges.length ? 'open' : ''}`} aria-label={`${dayLong(d)} : ${summary}${off ? `, indisponible ${off}` : ''}${n ? `, ${n} rendez-vous` : ''}. Ouvrir la journée`}>
         <strong>{parseIso(d).getDate()}</strong>
         <small className={p.source === 'closed' ? 'blade-pa-closed' : ''}>{p.source === 'closed' ? 'Fermé' : p.ranges.length ? rangeLabel(p.ranges) : '—'}</small>
+        {off && <small className="blade-pa-closed">Indispo : {off}</small>}
         {n > 0 && <em>{n} rdv</em>}
       </button>;
     })}
@@ -273,9 +219,58 @@ function ModeSelect({ value, onChange }: { value: HoursMode; onChange: (m: Hours
 
 function AddPopup({ popup, hours, plan, bundle, onClose, onDone }: { popup: Extract<Popup, { kind: 'add' }>; hours: AgendaHours; plan: DayPlan; bundle: ProviderBundle; onClose: () => void; onDone: (m: string) => void }) {
   const [tab, setTab] = useState(popup.tab);
+  // Déjà ouvert à cette heure : il n'y a pas de disponibilité à ajouter.
+  const tabs = (Object.keys(ADD_TABS) as AddTab[]).filter(t => t !== 'dispo' || !rangeAt(plan.ranges, popup.time));
   return <Modal title={`${dayLong(popup.date)} · ${popup.time}`} onClose={onClose}>
-    <Tabs options={['Disponibilité', 'Rendez-vous']} value={tab === 'dispo' ? 'Disponibilité' : 'Rendez-vous'} onChange={v => setTab(v === 'Disponibilité' ? 'dispo' : 'rdv')}/>
-    {tab === 'dispo' ? <DispoForm date={popup.date} time={popup.time} hours={hours} plan={plan} onClose={onClose} onDone={onDone}/> : <BookingForm date={popup.date} time={popup.time} bundle={bundle} onClose={onClose} onDone={onDone}/>}
+    <Tabs options={tabs.map(t => ADD_TABS[t])} value={ADD_TABS[tab]} onChange={v => setTab(tabs.find(t => ADD_TABS[t] === v) ?? tab)}/>
+    {tab === 'dispo' ? <DispoForm date={popup.date} time={popup.time} hours={hours} plan={plan} onClose={onClose} onDone={onDone}/>
+      : tab === 'indispo' ? <IndispoForm date={popup.date} time={popup.time} onClose={onClose} onDone={onDone}/>
+      : <BookingForm date={popup.date} time={popup.time} bundle={bundle} onClose={onClose} onDone={onDone}/>}
+  </Modal>;
+}
+
+function IndispoForm({ date, time, onClose, onDone }: { date: string; time: string; onClose: () => void; onDone: (m: string) => void }) {
+  const [start, setStart] = useState(time);
+  const [end, setEnd] = useState(() => suggestedEnd([], time, 60));
+  const [whole, setWhole] = useState(false);
+  const [note, setNote] = useState('');
+  const [busy, setBusy] = useState(false); const [error, setError] = useState('');
+  const save = async () => {
+    if (!whole && (!start || !end || endMin(end) <= toMin(start))) { setError('L’heure de fin doit être après l’heure de début'); return; }
+    setBusy(true); setError('');
+    try {
+      await addUnavailability(date, whole ? null : start, whole ? null : end, note);
+      onDone(`Indisponible le ${dayLong(date)}, ${whole ? 'toute la journée' : `de ${start} à ${end}`}.`);
+    } catch (e) { setError((e as Error).message); setBusy(false); }
+  };
+  return <div className="blade-local-form">
+    <label className="blade-pa-check"><input type="checkbox" checked={whole} onChange={e => setWhole(e.target.checked)}/> Toute la journée</label>
+    {!whole && <div className="blade-pa-pair">
+      <label className="blade-field"><span>Début</span><input type="time" step={1800} value={start} onChange={e => setStart(e.target.value)}/></label>
+      <label className="blade-field"><span>Fin</span><input type="time" step={1800} value={end} onChange={e => setEnd(e.target.value)}/></label>
+    </div>}
+    <label className="blade-field"><span>Note privée (facultative)</span><input value={note} onChange={e => setNote(e.target.value)} maxLength={200} autoComplete="off"/></label>
+    <p className="blade-note">Tes clients ne pourront pas réserver sur cette plage. Les rendez-vous déjà pris restent prévus.</p>
+    <Status error={error}/>
+    <div className="blade-inline"><BladeButton onClick={onClose}>Fermer</BladeButton><BladeButton variant="default" disabled={busy} onClick={save}>{busy ? 'Enregistrement…' : 'Me rendre indisponible'}</BladeButton></div>
+  </div>;
+}
+
+function BlockedPopup({ popup, onClose, onDone }: { popup: Extract<Popup, { kind: 'blocked' }>; onClose: () => void; onDone: (m: string) => void }) {
+  const [busy, setBusy] = useState(false); const [error, setError] = useState('');
+  const remove = async (b: DayBlock) => {
+    setBusy(true); setError('');
+    try { await removeUnavailability(b.id); onDone(`Indisponibilité retirée le ${dayLong(popup.date)} (${blockLabel(b).toLowerCase()}).`); }
+    catch (e) { setError((e as Error).message); setBusy(false); }
+  };
+  return <Modal title={`Indisponible · ${dayLong(popup.date)}`} onClose={onClose}>
+    {popup.blocks.map(b => <div key={b.id}>
+      <p className="blade-lead">{blockLabel(b)}{b.note ? ` · ${b.note}` : ''}</p>
+      <div className="blade-inline"><BladeButton className="blade-pa-danger" disabled={busy} onClick={() => remove(b)}>Retirer cette indisponibilité</BladeButton></div>
+    </div>)}
+    <p className="blade-note">Une fois retirée, tes disponibilités habituelles s’appliquent de nouveau sur cette plage.</p>
+    <Status error={error}/>
+    <div className="blade-inline"><BladeButton onClick={onClose}>Fermer</BladeButton></div>
   </Modal>;
 }
 
@@ -371,7 +366,7 @@ function BookingForm({ date, time, bundle, initial, onClose, onDone }: {
   </div>;
 }
 
-function OpenPopup({ popup, hours, plan, onClose, onDone, onBook }: { popup: Extract<Popup, { kind: 'open' }>; hours: AgendaHours; plan: DayPlan; onClose: () => void; onDone: (m: string) => void; onBook: () => void }) {
+function OpenPopup({ popup, hours, plan, onClose, onDone, onAdd }: { popup: Extract<Popup, { kind: 'open' }>; hours: AgendaHours; plan: DayPlan; onClose: () => void; onDone: (m: string) => void; onAdd: (tab: AddTab) => void }) {
   const fixed = fixedMode(useProData().modes);
   const { date, time, range } = popup;
   const recurring = plan.source === 'week';
@@ -392,7 +387,7 @@ function OpenPopup({ popup, hours, plan, onClose, onDone, onBook }: { popup: Ext
   };
   return <Modal title={`Disponibilité · ${dayLong(date)}`} onClose={onClose}>
     <p className="blade-lead">{range.start_time} – {range.end_time} · {rangeModeLabel(range.mode, fixed)}{recurring ? ` · se répète ${weekdayPlural(date)}` : ' · ce jour seulement'}</p>
-    <div className="blade-inline"><BladeButton variant="default" onClick={onBook}>Ajouter un rendez-vous à {time}</BladeButton></div>
+    <div className="blade-inline"><BladeButton variant="default" onClick={() => onAdd('indispo')}>Me rendre indisponible à {time}</BladeButton><BladeButton onClick={() => onAdd('rdv')}>Ajouter un rendez-vous à {time}</BladeButton></div>
     <fieldset className="blade-pa-scope">
       <legend>Retirer cette disponibilité</legend>
       {recurring && <>
