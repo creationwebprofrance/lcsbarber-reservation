@@ -1,14 +1,14 @@
 // BLADE client booking, shaped by the provider's page settings (places, step order, message, conditions, questions).
 // The browser only collects choices; blade-booking recomputes slots, price, answers and status.
-import { useEffect, useState, type FormEvent } from 'react';
+import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { Link, Navigate, useNavigate, useSearchParams } from 'react-router-dom';
 import { BladeButton, EmptyState, Icon, PageHeading, Section, ArrowRight } from './common';
 import { Field } from './provider';
-import { bladeBooking, fmtDate, fmtPrice, useSession, type BookingCreated, type BookingQuote, type Service } from './data';
-import { bookingPlace, durationLabel, servicePrice } from './booking-place';
+import { bladeBooking, fmtDate, fmtPrice, useSession, type BookingCreated, type BookingsCreated, type BookingQuote, type Service } from './data';
+import { bookingRequest, type CartItem, bookingPlace, durationLabel, servicePrice } from './booking-place';
 import { fixedMode } from './model';
 import { shownAddress } from './customization-model';
-import { DOMICILE_OFFERS, PHONE_OK, allowedModes, checkAnswers, modeLabel, serviceDuration, stepsFor, type Mode, type StepKey } from '../../supabase/functions/_shared/blade-booking-rules';
+import { CART_CONFLICT, cartConflict, bookingTotals, DOMICILE_OFFERS, PHONE_OK, allowedModes, checkAnswers, modeLabel, serviceDuration, stepsFor, type Mode, type StepKey } from '../../supabase/functions/_shared/blade-booking-rules';
 import { RequestSlot } from './requests';
 import { DepositButton } from './live';
 import { pageOf, useMediaUrls, usePublicPage, type PublicPage } from './customization-data';
@@ -36,7 +36,7 @@ export function Reserve() {
   if (page.loading) return <p role="status">Chargement…</p>;
   if (!page.data) return <><PageHeading title="Réserver"/><EmptyState icon="user" title="Professionnel introuvable" description="Ce professionnel ne prend pas de rendez-vous en ligne pour le moment." action={<BladeButton asChild><Link to="/blade/client">Rechercher un professionnel</Link></BladeButton>}/></>;
   if (!canBook(page.data)) return <EmptyState icon="scissors" title="Profil incomplet" description="Ce professionnel ne propose pas encore de prestation avec un tarif." action={<BladeButton asChild><Link to={`/blade/profil/${page.data.provider_id}`}>Voir le profil</Link></BladeButton>}/>;
-  return <BookingFlow key={`${page.data.provider_id}:${lieu}:${prestation}`} data={page.data} initialPlace={lieu} initialService={prestation}/>;
+  return <BookingFlow key={`${session.user.id}:${page.data.provider_id}:${lieu}:${prestation}`} data={page.data} initialPlace={lieu} initialService={prestation}/>;
 }
 
 function BookingFlow({ data, initialService, initialPlace }: { data: PublicPage; initialPlace: Mode | null; initialService: string | null }) {
@@ -71,8 +71,12 @@ function BookingFlow({ data, initialService, initialPlace }: { data: PublicPage;
   const dateFirst = settings.step_order === 'date';
   const slotService = dateFirst ? undefined : service?.id;
   const [quote, setQuote] = useState<{ loading: boolean; data: BookingQuote | null; error: string | null }>({ loading: false, data: null, error: null });
+  const [person, setPerson] = useState('');
+  const [cart, setCart] = useState<CartItem[]>([]);
+  const inFlight = useRef(false);
   const [sending, setSending] = useState(false);
   const [sendError, setSendError] = useState<string | null>(null);
+  useEffect(() => { setSendError(null); }, [step, addressOk]);
   // Même contrôle des indisponibilités pour les horaires historiques LCS et les autres agendas.
   const [proDays, setProDays] = useState<{ loading: boolean; list: { date: string }[]; error: string | null }>({ loading: false, list: [], error: null });
   useEffect(() => {
@@ -99,7 +103,7 @@ function BookingFlow({ data, initialService, initialPlace }: { data: PublicPage;
 
   const needsAddress = mode === 'deplacement' && !addressOk;
   useEffect(() => {
-    if (step !== 'recap' || !service || !mode || !date || !time || needsAddress) return;
+    if (step !== 'recap' || !service || !mode || !date || !time || needsAddress) { setQuote({ loading: false, data: null, error: null }); return; }
     let alive = true; setQuote({ loading: true, data: null, error: null });
     bladeBooking<BookingQuote>({ action: 'quote', service_id: service.id, mode, date, time, address: addressOk })
       .then(r => alive && setQuote({ loading: false, data: r, error: null }))
@@ -113,28 +117,77 @@ function BookingFlow({ data, initialService, initialPlace }: { data: PublicPage;
   function chooseTime(t: string) {
     setTime(t);
     // Avec l’ordre « date d’abord », le serveur indique la durée disponible par créneau.
-    if (dateFirst && place && service && serviceDuration(service, mode) <= (slots.maxDuration?.[t] ?? 0)) {
+    if (dateFirst && place && service && fitsCart(service, t)) {
       setStep('recap');
       return;
     }
     if (dateFirst) setService(null);
     next('time');
   }
-  const priceOf = (s: Service) => servicePrice(s, isLcs, mode) ?? s.price;
+  const canChangePlace = !fixed && steps[0] === 'service';
   const rules = settings.booking_rules;
 
+  const fitsCart = (s: Service, t: string) => {
+    const duration = serviceDuration(s, mode);
+    return offeredHere(s, mode) && (!dateFirst || duration <= (slots.maxDuration?.[t] ?? Infinity))
+      && !!date && !cartConflict(cart, { date, time: t, duration });
+  };
+  const candidates = dateFirst ? data.services : service ? [service] : [];
+  const shortest = step === 'time' ? candidates.filter(s => offeredHere(s, mode))
+    .sort((a, b) => serviceDuration(a, mode) - serviceDuration(b, mode))[0] : null;
+  const freeTimes = shortest ? slots.list.filter(t => fitsCart(shortest, t)) : [];
+  const conflict = service && date && time && cartConflict(cart, { date, time, duration: serviceDuration(service, mode) });
+  const current: CartItem | null = step === 'recap' && service && mode && date && time && !needsAddress && quote.data
+    ? { service, mode, date, time, address: addressOk, person, duration: serviceDuration(service, mode), estimate: quote.data } : null;
+  const selectionItems = current ? [...cart, current] : cart;
+  const count = selectionItems.length;
+  const totals = bookingTotals(selectionItems.map(i => i.estimate));
+  const summary = count > 1 && <p className="blade-note">Total général pour {count} rendez-vous : <strong>{fmtPrice(totals.total)}</strong>{totals.deposit > 0 && <> · Acomptes au total : <strong>{fmtPrice(totals.deposit)}</strong></>}</p>;
+
+  function addAnother() {
+    if (!current || conflict || count >= 5 || sending) return;
+    setCart(selectionItems);
+    setService(null); setPerson(''); setDate(null); setTime(null);
+    setQuote({ loading: false, data: null, error: null }); setSendError(null);
+    setStep(steps[0]);
+  }
+
+  // Le rendez-vous repris devient celui du formulaire.
+  function resume(index: number, edit = false) {
+    const item = cart[index];
+    if (!item || sending) return;
+    const remaining = cart.filter((_, n) => n !== index);
+    if (edit && current) remaining.push(current);
+    setCart(remaining);
+    setService(item.service); setMode(item.mode); setPerson(item.person);
+    setAddress(item.address); setAddressOk(item.address);
+    setDate(item.date); setTime(edit ? null : item.time);
+    setSlots({ loading: false, list: [], error: null });
+    setQuote({ loading: false, data: edit ? null : item.estimate, error: null });
+    setSendError(null); setStep(edit ? 'time' : 'recap');
+  }
+
   async function submit(e: FormEvent) {
-    e.preventDefault(); if (!service || !mode || !date || !time || needsAddress || !quote.data || sending) return;
+    e.preventDefault();
+    if (!current || conflict || inFlight.current) return;
     if (!PHONE_OK(phone)) { setSendError('Numéro de téléphone invalide (10 chiffres minimum).'); return; }
     const checked = checkAnswers(settings.custom_questions, answers);
     if (checked.error) { setSendError(checked.error); return; }
     if (rules && !rulesAck) { setSendError(`Accepte les conditions de ${data.name} pour réserver.`); return; }
+    inFlight.current = true;
     setSending(true); setSendError(null);
     try {
-      const r = await bladeBooking<BookingCreated>({ action: 'create', service_id: service.id, mode, date, time, address: addressOk, name: name.trim(), phone: phone.trim(), notes: notes.trim() || undefined, answers, rules_ack: rulesAck });
-      navigate(`/blade/client/confirmation?rdv=${r.booking_id}&statut=${r.status}&acompte=${r.deposit}&total=${r.total}&pro=${data.provider_id}`);
-    } catch (err) { setSendError((err as Error).message); if (/créneau/i.test((err as Error).message)) { setTime(null); setStep('time'); } }
-    finally { setSending(false); }
+      const r = await bladeBooking<BookingCreated | BookingsCreated>({ ...bookingRequest(selectionItems),
+        name: name.trim(), phone: phone.trim(), notes: notes.trim() || undefined, answers, rules_ack: rulesAck });
+      const id = 'booking_ids' in r ? `${r.booking_ids[0]}&nb=${r.booking_ids.length}` : r.booking_id;
+      navigate(`/blade/client/confirmation?rdv=${id}&statut=${r.status}&acompte=${r.deposit}&total=${r.total}&pro=${data.provider_id}`);
+    } catch (err) {
+      const { message, index } = err as Error & { index?: number };
+      const item = selectionItems[index ?? -1];
+      setSendError(item ? `Rendez-vous n°${index! + 1} (${item.estimate.quote.label}, ${fmtDate(item.date)} à ${item.time}) : ${message}` : message);
+      if (count === 1 && /créneau/i.test(message)) { setTime(null); setStep('time'); }
+      inFlight.current = false; setSending(false);
+    }
   }
 
   const selection: [string, string][] = [
@@ -144,23 +197,28 @@ function BookingFlow({ data, initialService, initialPlace }: { data: PublicPage;
   if (!fixed) selection.push(['Lieu', mode ? modeLabel(mode, data.name) : '—']);
   if (fixed === 'domicile') selection.push(['Adresse', salon]);
   selection.push(['Date', date ? fmtDate(date) : '—'], ['Horaire', time ?? '—']);
+  if (person.trim()) selection.push(['Pour', person.trim()]);
+  if (current && cart.length) selection.push(['Prix', fmtPrice(current.estimate.quote.total)]);
   const addressField = <div className="blade-fields" style={{ marginTop: 16 }}>
-    <Field label="Ton adresse complète" value={address} onChange={setAddress} required/>
+    <Field label="Ton adresse complète" value={address} onChange={v => { setAddress(v); setAddressOk(''); }} required/>
     <BladeButton type="button" variant="default" disabled={address.trim().length < 8} onClick={() => { setAddressOk(address.trim()); if (step === 'place') next('place'); }}>{step === 'place' ? 'Continuer' : 'Calculer le prix'} <ArrowRight size={16}/></BladeButton>
   </div>;
 
   return <BrandScope accent={settings.accent_color} font={settings.font_key}>
     <PageHeading title="Réserver" description={`${data.name} · choisis ta prestation et ton créneau.`}/>
     {settings.welcome_message && <p className="blade-brand-welcome">{settings.welcome_message}</p>}
-    <ol className="blade-steps">{steps.map((s, i) => <li key={s}><BladeButton aria-pressed={step === s} className={step === s ? 'active' : ''} disabled={!canOpen(s)} onClick={() => canOpen(s) && setStep(s)}><span>{i + 1}</span>{STEP_LABEL[s]}</BladeButton></li>)}</ol>
+    <ol className="blade-steps">{steps.map((s, i) => <li key={s}><BladeButton aria-pressed={step === s} className={step === s ? 'active' : ''} disabled={sending || !canOpen(s)} onClick={() => canOpen(s) && setStep(s)}><span>{i + 1}</span>{STEP_LABEL[s]}</BladeButton></li>)}</ol>
+    {cart.length > 0 && <BladeButton type="button" disabled={sending} onClick={() => resume(cart.length - 1)}>{current ? 'Retirer le rendez-vous en cours' : 'Abandonner cet ajout et revenir au récapitulatif'}</BladeButton>}
     <div className="blade-two-columns">
       <Section key={step} className="blade-step-panel" title={STEP_LABEL[step]}>
         {step === 'service' && (!data.services.length ? <EmptyState icon="scissors" title="Aucune prestation disponible" compact/> :
           <ServiceGroups data={data}>{list => <div className="blade-choices">{list.map(s => {
-            const tooLong = dateFirst && time && serviceDuration(s, mode) > (slots.maxDuration?.[time] ?? Infinity);
-            const ok = offeredHere(s, mode) && !tooLong;
-            return <button type="button" key={s.id} disabled={!ok} className={`blade-choice ${service?.id === s.id ? 'active' : ''}`} aria-pressed={service?.id === s.id} onClick={() => { setService(s); next('service'); }}>
-            <strong>{s.name}</strong>{s.description && <small>{s.description}</small>}<span>{ok ? `${fmtPrice(priceOf(s))} · ${durationLabel(s, mode)}` : tooLong ? 'Créneau trop court' : 'Non proposé pour ce lieu'}</span>
+            const tooLong = dateFirst && time && offeredHere(s, mode) && !fitsCart(s, time);
+            const changePlace = canChangePlace && !offeredHere(s, mode);
+            const offeredMode = changePlace ? 'deplacement' : mode;
+            const ok = offeredHere(s, offeredMode) && !tooLong;
+            return <button type="button" key={s.id} disabled={!ok} className={`blade-choice ${service?.id === s.id ? 'active' : ''}`} aria-pressed={service?.id === s.id} onClick={() => { setService(s); if (changePlace) setMode('deplacement'); if (!dateFirst) setTime(null); next('service'); }}>
+            <strong>{s.name}</strong>{s.description && <small>{s.description}</small>}<span>{ok ? `${fmtPrice(servicePrice(s, isLcs, offeredMode) ?? s.price)} · ${durationLabel(s, offeredMode)}${changePlace ? ' · chez toi uniquement' : ''}` : tooLong ? 'Créneau trop court' : 'Non proposé pour ce lieu'}</span>
           </button>; })}</div>}</ServiceGroups>)}
 
         {!fixed && step === 'place' && <>
@@ -183,9 +241,9 @@ function BookingFlow({ data, initialService, initialPlace }: { data: PublicPage;
             : <EmptyState title="Aucune disponibilité ouverte" description={`${data.name} n’a pas de créneau libre dans les 3 prochains mois. Contacte-le directement.`} compact/>)
           : <div className="blade-choices blade-choices-small">{dayList.map(d => <button type="button" key={d.date} className={`blade-choice ${date === d.date ? 'active' : ''}`} aria-pressed={date === d.date} onClick={() => { setDate(d.date); setTime(null); next('date'); }}><strong>{fmtDate(d.date)}</strong></button>)}</div>)}
 
-        {step === 'time' && (slots.loading ? <p role="status">Chargement des horaires…</p> : slots.error ? <p role="alert">{slots.error}</p> : !slots.list.length
+        {step === 'time' && (slots.loading ? <p role="status">Chargement des horaires…</p> : slots.error ? <p role="alert">{slots.error}</p> : !freeTimes.length
           ? <EmptyState title="Plus aucun horaire libre ce jour" description="Choisis une autre date." compact action={<BladeButton onClick={() => setStep('date')}>Changer de date</BladeButton>}/>
-          : <div className="blade-choices blade-choices-small">{slots.list.map(t => <button type="button" key={t} className={`blade-choice ${time === t ? 'active' : ''}`} aria-pressed={time === t} onClick={() => chooseTime(t)}><strong>{t}</strong></button>)}</div>)}
+          : <div className="blade-choices blade-choices-small">{freeTimes.map(t => <button type="button" key={t} className={`blade-choice ${time === t ? 'active' : ''}`} aria-pressed={time === t} onClick={() => chooseTime(t)}><strong>{t}</strong></button>)}</div>)}
 
         {step === 'recap' && <form className="blade-local-form" onSubmit={submit}>
           {needsAddress ? addressField : quote.loading ? <p role="status">Calcul du prix…</p> : quote.error ? <p role="alert">{quote.error}</p> : quote.data && <dl className="blade-key-values">
@@ -197,7 +255,16 @@ function BookingFlow({ data, initialService, initialPlace }: { data: PublicPage;
             <div><dt><strong>Total</strong></dt><dd><strong>{fmtPrice(quote.data.quote.total)}</strong></dd></div>
             {quote.data.deposit > 0 && <div><dt>Acompte à régler</dt><dd>{fmtPrice(quote.data.deposit)}</dd></div>}
           </dl>}
-          {!needsAddress && quote.data && <p className="blade-note">{quote.data.status === 'pending' ? `Ton rendez-vous sera confirmé dès que ${data.name} aura reçu ton acompte (Revolut ou carte).` : 'Ton rendez-vous sera confirmé immédiatement.'}</p>}
+          {conflict && <p role="alert" className="blade-error">{CART_CONFLICT}</p>}
+          {current && <>
+            <label className="blade-field"><span>Pour qui ? (si ce n'est pas pour toi)</span>
+              <input value={person} maxLength={60} onChange={e => setPerson(e.target.value.replace(/[\p{Cc}\u2028\u2029]/gu, ''))}/>
+            </label>
+            {count < 5 ? <BladeButton type="button" disabled={sending || !!conflict} onClick={addAnother}>Ajouter un autre rendez-vous</BladeButton>
+              : <p className="blade-note">Tu as atteint la limite de 5 rendez-vous par réservation.</p>}
+            {count > 1 && current.estimate.status === 'pending' && <p className="blade-note">Tu régleras chaque acompte séparément dans « Mes rendez-vous ».</p>}
+          </>}
+          {!needsAddress && quote.data && count === 1 && <p className="blade-note">{quote.data.status === 'pending' ? `Ton rendez-vous sera confirmé dès que ${data.name} aura reçu ton acompte (Revolut ou carte).` : 'Ton rendez-vous sera confirmé immédiatement.'}</p>}
           <div className="blade-fields">
             <Field label="Nom" value={name} onChange={setName} required/>
             <Field label="Téléphone" type="tel" value={phone} onChange={setPhone} required/>
@@ -208,12 +275,27 @@ function BookingFlow({ data, initialService, initialPlace }: { data: PublicPage;
             <Field label="Message (facultatif)" value={notes} onChange={setNotes}/>
           </div>
           {rules && <div className="blade-brand-welcome"><strong>Conditions de {data.name}</strong><p>{rules}</p><label className="blade-checkbox"><input type="checkbox" checked={rulesAck} onChange={e => setRulesAck(e.target.checked)}/>J’ai lu et j’accepte ces conditions</label></div>}
+          {summary}
           {sendError && <p role="alert" className="blade-error">{sendError}</p>}
-          <BladeButton type="submit" variant="default" disabled={sending || needsAddress || !quote.data || name.trim().length < 2 || !phone.trim() || (!!rules && !rulesAck)}>{sending ? 'Enregistrement…' : 'Confirmer la réservation'}</BladeButton>
+          <BladeButton type="submit" variant="default" disabled={sending || !current || !!conflict || name.trim().length < 2 || !phone.trim() || (!!rules && !rulesAck)}>{sending ? 'Enregistrement…' : count > 1 ? `Confirmer les ${count} rendez-vous` : 'Confirmer la réservation'}</BladeButton>
         </form>}
       </Section>
       <Section title="Ta sélection">
-        <dl className="blade-key-values">{selection.map(([k, v]) => <div key={k}><dt>{k}</dt><dd>{v}</dd></div>)}{mode === 'deplacement' && addressOk && <div><dt>Adresse</dt><dd>{addressOk} {fixed && <button type="button" className="blade-text-link" onClick={() => { setAddressOk(''); setQuote({ loading: false, data: null, error: null }); setStep('recap'); }}>Modifier l’adresse</button>}</dd></div>}</dl>
+        {cart.map((item, index) => {
+          const label = `rendez-vous n°${index + 1} du ${fmtDate(item.date)} à ${item.time}`;
+          return <div key={index}>
+            <p><strong>{index + 1}. {item.estimate.quote.label} · {fmtPrice(item.estimate.quote.total)}</strong></p>
+            <p>{item.person.trim() || 'Toi'} · {fmtDate(item.date)} à {item.time}</p>
+            <p className="blade-note">{item.mode === 'deplacement' ? item.address : salon}</p>
+            <div className="blade-secondary-links">
+              {current && <button type="button" className="blade-text-link" aria-label={`Modifier le ${label}`} disabled={sending} onClick={() => resume(index, true)}>Modifier</button>}
+              <button type="button" className="blade-text-link" aria-label={`Retirer le ${label}`} disabled={sending} onClick={() => { setCart(cart.filter((_, n) => n !== index)); setSendError(null); }}>Retirer</button>
+            </div>
+          </div>;
+        })}
+        {cart.length > 0 && <strong>Rendez-vous n°{cart.length + 1}</strong>}
+        <dl className="blade-key-values">{selection.map(([k, v]) => <div key={k}><dt>{k}</dt><dd>{v}</dd></div>)}{mode === 'deplacement' && addressOk && <div><dt>Adresse</dt><dd>{addressOk} {fixed && service && time && !sending && <button type="button" className="blade-text-link" onClick={() => { setAddressOk(''); setQuote({ loading: false, data: null, error: null }); setStep('recap'); }}>Modifier l’adresse</button>}</dd></div>}</dl>
+        {summary}
         <div className="blade-secondary-links"><Link to={`/blade/client/profil-professionnel?pro=${data.provider_id}`}>Profil de {data.name} <ArrowRight size={16}/></Link></div>
       </Section>
     </div>
@@ -248,10 +330,13 @@ export function Confirmation() {
   if (!id) return <><PageHeading title="Confirmation"/><EmptyState title="Aucune réservation à confirmer" action={<BladeButton asChild variant="default"><Link to="/blade/client/reserver">Réserver</Link></BladeButton>}/></>;
   const pending = status === 'pending';
   const pro = p.get('pro');
-  return <><ConfirmHero done={!pending} pro={pro && /^[0-9a-f-]{36}$/i.test(pro) ? pro : null}/><PageHeading title={pending ? 'Réservation enregistrée' : 'Rendez-vous confirmé'} description={pending ? 'Il reste à régler l’acompte.' : 'À bientôt !'}/>
-    <Section title={pending ? 'Acompte à régler' : 'C’est noté'}>
-      <p>Total : <strong>{fmtPrice(total)}</strong>{pending && <> · Acompte : <strong>{fmtPrice(deposit)}</strong></>}</p>
-      {pending ? <><p className="blade-note">Ton rendez-vous sera confirmé dès que le professionnel aura reçu l’acompte.</p><DepositButton bookingId={id}/></> : <p className="blade-note">Tu recevras un email de confirmation.</p>}
+  const count = Number(p.get('nb'));
+  const many = Number.isInteger(count) && count >= 2 && count <= 5;
+  const title = many ? `${count} ${pending ? 'réservations enregistrées' : 'rendez-vous confirmés'}` : pending ? 'Réservation enregistrée' : 'Rendez-vous confirmé';
+  return <><ConfirmHero done={!pending} pro={pro && /^[0-9a-f-]{36}$/i.test(pro) ? pro : null}/><PageHeading title={title} description={many ? 'Retrouve chaque rendez-vous dans « Mes rendez-vous ».' : pending ? 'Il reste à régler l’acompte.' : 'À bientôt !'}/>
+    <Section title={pending ? many ? 'Acomptes à régler' : 'Acompte à régler' : 'C’est noté'}>
+      <p>Total : <strong>{fmtPrice(total)}</strong>{pending && <> · {many ? 'Total des acomptes' : 'Acompte'} : <strong>{fmtPrice(deposit)}</strong></>}</p>
+      {many ? pending && <p className="blade-note">Règle chaque acompte séparément dans « Mes rendez-vous ». Vérifie le montant sur le lien de paiement avant de payer. Le professionnel confirmera chaque rendez-vous après réception.</p> : pending ? <><p className="blade-note">Ton rendez-vous sera confirmé dès que le professionnel aura reçu l’acompte.</p><DepositButton bookingId={id}/></> : <p className="blade-note">Tu recevras un email de confirmation.</p>}
       <div className="blade-secondary-links"><Link to="/blade/client/rendez-vous">Mes rendez-vous <ArrowRight size={16}/></Link></div>
     </Section></>;
 }

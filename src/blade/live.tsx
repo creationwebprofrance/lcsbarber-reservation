@@ -5,7 +5,7 @@ import { Link } from 'react-router-dom';
 import { LoaderCircle, Star } from 'lucide-react';
 import { EmptyState, Icon, BladeButton, Tabs } from './common';
 import { durationLabel } from './booking-place';
-import { type Mode } from '../../supabase/functions/_shared/blade-booking-rules';
+import { depositFor, type Mode } from '../../supabase/functions/_shared/blade-booking-rules';
 import { RequestSlot } from './requests';
 import { canRequestSlot } from './request-model';
 import { useServices, useReviews, useAvailability, useBookings, useClients, useSession, fmtDate, fmtPrice, statusLabel, isoDate, getDepositLinks, getMyTipOffers, type Booking, type DepositLinks, type TipOffer } from './data';
@@ -84,7 +84,7 @@ export function LiveMyBookings() {
   const list = (data ?? []).filter(b => tab === 'À venir' ? b.appointment_date >= today : b.appointment_date < today);
   const deposits = (data ?? []).filter(b => b.appointment_date >= today && needsDeposit(b));
   return <><Tabs options={['À venir', 'Passés']} value={tab} onChange={setTab} />{loading ? <Loading /> : error ? <Failed error={error} /> : list.length ? <Table columns={['Date', 'Heure', 'Professionnel', 'Prestation', 'Statut', 'Total', 'Lieu']} rows={(tab === 'Passés' ? [...list].reverse() : list).map(b => [...bookingRows([b], false)[0], b.client_address ?? '—'])} /> : <EmptyState title={tab === 'À venir' ? 'Aucun rendez-vous à venir' : 'Aucun rendez-vous passé'} compact />}
-    {deposits.length > 0 && <section className="blade-section"><div className="blade-section-heading"><h2>Acomptes à régler</h2></div><div className="blade-provider-list">{deposits.map(b => <article key={b.id}><div><h3>{fmtDate(b.appointment_date)} · {b.appointment_time.slice(0, 5)}</h3><p>{b.services?.name ?? 'Prestation'} · {fmtPrice(b.total_price)}</p></div><DepositButton bookingId={b.id} /></article>)}</div></section>}<TipOffers /></>;
+    {deposits.length > 0 && <section className="blade-section"><div className="blade-section-heading"><h2>Acomptes à régler</h2></div><div className="blade-provider-list">{deposits.map(b => <article key={b.id}><div><h3>{fmtDate(b.appointment_date)} · {b.appointment_time.slice(0, 5)}</h3><p>{b.services?.name ?? 'Prestation'} · {fmtPrice(b.total_price)} · Acompte : {fmtPrice(depositFor(b.total_price))}</p></div><DepositButton bookingId={b.id} /></article>)}</div></section>}<TipOffers /></>;
 }
 
 export function DepositButton({ bookingId }: { bookingId: string }) {

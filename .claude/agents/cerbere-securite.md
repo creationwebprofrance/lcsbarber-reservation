@@ -17,6 +17,7 @@ Le diff non commité, ou le dernier commit (`git diff HEAD~1`) si tout est commi
 Si on te donne une branche ou des fichiers, relis ceux-là.
 
 ## Points de contrôle propres à BLADE
+- Dans `blade-booking`, vérifie pour `create_many` le prestataire unique, les devis serveur, les quotas par élément et par mois, les conflits et la relecture des créneaux avant l’unique insertion.
 
 - Agenda modifiable (lis `supabase/staged/agenda-modifier/`, appliquée le 2026-12-23) — journal privé sans politique ni accès direct, modifications par le propriétaire actif, réservation unique de l’envoi par service_role dans blade-notify.
 

@@ -1,5 +1,28 @@
 import { describe, expect, test } from 'bun:test';
-import { requestDays } from '../../supabase/functions/_shared/blade-booking-rules.ts';
+import { bookingMonths, bookingTotals, cartConflict, requestDays } from '../../supabase/functions/_shared/blade-booking-rules.ts';
+
+test('conflits dans les deux sens, bornes exclues et passage de minuit', () => {
+  const a = { date: '2026-12-31', time: '23:30', duration: 60 };
+  const b = { date: '2027-01-01', time: '00:00', duration: 30 };
+  expect(cartConflict([], a)).toBe(false);
+  expect(cartConflict([a], a)).toBe(true);
+  expect(cartConflict([a], { ...a, time: '23:00', duration: 31 })).toBe(true);
+  expect(cartConflict([a], { ...a, time: '23:00', duration: 30 })).toBe(false);
+  expect(cartConflict([a], b)).toBe(true);
+  expect(cartConflict([b], a)).toBe(true);
+  expect(cartConflict([a], { ...b, time: '00:30' })).toBe(false);
+  expect(cartConflict([a], { ...a, date: b.date })).toBe(false);
+});
+
+test('quota par mois du rendez-vous, même si les dates sont mélangées', () => {
+  const months = bookingMonths(['2026-12-31', '2027-01-01', '2026-12-30'].map(date => ({ date })));
+  expect([...months]).toEqual([['2026-12', [0, 2]], ['2027-01', [1]]]);
+});
+
+test('les acomptes sont calculés séparément puis additionnés', () => {
+  expect(bookingTotals([12.1, 13.2].map(total => ({ quote: { total }, deposit: depositFor(total) }))))
+    .toEqual({ total: 25.3, deposit: 20 });
+});
 
 describe('Indisponibilités en heure de Paris', () => {
   const date = '2026-07-14';

@@ -1,4 +1,5 @@
 # Architecture rules
+- Dans `blade-booking`, `create_many` valide chaque rendez-vous comme `create`, contrôle le panier avec `cartConflict`, insère les lignes ensemble et envoie un récapitulatif par destinataire.
 
 - L’édition de l’agenda réutilise les RPC horaires et ajoute deux RPC propriétaire et un envoi unique via blade-notify (voir `supabase/staged/agenda-modifier/`, appliquée le 2026-12-23).
 

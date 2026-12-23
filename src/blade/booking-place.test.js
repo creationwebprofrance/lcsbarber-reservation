@@ -1,5 +1,18 @@
 import { expect, test } from 'bun:test';
-import { bookingPlace, servicePrice } from './booking-place';
+import { bookingPlace, bookingRequest, servicePrice } from './booking-place';
+
+test('le panier envoie seulement les choix et conserve la personne après retrait', () => {
+  const first = { service: { id: 'a', price: 99 }, mode: 'domicile', date: '2027-01-02', time: '10:00',
+    person: ' ', address: 'Adresse précédente', duration: 45, estimate: { deposit: 5 } };
+  const second = { ...first, mode: 'deplacement', time: '12:00', address: ' 1 rue Exemple ', person: ' Zoé ' };
+  const a = { service_id: 'a', mode: 'domicile', date: first.date, time: '10:00' };
+  const b = { ...a, mode: 'deplacement', time: '12:00', address: '1 rue Exemple', person: 'Zoé' };
+  expect(bookingRequest([first, second])).toEqual({ action: 'create_many', items: [a, b] });
+  expect(bookingRequest([second])).toEqual({ action: 'create', ...b });
+  expect(bookingRequest(Array(5).fill(first)).items).toHaveLength(5);
+  expect(() => bookingRequest(Array(6).fill(first))).toThrow();
+  expect(() => bookingRequest([])).toThrow();
+});
 
 test('le lieu doit être proposé par le pro', () => {
   const both = ['domicile', 'deplacement'];

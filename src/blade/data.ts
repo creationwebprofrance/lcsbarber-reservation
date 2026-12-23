@@ -566,12 +566,13 @@ export const getMyLoyaltyUsage = () => rpc<LoyaltyUsage>('blade_my_loyalty_usage
 // ---- BLADE client booking (server recomputes slots, price and status) ----
 export type BookingQuote = { quote: import('../../supabase/functions/_shared/blade-booking-rules').Quote; status: 'pending' | 'confirmed'; deposit: number; travel_minutes: number };
 export type BookingCreated = { booking_id: string; status: 'pending' | 'confirmed'; total: number; deposit: number; email_sent: boolean };
+export type BookingsCreated = Omit<BookingCreated, 'booking_id'> & { booking_ids: string[] };
 export async function bladeBooking<T>(body: Record<string, unknown>): Promise<T> {
   const { data, error } = await supabase.functions.invoke('blade-booking', { body });
   if (error) {
     if (error instanceof FunctionsHttpError) {
       const details = await error.context.json().catch(() => null);
-      throw new Error(details?.error ?? 'Service indisponible. Réessaie.');
+      throw Object.assign(new Error(details?.error ?? 'Service indisponible. Réessaie.'), { index: details?.index });
     }
     throw new Error('Connexion impossible. Réessaie.');
   }

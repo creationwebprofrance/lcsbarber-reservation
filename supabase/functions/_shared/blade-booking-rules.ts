@@ -84,6 +84,33 @@ export function slotsForDate(rules: Rule[], overrides: Override[], mode: Mode, i
 }
 
 export type BusyInterval = { starts_at: string; ends_at: string };
+export type CartSlot = { date: string; time: string; duration: number };
+export const CART_CONFLICT = "Deux rendez-vous de ta sélection se chevauchent. Change l'heure de l'un d'eux.";
+
+// Les instants parisiens couvrent aussi minuit et les changements d’heure.
+export function cartConflict(cart: CartSlot[], candidate: CartSlot): boolean {
+  if (!cart.length) return false;
+  const start = parisInstant(candidate.date, candidate.time).getTime();
+  return cart.some(item => {
+    const other = parisInstant(item.date, item.time).getTime();
+    return start < other + item.duration * 60000 && other < start + candidate.duration * 60000;
+  });
+}
+
+export function bookingMonths(items: { date: string }[]) {
+  const months = new Map<string, number[]>();
+  items.forEach(({ date }, index) => {
+    const month = date.slice(0, 7);
+    if (!months.has(month)) months.set(month, []);
+    months.get(month)!.push(index);
+  });
+  return months;
+}
+
+export function bookingTotals(items: { quote: Quote; deposit: number }[]) {
+  const sum = (values: number[]) => values.reduce((n, v) => n + Math.round(v * 100), 0) / 100;
+  return { total: sum(items.map(i => i.quote.total)), deposit: sum(items.map(i => i.deposit)) };
+}
 export type BusyCalendar = {
   busy: BusyInterval[];
   days: { date: string; ranges: { start: string; end: string; mode: BookingModes }[] }[];
