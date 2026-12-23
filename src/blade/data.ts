@@ -491,6 +491,48 @@ export async function remindProfile(providerId: string): Promise<string> {
 }
 export const profileRemindersStopped = (checkOnly: boolean) =>
   rpc<boolean>('blade_stop_profile_reminders', { p_check_only: checkOnly });
+
+type Announcement = { id: string; title: string; body: string; created_at: string };
+type Recipient = { provider_id: string; name: string };
+export type AnnouncementTarget = Recipient & { has_email: boolean; opted_out: boolean };
+export type AdminAnnouncement = Announcement & {
+  recipients: (Recipient & { read_at: string | null; sent_at: string | null; failed_at: string | null; pending: boolean; email_requested: boolean })[];
+};
+
+async function announcementRpc<T>(fn: string, args: Record<string, unknown> = {}) {
+  const { data, error } = await (supabase as SupabaseClient).rpc(fn, args);
+  if (error?.code === 'PGRST202') throw new Error('Les notifications ne sont pas encore activées.');
+  if (error?.code === '22023') throw new Error(error.message);
+  if (error) throw new Error(fn === 'blade_admin_create_announcement'
+    ? 'Création non confirmée. Vérifie l’historique avant de réessayer.'
+    : 'Impossible de charger les notifications.');
+  return data as T;
+}
+
+export const useAdminAnnouncements = (refresh: number) => useRead(() => Promise.all([
+  announcementRpc<AdminAnnouncement[]>('blade_admin_announcements'),
+  announcementRpc<AnnouncementTarget[]>('blade_admin_announcement_targets'),
+]), [refresh]);
+export const createAnnouncement = (title: string, body: string, providers: string[], email: boolean) =>
+  announcementRpc<string>('blade_admin_create_announcement', { p_title: title, p_body: body, p_providers: providers, p_email: email });
+export const useMyAnnouncements = (refresh: number) =>
+  useRead(() => announcementRpc<Announcement[]>('blade_my_announcements'), [refresh]);
+export const readAnnouncement = (id: string) => announcementRpc<void>('blade_read_announcement', { p_id: id });
+
+export async function sendAnnouncement(id: string, providerId: string): Promise<string> {
+  const { data, error } = await supabase.functions.invoke('blade-notify', {
+    body: { event: 'announcement', announcement_id: id, provider_id: providerId },
+  });
+  if (!error && data?.email_sent === true) return 'E-mail envoyé.';
+  const messages: Record<string, string> = {
+    sent: 'E-mail déjà envoyé.', pending: 'En attente de confirmation. Vérifie l’historique.',
+    opted_out: 'Désinscrit des e-mails.', no_email: 'Sans e-mail.',
+    ineligible: 'Profil indisponible.', failed: 'Échec de l’envoi.',
+    quota: 'Limite de 50 e-mails par jour atteinte. Renvoie les e-mails manquants demain.',
+  };
+  if (error || !messages[data?.reason]) throw new Error('Envoi non confirmé');
+  return messages[data.reason];
+}
 /** Totaux calculés comme l'ancien admin LCS Barber (onglet Clients). */
 export type LcsTotals = { clients: number; bookings: number; revenue: number; pending: number };
 export const useLcsTotals = (enabled: boolean, refresh = 0) => useRead(async () => enabled ? rpc<LcsTotals>('blade_lcs_totals') : null, [enabled, refresh]);

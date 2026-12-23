@@ -4,6 +4,7 @@ import { createClient } from 'npm:@supabase/supabase-js@2';
 import { corsHeaders } from 'npm:@supabase/supabase-js@2/cors';
 import { z } from 'npm:zod@4';
 import { mediaEmail } from '../_shared/blade-media-email.ts';
+import { announcementEmail } from '../_shared/blade-announcement.ts';
 import { sendReservedMedia, BLADE_SITE, detailRows, esc, frDate, layout, loyaltyCardHtml, sendEmail, superadminEmails } from '../_shared/blade-email.ts';
 import { appointmentEnded, requestReview, type ReviewBooking } from '../_shared/blade-reviews.ts';
 import { allowRequest } from '../_shared/rate-limit.ts';
@@ -11,6 +12,7 @@ import { LCS_PROVIDER_USER } from '../_shared/slot-requests.ts';
 import { missingProfileSteps, newFeatureSteps, type ProfileStep } from '../_shared/blade-profile-reminder.ts';
 
 const Body = z.discriminatedUnion('event', [
+  z.object({ event: z.literal('announcement'), announcement_id: z.uuid(), provider_id: z.uuid() }).strict(),
   z.object({ event: z.literal('slot_request_refused'), request_id: z.uuid() }),
   z.object({ event: z.literal('slot_request_info'), request_id: z.uuid() }),
   z.object({ event: z.literal('slot_request_completed'), request_id: z.uuid() }),
@@ -61,6 +63,19 @@ Deno.serve(async req => {
       console.info({ comments: Number(!!sent) });
       // Ne pas révéler la préférence du destinataire à l'auteur.
       return res({ ok: true });
+    }
+    if (input.event === 'announcement') {
+      if (!(await isSuperadmin())) return res({ error: 'Accès refusé' }, 403);
+      const { announcement_id, provider_id } = input;
+      const ids = { p_announcement: announcement_id, p_provider: provider_id };
+      const { data: reservation, error } = await db.rpc('blade_reserve_announcement_email', { ...ids, p_sender: user.id });
+      if (error || !reservation) return res({ error: 'Annonce indisponible' }, 503);
+      if (reservation.reason) return res({ email_sent: false, reason: reservation.reason });
+      const { subject, html } = announcementEmail(reservation, BLADE_SITE);
+      const sent = await sendEmail([reservation.email], subject, html, `blade-news-${announcement_id}-${provider_id}-${reservation.attempt}`, undefined, undefined, true);
+      const result = await db.rpc('blade_finish_announcement_email', { ...ids, p_sent: sent });
+      if (result.error || result.data !== true) return res({ error: 'Enregistrement non confirmé' }, 503);
+      return res({ email_sent: sent, reason: sent ? undefined : 'failed' });
     }
     if (input.event === 'profile_incomplete_reminder') {
       if (!(await isSuperadmin())) return res({ error: 'Accès refusé' }, 403);

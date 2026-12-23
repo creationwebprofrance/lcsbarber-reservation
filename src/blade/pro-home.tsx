@@ -4,7 +4,8 @@ import { Link } from 'react-router-dom';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { supabase } from '@/integrations/supabase/client';
 import { BladeButton, Icon } from './common';
-import { isoDate } from './data';
+import { isoDate, readAnnouncement, useMyAnnouncements } from './data';
+import { splitAnnouncement } from './updates-model';
 import { profileLink } from './customization-data';
 import { myLevel } from './level';
 import { agendaOpen, profileUrl } from './pro-home-model';
@@ -66,6 +67,21 @@ function StartNotice({ provider }: { provider: string }) {
   </section>;
 }
 
+function Announcements() {
+  const [refresh, setRefresh] = useState(0);
+  const { data } = useMyAnnouncements(refresh);
+  async function dismiss(id: string) {
+    try { await readAnnouncement(id); setRefresh(n => n + 1); }
+    catch { /* Garde le message si la lecture échoue. */ }
+  }
+  return <>{data?.map(a => <section key={a.id} className="blade-section blade-start-notice">
+    <div className="blade-section-heading"><h2>{a.title}</h2></div>
+    <p style={{ whiteSpace: 'pre-wrap', overflowWrap: 'anywhere' }}>{splitAnnouncement(a.body).map((part, i) =>
+      part.link ? <a key={i} className="blade-text-link" href={part.text}>{part.text}</a> : part.text)}</p>
+    <BladeButton onClick={() => dismiss(a.id)}>J’ai compris</BladeButton>
+  </section>)}</>;
+}
+
 export function ProHome({ provider, name }: { provider: string; name: string | null }) {
-  return <><StartNotice provider={provider}/><ShareProfile provider={provider} name={name}/></>;
+  return <><Announcements key={provider}/><StartNotice provider={provider}/><ShareProfile provider={provider} name={name}/></>;
 }

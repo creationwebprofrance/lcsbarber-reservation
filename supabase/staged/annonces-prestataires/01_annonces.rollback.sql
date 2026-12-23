@@ -1,0 +1,13 @@
+BEGIN;
+SET LOCAL lock_timeout = '5s';
+DROP FUNCTION public.blade_admin_create_announcement(text, text, uuid[], boolean);
+DROP FUNCTION public.blade_admin_announcements();
+DROP FUNCTION public.blade_admin_announcement_targets();
+DROP FUNCTION public.blade_my_announcements();
+DROP FUNCTION public.blade_read_announcement(uuid);
+DROP FUNCTION public.blade_reserve_announcement_email(uuid, uuid, uuid);
+DROP FUNCTION public.blade_finish_announcement_email(uuid, uuid, boolean);
+ALTER TABLE public.blade_announcement_recipients RENAME TO blade_announcement_recipients_retire;
+ALTER TABLE public.blade_announcements RENAME TO blade_announcements_retire;
+NOTIFY pgrst, 'reload schema';
+COMMIT;

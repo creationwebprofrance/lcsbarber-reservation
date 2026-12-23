@@ -6,6 +6,7 @@ import { adminSetProvider, fmtDate, useAdminOverview, useLcsTotals, useSession, 
 import { isInactive, providerStatusLabel, reminderCooldown } from './provider-admin-model';
 import { remindProfile, useIncompleteProfiles, type IncompleteProfile } from './data';
 import { AdminLevel } from './level';
+import { NotificationsTab } from './notifications-admin';
 import { missingProfileLabels } from '../../supabase/functions/_shared/blade-profile-reminder';
 import { CompPlan, SubscriptionsTab } from './superadmin-subscriptions';
 import { useAdminSubscriptions, type AdminSubscription } from './data';
@@ -221,7 +222,7 @@ function StaleVersionNotice() {
 
 export function Superadmin() {
   const { ready, isSuperadmin } = useSession();
-  const [refresh, setRefresh] = useState(0); const [tab, setTab] = useState('Prestataires'); const [query, setQuery] = useState('');
+  const [refresh, setRefresh] = useState(0); const [tab, setTab] = useState('Prestataires'); const [notifOpened, setNotifOpened] = useState(false); const [query, setQuery] = useState('');
   const { data, loading, error } = useAdminOverview(ready && isSuperadmin, refresh);
   const [planRefresh, setPlanRefresh] = useState(0);
   const reloadPlans = () => setPlanRefresh(n => n + 1);
@@ -259,10 +260,13 @@ export function Superadmin() {
         ? <div className="blade-requests">{data.providers.filter(p => p.status === 'pending').map(p => <RequestCard key={p.id} p={p} onSaved={() => setRefresh(n => n + 1)} />)}</div>
         : <p className="blade-note">Aucune demande en attente. Tu reçois un email dès qu’une personne demande un accès prestataire depuis « Devenir pro ».</p>}
     </Section>}
-    <Tabs options={['Prestataires', 'Profils incomplets', 'Clients', 'Abonnements']} value={tab} onChange={setTab}/>
+    <Tabs options={['Prestataires', 'Profils incomplets', 'Clients', 'Abonnements', 'Notifications']} value={tab} onChange={t => { setTab(t); if (t === 'Notifications') setNotifOpened(true); }}/>
+    {/* Reste monté : le brouillon et l'envoi en cours survivent au changement d'onglet. */}
+    {notifOpened && <div hidden={tab !== 'Notifications'}><NotificationsTab /></div>}
     {deleting && <DeleteProvider id={deleting} onClose={() => setDeleting('')} onDeleted={afterDelete}/>}
     {deleted.map(result => <DeletionResult key={result.id} {...result}/>)}
-    {tab === 'Profils incomplets' ? <IncompleteProfiles /> :
+    {tab === 'Notifications' ? null :
+    tab === 'Profils incomplets' ? <IncompleteProfiles /> :
     tab === 'Abonnements' ? <SubscriptionsTab subscriptions={subscriptions} selfById={selfById} onSaved={reloadPlans}/> : loading ? <p role="status" className="blade-note">Chargement…</p> : error ? <p role="alert" className="blade-form-error">Impossible de charger : {error}</p> : !data ? null : tab === 'Prestataires'
       ? <Section title={`Prestataires (${data.providers.length})`} action={pending ? <span className="blade-pill">{pending} à valider</span> : undefined}>
           {subscriptions.error && <p role="alert">Plans indisponibles. <button className="blade-text-link" onClick={reloadPlans}>Réessayer</button></p>}
