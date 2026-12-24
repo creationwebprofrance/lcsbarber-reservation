@@ -6,8 +6,8 @@ export const GOOGLE_CLIENT_ID = '643875544885-7usesq7ss5hacngmj0r0vvfnckd5g7pm.a
 export const GOOGLE_RETURN_PATH = '/connexion-google';
 /** Seule adresse déclarée chez Google ; ailleurs (localhost, aperçus), la connexion passe encore par Supabase. */
 export const GOOGLE_ORIGIN = 'https://blade-hairstyle.com';
-/** Désactivée tant que Google n'a pas appliqué partout la nouvelle adresse de retour (erreur redirect_uri_mismatch). */
-const DIRECT_LOGIN: boolean = false;
+/** À passer à false pour revenir au passage par Supabase si Google refuse l'adresse de retour. */
+const DIRECT_LOGIN: boolean = true;
 const PENDING_KEY = 'blade-google-login:';
 const MAX_AGE = 15 * 60_000;
 
