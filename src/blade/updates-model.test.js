@@ -15,7 +15,7 @@ test('suggestion vide ou individuelle', () => {
 
 test('suggestion groupée dans l’ordre et limites', () => {
   const { title, body } = suggestAnnouncement(PRO_UPDATES);
-  assert.equal(title, 'Du nouveau sur BLADE : 9 nouveautés pour toi');
+  assert.equal(title, 'Du nouveau sur BLADE : 10 nouveautés pour toi');
   assert.deepEqual(body.split('\n\n').slice(1), PRO_UPDATES.map(u =>
     '• ' + u.title + '\n' + u.text + '\nhttps://blade-hairstyle.com' + u.path));
   const long = suggestAnnouncement([{ ...PRO_UPDATES[0], title: 'a'.repeat(121), text: 'b'.repeat(3200) }]);
@@ -31,7 +31,7 @@ test('filtre inclusif au jour de la dernière annonce', () => {
   const list = [...PRO_UPDATES, old];
   assert.deepEqual(freshUpdates(list, null), list);
   assert.deepEqual(freshUpdates(list, '2026-12-23T22:15:00Z'), PRO_UPDATES);
-  assert.deepEqual(freshUpdates(list, '2026-12-24'), [PRO_UPDATES[0]]);
+  assert.deepEqual(freshUpdates(list, '2026-12-24'), PRO_UPDATES.slice(0, 2));
   assert.deepEqual(freshUpdates(list, '2026-12-25'), []);
 });
 

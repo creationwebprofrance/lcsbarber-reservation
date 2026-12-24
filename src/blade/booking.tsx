@@ -1,3 +1,4 @@
+import { endTime, fmtDuration } from './duration';
 import { priceText } from './price-label';
 // BLADE client booking, shaped by the provider's page settings (places, step order, message, conditions, questions).
 // The browser only collects choices; blade-booking recomputes slots, price, answers and status.
@@ -18,6 +19,11 @@ import { canBook } from './discovery-model';
 import { heroTradeOf } from './trades-model';
 
 const STEP_LABEL: Record<StepKey, string> = { service: 'Prestation', place: 'Lieu', date: 'Date', time: 'Horaire', recap: 'Récapitulatif' };
+
+function appointmentTime(start: string, duration: number) {
+  const end = endTime(start, duration);
+  return `${start} → ${end}${end <= start ? ' le lendemain' : ''}`;
+}
 
 export function Reserve() {
   const { session, ready } = useSession();
@@ -192,13 +198,15 @@ function BookingFlow({ data, initialService, initialPlace }: { data: PublicPage;
     }
   }
 
+  const duration = service && mode ? serviceDuration(service, mode) : null;
+  const schedule = time && duration ? appointmentTime(time, duration) : null;
   const selection: [string, string][] = [
     ['Prestation', service ? (mode === 'domicile' && isLcs && DOMICILE_OFFERS[service.name] ? DOMICILE_OFFERS[service.name].label : service.name) : '—'],
   ];
-  if (service && mode) selection.push(['Durée', durationLabel(service, mode)]);
+  if (duration) selection.push(['Durée', fmtDuration(duration)]);
   if (!fixed) selection.push(['Lieu', mode ? modeLabel(mode, data.name) : '—']);
   if (fixed === 'domicile') selection.push(['Adresse', salon]);
-  selection.push(['Date', date ? fmtDate(date) : '—'], ['Horaire', time ?? '—']);
+  selection.push(['Date', date ? fmtDate(date) : '—'], ['Horaire', schedule ?? time ?? '—']);
   if (person.trim()) selection.push(['Pour', person.trim()]);
   if (current && cart.length) selection.push([current.estimate.price_label ? 'Total estimé' : 'Prix', fmtPrice(current.estimate.quote.total)]);
   const addressField = <div className="blade-fields" style={{ marginTop: 16 }}>
@@ -220,7 +228,7 @@ function BookingFlow({ data, initialService, initialPlace }: { data: PublicPage;
             const offeredMode = changePlace ? 'deplacement' : mode;
             const ok = offeredHere(s, offeredMode) && !tooLong;
             return <button type="button" key={s.id} disabled={!ok} className={`blade-choice ${service?.id === s.id ? 'active' : ''}`} aria-pressed={service?.id === s.id} onClick={() => { setService(s); if (changePlace) setMode('deplacement'); if (!dateFirst) setTime(null); next('service'); }}>
-            <strong>{s.name}</strong>{s.description && <small>{s.description}</small>}<span>{ok ? `${servicePriceText(s, isLcs, offeredMode)} · ${durationLabel(s, offeredMode)}${changePlace ? ' · chez toi uniquement' : ''}` : tooLong ? 'Créneau trop court' : 'Non proposé pour ce lieu'}</span>
+            <strong>{s.name}</strong>{s.description && <small>{s.description}</small>}<span>{ok ? `${servicePriceText(s, isLcs, offeredMode)} · ${durationLabel(s, offeredMode)}${changePlace ? ' · chez toi uniquement' : ''}` : tooLong ? `Créneau trop court pour cette prestation (${durationLabel(s, offeredMode)})` : 'Non proposé pour ce lieu'}</span>
           </button>; })}</div>}</ServiceGroups>)}
 
         {!fixed && step === 'place' && <>
@@ -249,6 +257,7 @@ function BookingFlow({ data, initialService, initialPlace }: { data: PublicPage;
 
         {step === 'recap' && <form className="blade-local-form" onSubmit={submit}>
           {needsAddress ? addressField : quote.loading ? <p role="status">Calcul du prix…</p> : quote.error ? <p role="alert">{quote.error}</p> : quote.data && <dl className="blade-key-values">
+            {schedule && <div><dt>Horaire prévu</dt><dd>{schedule} ({fmtDuration(duration)})</dd></div>}
             {quote.data.price_label && <div><dt>Tarif annoncé</dt><dd>{quote.data.price_label}</dd></div>}
             <div><dt>{quote.data.quote.label}</dt><dd>{fmtPrice(quote.data.quote.base)}</dd></div>
             {quote.data.quote.hourly > 0 && <div><dt>Supplément horaire</dt><dd>{fmtPrice(quote.data.quote.hourly)}</dd></div>}
@@ -290,7 +299,7 @@ function BookingFlow({ data, initialService, initialPlace }: { data: PublicPage;
           return <div key={index}>
             <p><strong>{index + 1}. {item.estimate.quote.label} · {item.estimate.price_label && 'Total estimé : '}{fmtPrice(item.estimate.quote.total)}</strong></p>
             {item.estimate.price_label && <p>Tarif annoncé : {item.estimate.price_label}</p>}
-            <p>{item.person.trim() || 'Toi'} · {fmtDate(item.date)} à {item.time}</p>
+            <p>{item.person.trim() || 'Toi'} · {fmtDate(item.date)} · {appointmentTime(item.time, item.duration)} ({fmtDuration(item.duration)})</p>
             <p className="blade-note">{item.mode === 'deplacement' ? item.address : salon}</p>
             <div className="blade-secondary-links">
               {current && <button type="button" className="blade-text-link" aria-label={`Modifier le ${label}`} disabled={sending} onClick={() => resume(index, true)}>Modifier</button>}

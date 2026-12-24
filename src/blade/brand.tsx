@@ -12,7 +12,7 @@ import { fmtPrice } from './data';
 import { FONTS, brandVars, cleanLogoStyle, isVideoPath, layoutOf, logoStyleVars, shownAddress, widgetsOf, type FontKey, type LogoStyle, type Widget } from './customization-model';
 import { pageOf, useMediaUrls, type OpeningHour, type PageSettings, type PublicPage } from './customization-data';
 import { durationLabel, servicePrice, servicePriceText } from './booking-place';
-import { allowedModes, serviceDuration, type Mode } from '../../supabase/functions/_shared/blade-booking-rules';
+import { allowedModes, type Mode } from '../../supabase/functions/_shared/blade-booking-rules';
 import { groupServices, servicesCount } from './service-categories-model';
 import type { Service } from './data';
 
@@ -206,14 +206,14 @@ function AgendaLayout(c: LayoutCtx) {
         {services.length ? <ServiceGroups data={{ services, categories: data.categories }}>{list => <div className="blade-la-services" role="group" aria-label="Prestations">
           {list.map(s => <button type="button" key={s.id} className="blade-la-service" aria-pressed={picked === s.id} onClick={() => setPicked(s.id)}>
             <span><strong>{s.name}</strong>{s.description && <small>{s.description}</small>}</span>
-            <span className="blade-la-dur">{serviceDuration(s, mode)} min</span><strong className="blade-la-price">{servicePriceText(s, data.is_lcs, mode)}</strong>
+            <span className="blade-la-dur">{durationLabel(s, mode)}</span><strong className="blade-la-price">{servicePriceText(s, data.is_lcs, mode)}</strong>
           </button>)}
         </div>}</ServiceGroups> : <EmptyState icon="scissors" title={data.services.length ? "Aucune prestation pour ce lieu" : "Aucune prestation en ligne"} compact />}
       </div>
       <div className={`blade-la-step ${service ? '' : 'is-locked'}`}>
         <h2><span className="blade-la-num">2</span>Choisis ton créneau</h2>
         <div className="blade-la-recap">
-          <p>{service ? <><strong>{service.name}</strong> · {serviceDuration(service, mode)} min · {servicePriceText(service, data.is_lcs, mode)}</> : 'Sélectionne d’abord une prestation.'}</p>
+          <p>{service ? <><strong>{service.name}</strong> · {durationLabel(service, mode)} · {servicePriceText(service, data.is_lcs, mode)}</> : 'Sélectionne d’abord une prestation.'}</p>
           {service ? <BookLink c={c} to={`${c.book}&prestation=${service.id}&lieu=${mode}`}>Voir les créneaux</BookLink> : <BladeButton variant="default" disabled>Voir les créneaux</BladeButton>}
         </div>
         <p className="blade-note">Choisis ensuite la date et l’heure.</p>

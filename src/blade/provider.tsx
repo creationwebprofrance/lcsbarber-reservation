@@ -1,3 +1,5 @@
+import { DurationInput } from './duration-input';
+import { splitDuration, totalMinutes } from './duration';
 import { parsePrice, priceText } from './price-label';
 import { useEffect, useState, type ReactNode } from 'react';
 import { PlanBanner, PlanGate } from './plan';
@@ -93,25 +95,32 @@ function ServicesBody({data,reload}:{data:ProviderBundle;reload:()=>void}) {
   const copyLink=async(id:string,name:string)=>{const url=`${window.location.origin}/blade/profil/${data.provider_id}?categorie=${id}`;try{await navigator.clipboard.writeText(url);setCopied(`Lien de « ${name} » copié.`);}catch{setCopied(`Lien de « ${name} » : ${url}`);}};
   return <><div className="blade-toolbar"><Tabs options={['Services proposés','Prestations réalisées']} value={tab} onChange={setTab}/><span className="blade-toolbar-actions">{tab==='Services proposés'&&<BladeButton onClick={()=>setCats(true)}>Catégories</BladeButton>}<BladeButton variant="default" onClick={()=>tab==='Services proposés'?addTo(''):setWork(true)}><Icon name="scissors"/>Ajouter une prestation</BladeButton></span></div>{tab==='Services proposés'&&<p className="blade-note">Change la durée directement dans la liste. Les rendez-vous déjà pris gardent la leur. Range tes prestations par catégorie : tes clients les voient dans le même ordre, sur ton profil et en réservant.</p>}<Status message={copied}/>{tab==='Services proposés'?<div className="blade-provider-list">{groupsForEditor(data.services,data.categories).map(g=><div key={g.id??'autres'} className="blade-svc-admin-group">{g.name&&<h2 className="blade-svc-admin-title">{g.name}<small>{servicesCount(g.services.length)}</small>{g.id&&<span className="blade-svc-admin-actions"><button type="button" className="blade-text-link" onClick={()=>addTo(g.id!)}>Ajouter une prestation</button>{g.services.some(s=>s.is_active)&&<button type="button" className="blade-text-link" onClick={()=>void copyLink(g.id!,g.name!)}>Copier le lien</button>}</span>}</h2>}{!g.services.length&&<p className="blade-note">Vide : cette catégorie n’apparaît pas encore à tes clients.</p>}{g.services.map(s=><article key={s.id}><div><h3>{s.name}</h3><p>{s.description}</p><small>{durationLabel(s, fixed)} · {s.is_active?'Active':'Archivée'}</small><DurationEditor key={`${s.duration_minutes}-${s.duration_domicile_minutes}`} data={data} service={s} fixed={fixed} reload={reload}/></div><strong>{priceText(s)}</strong><BladeButton onClick={()=>setEdit(s)}>Modifier</BladeButton></article>)}</div>)}</div>:<div className="blade-provider-list">{data.work.map(w=><article key={w.id}><div><h3>{w.name}</h3><p>{fmtDate(w.prestation_date)} · {w.client_name||'Client non renseigné'}</p><small>{w.booking_id?'Liée à un rendez-vous — sans double comptage':w.notes}</small></div><strong>{fmtPrice(w.amount)}</strong></article>)}{!data.work.length&&<EmptyState compact title="Aucune prestation réalisée enregistrée" icon="scissors"/>}</div>}{edit!==undefined&&<Modal title={edit?'Modifier la prestation':'Nouvelle prestation'} onClose={()=>setEdit(undefined)}><ServiceEditor data={data} service={edit} into={into} reload={reload} done={()=>{setEdit(undefined);reload();}}/></Modal>}{cats&&<Modal title="Catégories de prestations" onClose={()=>{setCats(false);reload();}}><CategoryManager categories={data.categories??[]} services={data.services} changed={reload}/></Modal>}{work&&<Modal title="Prestation réalisée" onClose={()=>setWork(false)}><WorkEditor data={data} done={()=>{setWork(false);reload();}}/></Modal>}</>;
 }
+function durationError(specific: boolean, fixed: boolean) {
+  if (specific) return 'Indique une durée entre 5 min et 10 h.';
+  return 'Indique une durée entre 1 min et 24 h.' + (fixed ? '' : ' Sur place, laisse vide ou indique une durée entre 5 min et 10 h.');
+}
+
 /** Durée modifiable sans ouvrir la fiche. */
 function DurationEditor({data,service,fixed,reload}:{data:ProviderBundle;service:ProviderService;fixed:ReturnType<typeof fixedMode>;reload:()=>void}) {
   const first=String(usesOnSite(service,fixed)?service.duration_domicile_minutes:service.duration_minutes);
   const second=String(service.duration_domicile_minutes??'');
-  const [main,setMain]=useState(first);const [onSite,setOnSite]=useState(second);const [busy,setBusy]=useState(false);const [error,setError]=useState('');
+  const [mainFields,setMain]=useState(splitDuration(Number(first)));
+  const [siteFields,setOnSite]=useState(splitDuration(service.duration_domicile_minutes));
+  const main=totalMinutes(mainFields), onSite=totalMinutes(siteFields);
+  const [busy,setBusy]=useState(false);const [error,setError]=useState('');
   const changed=main!==first||(!fixed&&onSite!==second);
   const save=async()=>{
-    const patch=durationPatch(service,fixed,main,onSite);
-    if(!patch){setError('Indique une durée valide en minutes (sur place : entre 5 et 600).');return;}
+    const patch=main===null||onSite===null ? null : durationPatch(service,fixed,main,onSite);
+    if(!patch){setError(durationError(usesOnSite(service,fixed),!!fixed));return;}
     setBusy(true);setError('');
     // Le serveur conserve la catégorie et le libellé de prix si le montant reste identique.
     const {name,description,price,is_active}=service;
     try{await saveProviderRecord(data.provider_id,'service',service.id,{name,description,price,is_active,...patch});reload();}
     catch(e){setError(e instanceof Error?e.message:'Enregistrement impossible.');}finally{setBusy(false);}
   };
-  const input=(label:string,value:string,set:(v:string)=>void,placeholder?:string)=><label><span>{label}</span><input type="number" inputMode="numeric" min={1} step={1} value={value} placeholder={placeholder} aria-label={`${label}, ${service.name}, en minutes`} onChange={e=>set(e.target.value)}/> min</label>;
   return <form className="blade-duration" onSubmit={e=>{e.preventDefault();void save();}}>
-    {input(fixed?'Durée':'À domicile',main,setMain)}
-    {!fixed&&input('Sur place',onSite,setOnSite,main)}
+    <DurationInput label={fixed?'Durée':'À domicile'} serviceName={service.name} value={mainFields} onChange={setMain}/>
+    {!fixed&&<DurationInput label="Sur place" serviceName={service.name} value={siteFields} onChange={setOnSite} optional/>}
     {changed&&<BladeButton type="submit" variant="default" disabled={busy}>{busy?'Enregistrement…':'Enregistrer'}</BladeButton>}
     <Status error={error}/>
   </form>;
@@ -119,23 +128,27 @@ function DurationEditor({data,service,fixed,reload}:{data:ProviderBundle;service
 const NEW_CATEGORY='__new__';
 function ServiceEditor({data,service,into,reload,done}:{data:ProviderBundle;service:ProviderService|null;into:string;reload:()=>void;done:()=>void}) {
   const fixed = fixedMode(useProData().modes);
-  const [onSite,setOnSite]=useState(String(service?.duration_domicile_minutes ?? ''));
+  const [siteFields,setOnSite]=useState(splitDuration(service?.duration_domicile_minutes));
   // Une durée spécifique peut subsister après le passage au seul mode sur place.
   const onlyOnSite = fixed === 'domicile' && service?.duration_domicile_minutes != null;
-  const [name,setName]=useState(service?.name||'');const [description,setDescription]=useState(service?.description||'');const [price,setPrice]=useState(service?service.price_label??String(service.price):'');const [duration,setDuration]=useState(onlyOnSite ? onSite : service?String(service.duration_minutes):'');const [active,setActive]=useState(service?.is_active??true);const [error,setError]=useState('');const [busy,setBusy]=useState(false);const [added,setAdded]=useState<ServiceCategory[]>([]);const categories=[...(data.categories??[]),...added.filter(a=>!data.categories?.some(c=>c.id===a.id))];const wantedCategory=service?service.category_id:into;const [category,setCategory]=useState(wantedCategory&&categories.some(c=>c.id===wantedCategory)?wantedCategory:'');const [newCategory,setNewCategory]=useState('');
+  const [name,setName]=useState(service?.name||'');const [description,setDescription]=useState(service?.description||'');const [price,setPrice]=useState(service?service.price_label??String(service.price):'');
+  const [fields,setDuration]=useState(onlyOnSite ? siteFields : splitDuration(service?.duration_minutes));
+  const [active,setActive]=useState(service?.is_active??true);const [error,setError]=useState('');const [busy,setBusy]=useState(false);const [added,setAdded]=useState<ServiceCategory[]>([]);const categories=[...(data.categories??[]),...added.filter(a=>!data.categories?.some(c=>c.id===a.id))];const wantedCategory=service?service.category_id:into;const [category,setCategory]=useState(wantedCategory&&categories.some(c=>c.id===wantedCategory)?wantedCategory:'');const [newCategory,setNewCategory]=useState('');
   return <form className="blade-local-form" onSubmit={async e=>{e.preventDefault();const tariff=parsePrice(price);
     if(!tariff){setError(invalidPrice);return;}
+    const duration=totalMinutes(fields), onSite=totalMinutes(siteFields);
+    if(!duration||onSite===null){setError(durationError(onlyOnSite,!!fixed));return;}
     const parsed=serviceSchema.safeParse({name,description,price:tariff.price,
     duration_minutes:onlyOnSite ? service.duration_minutes : duration,
     duration_domicile_minutes:onlyOnSite ? duration : fixed ? undefined : onSite,
-    is_active:active});if(!duration||!parsed.success){setError('Vérifie le nom, le prix et la durée. La durée spécifique sur place doit être comprise entre 5 et 600 minutes.');return;}setBusy(true);setError('');try{
+    is_active:active});if(!parsed.success){setError('Vérifie le nom et le prix. '+durationError(onlyOnSite,!!fixed));return;}setBusy(true);setError('');try{
       let chosen=category;
       if(category===NEW_CATEGORY){const n=cleanCategoryName(newCategory);if(!n){setError(`Donne à la catégorie un nom de 1 à ${CATEGORY_NAME_MAX} caractères.`);return;}
         // Gardée si la prestation échoue ensuite : un nouvel essai ne la crée pas deux fois.
         chosen=await saveServiceCategory(null,n);setAdded(l=>[...l,{id:chosen,name:n}]);setCategory(chosen);reload();}
       await saveProviderRecord(data.provider_id,'service',service?.id||null,{...parsed.data,price_label:tariff.price_label,...(categories.length||chosen?{category_id:chosen||null}:{})});done();}catch(e){setError(e instanceof Error?e.message:'Erreur');}finally{setBusy(false);}}}><div className="blade-fields"><Field label="Nom" value={name} onChange={setName} required/>
-    <Field label={fixed ? "Durée (minutes)" : "Durée à domicile (minutes)"} type="number" value={duration} onChange={setDuration} required/>
-    {!fixed && <div><Field label="Durée sur place (minutes)" type="number" value={onSite} onChange={setOnSite}/><small>Laisse vide pour garder la même durée.</small></div>}
+    <DurationInput label={fixed ? "Durée" : "Durée à domicile"} value={fields} onChange={setDuration}/>
+    {!fixed && <DurationInput label="Durée sur place" value={siteFields} onChange={setOnSite} optional/>}
     <ServicePriceField label="Prix" value={price} onChange={setPrice}/><Field label="Description" type="textarea" value={description} onChange={setDescription}/><label className="blade-field"><span>Catégorie</span><select value={category} onChange={e=>setCategory(e.target.value)}><option value="">Sans catégorie</option>{categories.map(c=><option key={c.id} value={c.id}>{c.name}</option>)}{categories.length<CATEGORY_LIMIT&&<option value={NEW_CATEGORY}>Nouvelle catégorie…</option>}</select></label>{category===NEW_CATEGORY&&<Field label="Nom de la nouvelle catégorie" value={newCategory} onChange={setNewCategory} required/>}</div><label className="blade-checkbox"><input type="checkbox" checked={active} onChange={e=>setActive(e.target.checked)}/>Service actif (désactiver pour archiver)</label><Status error={error}/><BladeButton type="submit" variant="default" disabled={busy}>Enregistrer</BladeButton></form>;
 }
 function CategoryManager({categories,services,changed}:{categories:ServiceCategory[];services:ProviderService[];changed:()=>void}) {

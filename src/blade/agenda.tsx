@@ -1,3 +1,5 @@
+import { DurationInput } from './duration-input';
+import { fmtDuration, splitDuration, totalMinutes } from './duration';
 import { priceText } from './price-label';
 // Agenda pro : le prestataire gère tout en cliquant sur la grille (disponibilités, indisponibilités, rendez-vous, fermetures).
 // Lectures : blade_agenda_hours (ses horaires, ou ceux de LCS Barber pour le superadmin) et ses rendez-vous (RLS).
@@ -343,7 +345,8 @@ function BookingForm({ date: initialDate, time, bundle, initial, edit, onClose, 
   const [date, setDate] = useState(initialDate);
   const services = bundle.services.filter(s => s.is_active || s.id === edit?.service_id);
   const current = services.find(s => s.id === edit?.service_id);
-  const [duration, setDuration] = useState(String(edit?.blade_duration_minutes ?? (current?.duration_minutes || 30)));
+  const [fields, setDuration] = useState(splitDuration(edit?.blade_duration_minutes ?? (current ? serviceDuration(current, initial?.home ? 'deplacement' : 'domicile') : 30)));
+  const duration = totalMinutes(fields);
   const [price, setPrice] = useState(String(edit?.total_price ?? 0));
   const clients = useMemo(() => [...bundle.clients].filter(c => !c.is_blacklisted).sort((a, b) => a.name.localeCompare(b.name, 'fr')), [bundle.clients]);
   const [serviceId, setServiceId] = useState(edit?.service_id ?? services[0]?.id ?? '');
@@ -362,7 +365,7 @@ function BookingForm({ date: initialDate, time, bundle, initial, edit, onClose, 
     setServiceId(id);
     const service = services.find(s => s.id === id);
     if (edit && service) {
-      setDuration(String(serviceDuration(service, home ? 'deplacement' : 'domicile')));
+      setDuration(splitDuration(serviceDuration(service, home ? 'deplacement' : 'domicile')));
       setPrice(String(service.price));
     }
   }
@@ -376,7 +379,7 @@ function BookingForm({ date: initialDate, time, bundle, initial, edit, onClose, 
   const save = async () => {
     if (edit) {
       if (!date || !at || (at !== time && toMin(at) % 30)) return setError('Choisis une date et une heure à la demi-heure');
-      if (!Number.isInteger(Number(duration)) || +duration < 5 || +duration > 600) return setError('Indique une durée de 5 à 600 minutes');
+      if (!Number.isInteger(Number(duration)) || +duration < 5 || +duration > 600) return setError('Indique une durée entre 5 min et 10 h.');
       if (!price || +price < 0 || +price > 10000) return setError('Indique un prix de 0 à 10 000 €');
       if (home && address !== edit.client_address && address.trim().length < 5) return setError('Indique l’adresse du rendez-vous à domicile');
       setBusy(true); setError('');
@@ -405,10 +408,10 @@ function BookingForm({ date: initialDate, time, bundle, initial, edit, onClose, 
     } catch (e) { setError((e as Error).message); setBusy(false); }
   };
   return <div className="blade-local-form">
-    <label className="blade-field"><span>Prestation</span><select value={serviceId} onChange={e => selectService(e.target.value)}>{services.map(s => <option key={s.id} value={s.id}>{s.name} · {serviceDuration(s, home ? 'deplacement' : 'domicile')} min · {priceText(s)}</option>)}</select></label>
+    <label className="blade-field"><span>Prestation</span><select value={serviceId} onChange={e => selectService(e.target.value)}>{services.map(s => <option key={s.id} value={s.id}>{s.name} · {fmtDuration(serviceDuration(s, home ? 'deplacement' : 'domicile'))} · {priceText(s)}</option>)}</select></label>
     {edit && <>
       <div className="blade-pa-pair">
-        <label className="blade-field"><span>Durée (min)</span><input type="number" min={5} max={600} value={duration} onChange={e => setDuration(e.target.value)}/></label>
+        <DurationInput label="Durée" value={fields} onChange={setDuration}/>
         <label className="blade-field"><span>Prix total (€)</span><input type="number" min={0} max={10000} step="0.01" value={price} onChange={e => setPrice(e.target.value)}/></label>
       </div>
       <label className="blade-field"><span>Date</span><input type="date" value={date} onChange={e => setDate(e.target.value)}/></label>
@@ -491,7 +494,8 @@ function BookingPopup({ booking: b, bundle, onClose, onDone }: { booking: Agenda
     try { const sent = await cancelProviderBooking(b.id); onDone(`Rendez-vous de ${b.client_name} annulé.${sent ? ' Le client a été prévenu par email.' : ''}`); }
     catch (e) { setError((e as Error).message); setBusy(false); }
   };
-  const duration = b.blade_duration_minutes ?? bundle.services.find(s => s.id === b.service_id)?.duration_minutes;
+  const service = bundle.services.find(s => s.id === b.service_id);
+  const duration = b.blade_duration_minutes ?? (service && serviceDuration(service, home ? 'deplacement' : 'domicile'));
   if (editing) return <Modal title="Modifier le rendez-vous" onClose={onClose}>
     <BookingForm date={b.appointment_date} time={hm(b.appointment_time)} bundle={bundle} edit={b} initial={{ home }} onClose={onClose} onDone={onDone}/>
   </Modal>;
@@ -499,7 +503,7 @@ function BookingPopup({ booking: b, bundle, onClose, onDone }: { booking: Agenda
     <dl className="blade-pa-details">
       <dt>Statut</dt><dd>{statusLabel[b.status] ?? b.status}{b.status === 'pending' && !b.deposit_paid ? ' (acompte attendu)' : ''}</dd>
       <dt>Client</dt><dd>{b.client_name}</dd>
-      <dt>Prestation</dt><dd>{b.services?.name ?? '—'}{duration ? ` · ${duration} min` : ''} · {fmtPrice(b.total_price)}</dd>
+      <dt>Prestation</dt><dd>{b.services?.name ?? '—'}{duration ? ` · ${fmtDuration(duration)}` : ''} · {fmtPrice(b.total_price)}</dd>
       <dt>Lieu</dt><dd>{salon.loading || salon.error ? b.client_address : home ? `À domicile · ${b.client_address}` : 'Sur place'}</dd>
       <dt>Téléphone</dt><dd><a href={`tel:${b.client_phone.replace(/[^\d+]/g, '')}`}>{b.client_phone}</a></dd>
       <dt>Email</dt><dd>{b.client_email}</dd>

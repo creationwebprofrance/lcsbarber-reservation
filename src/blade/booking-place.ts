@@ -1,3 +1,4 @@
+import { fmtDuration } from './duration';
 import { priceText } from './price-label';
 import { DOMICILE_OFFERS, serviceDuration, type Mode } from '../../supabase/functions/_shared/blade-booking-rules';
 import type { BookingQuote, Service } from './data';
@@ -36,5 +37,5 @@ export function servicePriceText(service: Service, isLcs: boolean, mode: Mode | 
 export function durationLabel(service: Service, mode: Mode | null) {
   const minutes = serviceDuration(service, mode);
   const onSite = serviceDuration(service, 'domicile');
-  return !mode && minutes !== onSite ? `${minutes} min · sur place ${onSite} min` : `${minutes} min`;
+  return !mode && minutes !== onSite ? `${fmtDuration(minutes)} · sur place ${fmtDuration(onSite)}` : fmtDuration(minutes);
 }
