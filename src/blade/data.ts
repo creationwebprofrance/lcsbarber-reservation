@@ -11,7 +11,7 @@ import { communesOf, matchCommune, parseCity } from './location-model';
 import type { MissingProfile } from '../../supabase/functions/_shared/blade-profile-reminder';
 import { supabase } from '@/integrations/supabase/client';
 
-export type Service = { id: string; name: string; description: string | null; price: number; duration_minutes: number; duration_domicile_minutes?: number | null; category_id?: string | null };
+export type Service = { id: string; name: string; description: string | null; price: number; price_label?: string | null; duration_minutes: number; duration_domicile_minutes?: number | null; category_id?: string | null };
 export type Review = { id: string; client_name: string; rating: number; comment: string | null; created_at: string };
 export type Booking = { id: string; client_name: string; client_email: string; appointment_date: string; appointment_time: string; status: string; total_price: number; client_address: string | null; provider_id?: string | null; deposit_paid?: boolean; services: { name: string } | null };
 export type Client = { id: string; name: string; email: string; phone: string | null; address: string | null };
@@ -254,7 +254,7 @@ export function useSession() {
   return { session, isAdmin, isSuperadmin, isPro, wantsPro, provider, ready, firstName, email: session?.user.email ?? '' };
 }
 
-export const useServices = () => useRead(async () => unwrap<Service[]>(await supabase.from('services').select('id,name,description,price,duration_minutes,duration_domicile_minutes').eq('is_active', true).order('price')));
+export const useServices = () => useRead(async () => unwrap<Service[]>(await supabase.from('services').select('id,name,description,price,price_label,duration_minutes,duration_domicile_minutes').eq('is_active', true).order('price')));
 export const useReviews = () => useRead(async () => {
   try { return unwrap<Review[]>(await (supabase as SupabaseClient).rpc('get_public_reviews')); }
   catch { /* Public read is staged only. Admins can still read the base table directly. */ }
@@ -319,7 +319,7 @@ export const usePricingRules = () => useRead(async () => {
 });
 
 export const fmtDate = (iso: string) => new Date(`${iso}T12:00:00`).toLocaleDateString('fr-FR', { weekday: 'short', day: 'numeric', month: 'short' });
-export const fmtPrice = (n: number) => `${Number(n).toLocaleString('fr-FR')} €`;
+export { fmtPrice } from './price-label';
 export const statusLabel: Record<string, string> = { confirmed: 'Confirmé', pending: 'En attente', cancelled: 'Annulé', completed: 'Terminé' };
 
 type SlotStatus = 'open' | 'refused' | 'info_requested' | 'completed';
@@ -564,8 +564,8 @@ export type LoyaltyUsage = { used: number; limit: number | null };
 export const getMyLoyaltyUsage = () => rpc<LoyaltyUsage>('blade_my_loyalty_usage');
 
 // ---- BLADE client booking (server recomputes slots, price and status) ----
-export type BookingQuote = { quote: import('../../supabase/functions/_shared/blade-booking-rules').Quote; status: 'pending' | 'confirmed'; deposit: number; travel_minutes: number };
-export type BookingCreated = { booking_id: string; status: 'pending' | 'confirmed'; total: number; deposit: number; email_sent: boolean };
+export type BookingQuote = { price_label?: string | null; quote: import('../../supabase/functions/_shared/blade-booking-rules').Quote; status: 'pending' | 'confirmed'; deposit: number; travel_minutes: number };
+export type BookingCreated = { estimated?: boolean; booking_id: string; status: 'pending' | 'confirmed'; total: number; deposit: number; email_sent: boolean };
 export type BookingsCreated = Omit<BookingCreated, 'booking_id'> & { booking_ids: string[] };
 export async function bladeBooking<T>(body: Record<string, unknown>): Promise<T> {
   const { data, error } = await supabase.functions.invoke('blade-booking', { body });

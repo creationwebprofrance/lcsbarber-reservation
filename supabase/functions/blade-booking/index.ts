@@ -26,7 +26,7 @@ const customer = {
 };
 const Item = z.strictObject(itemFields);
 type Item = z.infer<typeof Item>;
-type Service = { id: string; name: string; price: number; duration_minutes: number; duration_domicile_minutes: number | null; is_active: boolean; provider_id: string };
+type Service = { id: string; name: string; price: number; price_label: string | null; duration_minutes: number; duration_domicile_minutes: number | null; is_active: boolean; provider_id: string };
 const Body = z.discriminatedUnion('action', [
   z.object({ action: z.literal('days'), provider_id: z.uuid(), service_id: z.uuid().optional(), mode: ModeS }),
   z.object({ action: z.literal('slots'), service_id: z.uuid().optional(), provider_id: z.uuid().optional(), mode: ModeS, date: Iso }),
@@ -94,7 +94,7 @@ Deno.serve(async req => {
     const ids = items.length ? items.map(i => i.service_id) : first.service_id ? [first.service_id.toLowerCase()] : [];
     const services = new Map<string, Service>();
     if (ids.length) {
-      const { data, error } = await db.from('services').select('id,name,price,duration_minutes,duration_domicile_minutes,is_active,provider_id').in('id', [...new Set(ids)]);
+      const { data, error } = await db.from('services').select('id,name,price,price_label,duration_minutes,duration_domicile_minutes,is_active,provider_id').in('id', [...new Set(ids)]);
       if (error) throw error;
       for (const row of data ?? []) if (row.is_active && row.provider_id) services.set(row.id, row);
       const missing = ids.findIndex(id => !services.has(id));
@@ -245,7 +245,7 @@ Deno.serve(async req => {
         originCache.set(provider.id, { at: Date.now(), origin });
       }
     }
-    const prepared: { quote: Quote; deposit: number; address: string; travel_minutes: number }[] = [];
+    const prepared: { quote: Quote; price_label: string | null; deposit: number; address: string; travel_minutes: number }[] = [];
     for (const [index, item] of items.entries()) {
       const address = item.mode === 'domicile' ? (page?.salon_address?.trim() || (hasCalendar ? DOMICILE_ADDRESS : 'Chez le professionnel')) : item.address!.trim();
       let travel_minutes = 0;
@@ -258,13 +258,15 @@ Deno.serve(async req => {
         trips.set(key, m);
         travel_minutes = m;
       }
-      const q = quote(services.get(item.service_id)!, item.mode, item.date, item.time, today, pricing, travel_minutes, hasCalendar ? DOMICILE_OFFERS : null);
+      const service = services.get(item.service_id)!;
+      const q = quote(service, item.mode, item.date, item.time, today, pricing, travel_minutes, hasCalendar ? DOMICILE_OFFERS : null);
       if (!q) return fail(index, 'Cette prestation n’est pas proposée pour ce lieu');
-      prepared.push({ quote: q, deposit: status === 'pending' ? depositFor(q.total) : 0, address, travel_minutes });
+      const price_label = hasCalendar && item.mode === 'domicile' ? null : service.price_label;
+      prepared.push({ quote: q, price_label, deposit: status === 'pending' ? depositFor(q.total) : 0, address, travel_minutes });
     }
     if (input.action === 'quote') {
-      const { quote, deposit, travel_minutes } = prepared[0];
-      return res({ quote, status, deposit, travel_minutes });
+      const { quote, price_label, deposit, travel_minutes } = prepared[0];
+      return res({ quote, price_label, status, deposit, travel_minutes });
     }
     if (plan === 'free') {
       for (const indices of bookingMonths(items).values()) {
@@ -287,9 +289,9 @@ Deno.serve(async req => {
       return res({ error: 'Tu peux réserver 6 rendez-vous par heure et 10 en 24 h. Réduis ta sélection ou réessaie plus tard.' }, 429);
     }
     const rows = items.map(({ service_id, mode, date, time, person }, index) => {
-      const { quote: q, address, deposit } = prepared[index];
+      const { quote: q, price_label, address, deposit } = prepared[index];
       const notes = [`Réservé via BLADE · ${modeLabel(mode, proName)}`, deposit ? `Acompte attendu : ${deposit} €` : null,
-        person ? `Pour : ${person}` : null, ...answers.map(a => `${a.label} : ${a.answer}`), input.notes || null].filter(Boolean).join('\n');
+        price_label ? `Tarif annoncé : ${price_label}` : null, person ? `Pour : ${person}` : null, ...answers.map(a => `${a.label} : ${a.answer}`), input.notes || null].filter(Boolean).join('\n');
       return {
         blade_duration_minutes: durations[index], service_id, provider_id: provider.id, client_name: input.name, client_email: email, client_phone: input.phone,
         client_address: address, appointment_date: date, appointment_time: time, status, total_price: q.total,
@@ -303,6 +305,7 @@ Deno.serve(async req => {
 
     const bookingIds = bookings.map(b => b.id);
     const many = input.action === 'create_many';
+    const estimated = prepared.some(item => !!item.price_label);
     const { total, deposit } = many ? bookingTotals(prepared) : { total: prepared[0].quote.total, deposit: prepared[0].deposit };
     let emailSent = false;
     // Une erreur après insertion ne doit pas inciter à réserver deux fois.
@@ -313,13 +316,15 @@ Deno.serve(async req => {
     if (provider.opt_auto_emails) try {
       const key = [...bookingIds].sort().join('-');
       const details = items.map(({ person, mode, date, time }, index) => {
-        const { quote: q, address, deposit } = prepared[index];
+        const { quote: q, price_label, address, deposit } = prepared[index];
         const fields: [string, string][] = [['Professionnel', proName]];
         if (many || person) fields.push(['Pour', person || input.name]);
-        fields.push(['Prestation', q.label], ['Lieu', `${modeLabel(mode, proName)} — ${address}`], ['Date', frDate(date)], ['Heure', time], ['Total', `${q.total} €`]);
+        fields.push(['Prestation', q.label], ['Lieu', `${modeLabel(mode, proName)} — ${address}`], ['Date', frDate(date)], ['Heure', time]);
+        if (price_label) fields.push(['Tarif annoncé', price_label]);
+        fields.push([price_label ? 'Total estimé' : 'Total', `${q.total} €`]);
         if (deposit) fields.push(['Acompte', `${deposit} €`]);
         return detailRows(fields);
-      }).join('') + (many ? detailRows([['Total général', `${total} €`], ['Total des acomptes', `${deposit} €`]]) : '');
+      }).join('') + (many ? detailRows([[estimated ? 'Total estimé' : 'Total général', `${total} €`], ['Total des acomptes', `${deposit} €`]]) : '');
       const confirmed = status === 'confirmed';
       const title = confirmed ? (many ? 'Rendez-vous confirmés' : 'Rendez-vous confirmé')
         : (many ? 'Réservations enregistrées — acomptes à régler' : 'Réservation enregistrée — acompte à régler');
@@ -340,7 +345,7 @@ Deno.serve(async req => {
       ]);
       emailSent = sent.some(Boolean);
     } catch { console.warn('Récapitulatif non envoyé'); }
-    return res({ ...(many ? { booking_ids: bookingIds } : { booking_id: bookingIds[0] }), status: bookings[0].status, total, deposit, email_sent: emailSent });
+    return res({ ...(many ? { booking_ids: bookingIds } : { booking_id: bookingIds[0] }), status: bookings[0].status, total, deposit, estimated, email_sent: emailSent });
   } catch {
     console.error('Échec de blade-booking');
     return res({ error: 'Erreur serveur' }, 500);

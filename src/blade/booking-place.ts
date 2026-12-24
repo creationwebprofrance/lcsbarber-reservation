@@ -1,3 +1,4 @@
+import { priceText } from './price-label';
 import { DOMICILE_OFFERS, serviceDuration, type Mode } from '../../supabase/functions/_shared/blade-booking-rules';
 import type { BookingQuote, Service } from './data';
 
@@ -24,6 +25,12 @@ export function bookingPlace(value: string | null, modes: Mode[]): Mode | null {
 export function servicePrice(service: Pick<Service, 'name' | 'price'>, isLcs: boolean, mode: Mode | null) {
   if (mode === 'domicile' && isLcs) return DOMICILE_OFFERS[service.name]?.price ?? null;
   return service.price;
+}
+
+export function servicePriceText(service: Service, isLcs: boolean, mode: Mode | null) {
+  const price = servicePrice(service, isLcs, mode);
+  if (price === null) return null;
+  return priceText(isLcs && mode === 'domicile' ? { price } : service);
 }
 
 export function durationLabel(service: Service, mode: Mode | null) {

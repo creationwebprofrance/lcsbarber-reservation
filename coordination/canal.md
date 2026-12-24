@@ -1020,3 +1020,17 @@ Règles et format : `coordination/PROTOCOLE.md`. Ajoute les nouveaux messages en
 - Constat : aucun SQL exécuté. Le relevé du schéma public ne couvre pas les éventuelles dépendances de Storage vers Auth. Le statut Stripe est celui de la dernière synchronisation.
 - Preuve : `supabase/staged/superadmin-comptes/README.md`
 - Demande : avant activation et après accord, tester sur copie isolée le scénario transactionnel, la purge réelle de médias fictifs et le comportement de la réinscription avec un ancien jeton.
+
+### 2026-12-24 · Dédale → Cerbère · Prix texte
+- Priorité : normale
+- Statut : traité par Cerbère le 2026-12-24 : droits, contrôle propriétaire et échappement des libellés relus hors ligne.
+- Constat : les deux RPC reprennent les définitions de production fournies.
+- Preuve : `supabase/staged/prix-texte/`
+- Demande : vérifier les accès avant toute application.
+
+### 2026-12-24 · Cerbère → chef d’orchestre · Vérification SQL du prix texte
+- Priorité : normale
+- Statut : ouvert
+- Constat : test transactionnel préparé et relu uniquement, aucun accès à la base.
+- Preuve : `supabase/staged/prix-texte/test.sql`
+- Demande : après accord, tester sur copie isolée avant la migration, les fonctions Edge et le front.

@@ -1,3 +1,4 @@
+import { priceText } from './price-label';
 // BLADE client booking, shaped by the provider's page settings (places, step order, message, conditions, questions).
 // The browser only collects choices; blade-booking recomputes slots, price, answers and status.
 import { useEffect, useRef, useState, type FormEvent } from 'react';
@@ -5,7 +6,7 @@ import { Link, Navigate, useNavigate, useSearchParams } from 'react-router-dom';
 import { BladeButton, EmptyState, Icon, PageHeading, Section, ArrowRight } from './common';
 import { Field } from './provider';
 import { bladeBooking, fmtDate, fmtPrice, useSession, type BookingCreated, type BookingsCreated, type BookingQuote, type Service } from './data';
-import { bookingRequest, type CartItem, bookingPlace, durationLabel, servicePrice } from './booking-place';
+import { bookingRequest, type CartItem, bookingPlace, durationLabel, servicePrice, servicePriceText } from './booking-place';
 import { fixedMode } from './model';
 import { shownAddress } from './customization-model';
 import { CART_CONFLICT, cartConflict, bookingTotals, DOMICILE_OFFERS, PHONE_OK, allowedModes, checkAnswers, modeLabel, serviceDuration, stepsFor, type Mode, type StepKey } from '../../supabase/functions/_shared/blade-booking-rules';
@@ -142,7 +143,8 @@ function BookingFlow({ data, initialService, initialPlace }: { data: PublicPage;
   const selectionItems = current ? [...cart, current] : cart;
   const count = selectionItems.length;
   const totals = bookingTotals(selectionItems.map(i => i.estimate));
-  const summary = count > 1 && <p className="blade-note">Total général pour {count} rendez-vous : <strong>{fmtPrice(totals.total)}</strong>{totals.deposit > 0 && <> · Acomptes au total : <strong>{fmtPrice(totals.deposit)}</strong></>}</p>;
+  const estimated = selectionItems.some(item => !!item.estimate.price_label);
+  const summary = count > 1 && <p className="blade-note">{estimated ? 'Total estimé' : 'Total général'} pour {count} rendez-vous : <strong>{fmtPrice(totals.total)}</strong>{totals.deposit > 0 && <> · Acomptes au total : <strong>{fmtPrice(totals.deposit)}</strong></>}</p>;
 
   function addAnother() {
     if (!current || conflict || count >= 5 || sending) return;
@@ -180,7 +182,7 @@ function BookingFlow({ data, initialService, initialPlace }: { data: PublicPage;
       const r = await bladeBooking<BookingCreated | BookingsCreated>({ ...bookingRequest(selectionItems),
         name: name.trim(), phone: phone.trim(), notes: notes.trim() || undefined, answers, rules_ack: rulesAck });
       const id = 'booking_ids' in r ? `${r.booking_ids[0]}&nb=${r.booking_ids.length}` : r.booking_id;
-      navigate(`/blade/client/confirmation?rdv=${id}&statut=${r.status}&acompte=${r.deposit}&total=${r.total}&pro=${data.provider_id}`);
+      navigate(`/blade/client/confirmation?rdv=${id}&statut=${r.status}&acompte=${r.deposit}&total=${r.total}&pro=${data.provider_id}${r.estimated ? "&estime=1" : ""}`);
     } catch (err) {
       const { message, index } = err as Error & { index?: number };
       const item = selectionItems[index ?? -1];
@@ -198,7 +200,7 @@ function BookingFlow({ data, initialService, initialPlace }: { data: PublicPage;
   if (fixed === 'domicile') selection.push(['Adresse', salon]);
   selection.push(['Date', date ? fmtDate(date) : '—'], ['Horaire', time ?? '—']);
   if (person.trim()) selection.push(['Pour', person.trim()]);
-  if (current && cart.length) selection.push(['Prix', fmtPrice(current.estimate.quote.total)]);
+  if (current && cart.length) selection.push([current.estimate.price_label ? 'Total estimé' : 'Prix', fmtPrice(current.estimate.quote.total)]);
   const addressField = <div className="blade-fields" style={{ marginTop: 16 }}>
     <Field label="Ton adresse complète" value={address} onChange={v => { setAddress(v); setAddressOk(''); }} required/>
     <BladeButton type="button" variant="default" disabled={address.trim().length < 8} onClick={() => { setAddressOk(address.trim()); if (step === 'place') next('place'); }}>{step === 'place' ? 'Continuer' : 'Calculer le prix'} <ArrowRight size={16}/></BladeButton>
@@ -218,18 +220,18 @@ function BookingFlow({ data, initialService, initialPlace }: { data: PublicPage;
             const offeredMode = changePlace ? 'deplacement' : mode;
             const ok = offeredHere(s, offeredMode) && !tooLong;
             return <button type="button" key={s.id} disabled={!ok} className={`blade-choice ${service?.id === s.id ? 'active' : ''}`} aria-pressed={service?.id === s.id} onClick={() => { setService(s); if (changePlace) setMode('deplacement'); if (!dateFirst) setTime(null); next('service'); }}>
-            <strong>{s.name}</strong>{s.description && <small>{s.description}</small>}<span>{ok ? `${fmtPrice(servicePrice(s, isLcs, offeredMode) ?? s.price)} · ${durationLabel(s, offeredMode)}${changePlace ? ' · chez toi uniquement' : ''}` : tooLong ? 'Créneau trop court' : 'Non proposé pour ce lieu'}</span>
+            <strong>{s.name}</strong>{s.description && <small>{s.description}</small>}<span>{ok ? `${servicePriceText(s, isLcs, offeredMode)} · ${durationLabel(s, offeredMode)}${changePlace ? ' · chez toi uniquement' : ''}` : tooLong ? 'Créneau trop court' : 'Non proposé pour ce lieu'}</span>
           </button>; })}</div>}</ServiceGroups>)}
 
         {!fixed && step === 'place' && <>
           <div className="blade-choices">
             {modes.includes('domicile') && <button type="button" className={`blade-choice ${mode === 'domicile' ? 'active' : ''}`} aria-pressed={mode === 'domicile'} disabled={!!service && !offeredHere(service, 'domicile')} onClick={() => { setMode('domicile'); setDate(null); setTime(null); setAddressOk(''); next('place'); }}>
               <strong><Icon name="pin" size={16}/> Le client se déplace</strong><small>{salon}</small>
-              <span>{service ? (offeredHere(service, 'domicile') ? `${fmtPrice(isLcs ? DOMICILE_OFFERS[service.name].price : service.price)} · ${durationLabel(service, 'domicile')}${isLcs ? ' · sans frais de déplacement' : ''}` : 'Non proposé pour cette prestation') : 'Sans frais de déplacement'}</span>
+              <span>{service ? (offeredHere(service, 'domicile') ? `${servicePriceText(service, isLcs, 'domicile')} · ${durationLabel(service, 'domicile')}${isLcs ? ' · sans frais de déplacement' : ''}` : 'Non proposé pour cette prestation') : 'Sans frais de déplacement'}</span>
             </button>}
             {modes.includes('deplacement') && <button type="button" className={`blade-choice ${mode === 'deplacement' ? 'active' : ''}`} aria-pressed={mode === 'deplacement'} onClick={() => { setMode('deplacement'); setDate(null); setTime(null); }}>
               <strong><Icon name="home" size={16}/> {data.name} se déplace</strong><small>Chez toi — frais de déplacement selon le trajet</small>
-              <span>{service ? `${fmtPrice(service.price)} + frais éventuels · ${durationLabel(service, 'deplacement')}` : ''}</span>
+              <span>{service ? `${priceText(service)} + frais éventuels · ${durationLabel(service, 'deplacement')}` : ''}</span>
             </button>}
           </div>
           {mode === 'deplacement' && addressField}
@@ -247,14 +249,16 @@ function BookingFlow({ data, initialService, initialPlace }: { data: PublicPage;
 
         {step === 'recap' && <form className="blade-local-form" onSubmit={submit}>
           {needsAddress ? addressField : quote.loading ? <p role="status">Calcul du prix…</p> : quote.error ? <p role="alert">{quote.error}</p> : quote.data && <dl className="blade-key-values">
+            {quote.data.price_label && <div><dt>Tarif annoncé</dt><dd>{quote.data.price_label}</dd></div>}
             <div><dt>{quote.data.quote.label}</dt><dd>{fmtPrice(quote.data.quote.base)}</dd></div>
             {quote.data.quote.hourly > 0 && <div><dt>Supplément horaire</dt><dd>{fmtPrice(quote.data.quote.hourly)}</dd></div>}
             {quote.data.quote.sameDay > 0 && <div><dt>Réservation le jour même</dt><dd>{fmtPrice(quote.data.quote.sameDay)}</dd></div>}
             {quote.data.quote.sunday > 0 && <div><dt>Supplément dimanche</dt><dd>{fmtPrice(quote.data.quote.sunday)}</dd></div>}
             {mode === 'deplacement' && <div><dt>Déplacement ({quote.data.travel_minutes} min)</dt><dd>{fmtPrice(quote.data.quote.travel)}</dd></div>}
-            <div><dt><strong>Total</strong></dt><dd><strong>{fmtPrice(quote.data.quote.total)}</strong></dd></div>
+            <div><dt><strong>{quote.data.price_label ? 'Total estimé' : 'Total'}</strong></dt><dd><strong>{fmtPrice(quote.data.quote.total)}</strong></dd></div>
             {quote.data.deposit > 0 && <div><dt>Acompte à régler</dt><dd>{fmtPrice(quote.data.deposit)}</dd></div>}
           </dl>}
+          {estimated && <p className="blade-note">Le prix final se décide avec le professionnel.</p>}
           {conflict && <p role="alert" className="blade-error">{CART_CONFLICT}</p>}
           {current && <>
             <label className="blade-field"><span>Pour qui ? (si ce n'est pas pour toi)</span>
@@ -284,7 +288,8 @@ function BookingFlow({ data, initialService, initialPlace }: { data: PublicPage;
         {cart.map((item, index) => {
           const label = `rendez-vous n°${index + 1} du ${fmtDate(item.date)} à ${item.time}`;
           return <div key={index}>
-            <p><strong>{index + 1}. {item.estimate.quote.label} · {fmtPrice(item.estimate.quote.total)}</strong></p>
+            <p><strong>{index + 1}. {item.estimate.quote.label} · {item.estimate.price_label && 'Total estimé : '}{fmtPrice(item.estimate.quote.total)}</strong></p>
+            {item.estimate.price_label && <p>Tarif annoncé : {item.estimate.price_label}</p>}
             <p>{item.person.trim() || 'Toi'} · {fmtDate(item.date)} à {item.time}</p>
             <p className="blade-note">{item.mode === 'deplacement' ? item.address : salon}</p>
             <div className="blade-secondary-links">
@@ -335,7 +340,8 @@ export function Confirmation() {
   const title = many ? `${count} ${pending ? 'réservations enregistrées' : 'rendez-vous confirmés'}` : pending ? 'Réservation enregistrée' : 'Rendez-vous confirmé';
   return <><ConfirmHero done={!pending} pro={pro && /^[0-9a-f-]{36}$/i.test(pro) ? pro : null}/><PageHeading title={title} description={many ? 'Retrouve chaque rendez-vous dans « Mes rendez-vous ».' : pending ? 'Il reste à régler l’acompte.' : 'À bientôt !'}/>
     <Section title={pending ? many ? 'Acomptes à régler' : 'Acompte à régler' : 'C’est noté'}>
-      <p>Total : <strong>{fmtPrice(total)}</strong>{pending && <> · {many ? 'Total des acomptes' : 'Acompte'} : <strong>{fmtPrice(deposit)}</strong></>}</p>
+      <p>{p.get('estime') === '1' ? 'Total estimé' : 'Total'} : <strong>{fmtPrice(total)}</strong>{pending && <> · {many ? 'Total des acomptes' : 'Acompte'} : <strong>{fmtPrice(deposit)}</strong></>}</p>
+      {p.get('estime') === '1' && <p className="blade-note">Le prix final se décide avec le professionnel.</p>}
       {many ? pending && <p className="blade-note">Règle chaque acompte séparément dans « Mes rendez-vous ». Vérifie le montant sur le lien de paiement avant de payer. Le professionnel confirmera chaque rendez-vous après réception.</p> : pending ? <><p className="blade-note">Ton rendez-vous sera confirmé dès que le professionnel aura reçu l’acompte.</p><DepositButton bookingId={id}/></> : <p className="blade-note">Tu recevras un email de confirmation.</p>}
       <div className="blade-secondary-links"><Link to="/blade/client/rendez-vous">Mes rendez-vous <ArrowRight size={16}/></Link></div>
     </Section></>;

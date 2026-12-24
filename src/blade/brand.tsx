@@ -1,3 +1,4 @@
+import { priceText, rangePrices } from './price-label';
 // Provider-branded views: accent color + font scope and the public profile.
 import { GalleryMedia } from './gallery-media';
 import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react';
@@ -10,7 +11,7 @@ import { canBook, profileBadge } from './discovery-model';
 import { fmtPrice } from './data';
 import { FONTS, brandVars, cleanLogoStyle, isVideoPath, layoutOf, logoStyleVars, shownAddress, widgetsOf, type FontKey, type LogoStyle, type Widget } from './customization-model';
 import { pageOf, useMediaUrls, type OpeningHour, type PageSettings, type PublicPage } from './customization-data';
-import { durationLabel, servicePrice } from './booking-place';
+import { durationLabel, servicePrice, servicePriceText } from './booking-place';
 import { allowedModes, serviceDuration, type Mode } from '../../supabase/functions/_shared/blade-booking-rules';
 import { groupServices, servicesCount } from './service-categories-model';
 import type { Service } from './data';
@@ -95,7 +96,7 @@ export function ProviderProfileView({ data, preview = false, intro = !preview, l
         {page.instagram && <a href={`https://instagram.com/${page.instagram}`} target="_blank" rel="noopener noreferrer">Instagram @{page.instagram}</a>}
         {page.tiktok && <a href={`https://www.tiktok.com/@${page.tiktok}`} target="_blank" rel="noopener noreferrer">TikTok @{page.tiktok}</a>}
       </p></Section> : null;
-      case 'services': return <Section title={t('Prestations')}>{data.services.length ? <ServiceGroups data={data}>{list => <div className="blade-provider-list">{list.map(s => <article key={s.id}><div><h3>{s.name}</h3>{s.description && <p>{s.description}</p>}<small>{durationLabel(s, modes.length === 1 ? modes[0] : null)}</small></div><strong>{fmtPrice(s.price)}</strong>{bookable && !preview && <BladeButton asChild variant="default"><Link to={`${book}&prestation=${s.id}`}>Réserver</Link></BladeButton>}</article>)}</div>}</ServiceGroups> : <EmptyState icon="scissors" title="Aucune prestation en ligne" compact />}</Section>;
+      case 'services': return <Section title={t('Prestations')}>{data.services.length ? <ServiceGroups data={data}>{list => <div className="blade-provider-list">{list.map(s => <article key={s.id}><div><h3>{s.name}</h3>{s.description && <p>{s.description}</p>}<small>{durationLabel(s, modes.length === 1 ? modes[0] : null)}</small></div><strong>{priceText(s)}</strong>{bookable && !preview && <BladeButton asChild variant="default"><Link to={`${book}&prestation=${s.id}`}>Réserver</Link></BladeButton>}</article>)}</div>}</ServiceGroups> : <EmptyState icon="scissors" title="Aucune prestation en ligne" compact />}</Section>;
       case 'gallery': return page.gallery_paths.length ? <Section title={t('Galerie')}><div className="blade-gallery-grid">{gallery.map(p => <figure key={p}><GalleryMedia path={p} url={urls[p]} label={`Réalisation de ${data.name}`} settings={page.gallery_media[p]}/></figure>)}</div></Section> : null;
       case 'reviews': return <Section title={t('Avis clients')}>{data.reviews.length ? <ul className="blade-live-reviews">{data.reviews.map(r => <li key={r.id}><div><strong>{r.client_name}</strong><span aria-label={`${r.rating} sur 5`}><Stars value={r.rating} /></span></div>{r.comment && <p>{r.comment}</p>}<small>{new Date(r.created_at).toLocaleDateString('fr-FR')}</small></li>)}</ul> : <EmptyState icon="message" title="Pas encore d’avis" compact />}</Section>;
       case 'hours': return data.hours.length ? <Section title={t('Horaires')}><Hours hours={data.hours} /></Section> : null;
@@ -166,7 +167,7 @@ function Media({ c, path }: { c: LayoutCtx; path: string }) {
   return <GalleryMedia path={path} url={c.urls[path]} label={`Réalisation de ${c.data.name}`} settings={c.page.gallery_media[path]}/>;
 }
 function priceRange(c: LayoutCtx) {
-  const p = c.data.services.map(s => Number(s.price)).filter(n => Number.isFinite(n));
+  const p = rangePrices(c.data.services);
   if (!p.length) return null;
   const lo = Math.min(...p), hi = Math.max(...p);
   return lo === hi ? fmtPrice(lo) : `De ${fmtPrice(lo)} à ${fmtPrice(hi)}`;
@@ -178,10 +179,7 @@ function AgendaLayout(c: LayoutCtx) {
   const [picked, setPicked] = useState<string | null>(null);
   const [choice, setChoice] = useState<Mode>('deplacement');
   const mode = c.modes.includes(choice) ? choice : c.modes[0];
-  const services = data.services.flatMap(s => {
-    const price = servicePrice(s, data.is_lcs, mode);
-    return price === null ? [] : [{ ...s, price }];
-  });
+  const services = data.services.filter(s => servicePrice(s, data.is_lcs, mode) !== null);
   const service = services.find(s => s.id === picked);
   const more = others(c, ['services', 'booking', 'about', 'social', 'map']);
   return <div className="blade-la">
@@ -208,14 +206,14 @@ function AgendaLayout(c: LayoutCtx) {
         {services.length ? <ServiceGroups data={{ services, categories: data.categories }}>{list => <div className="blade-la-services" role="group" aria-label="Prestations">
           {list.map(s => <button type="button" key={s.id} className="blade-la-service" aria-pressed={picked === s.id} onClick={() => setPicked(s.id)}>
             <span><strong>{s.name}</strong>{s.description && <small>{s.description}</small>}</span>
-            <span className="blade-la-dur">{serviceDuration(s, mode)} min</span><strong className="blade-la-price">{fmtPrice(s.price)}</strong>
+            <span className="blade-la-dur">{serviceDuration(s, mode)} min</span><strong className="blade-la-price">{servicePriceText(s, data.is_lcs, mode)}</strong>
           </button>)}
         </div>}</ServiceGroups> : <EmptyState icon="scissors" title={data.services.length ? "Aucune prestation pour ce lieu" : "Aucune prestation en ligne"} compact />}
       </div>
       <div className={`blade-la-step ${service ? '' : 'is-locked'}`}>
         <h2><span className="blade-la-num">2</span>Choisis ton créneau</h2>
         <div className="blade-la-recap">
-          <p>{service ? <><strong>{service.name}</strong> · {serviceDuration(service, mode)} min · {fmtPrice(service.price)}</> : 'Sélectionne d’abord une prestation.'}</p>
+          <p>{service ? <><strong>{service.name}</strong> · {serviceDuration(service, mode)} min · {servicePriceText(service, data.is_lcs, mode)}</> : 'Sélectionne d’abord une prestation.'}</p>
           {service ? <BookLink c={c} to={`${c.book}&prestation=${service.id}&lieu=${mode}`}>Voir les créneaux</BookLink> : <BladeButton variant="default" disabled>Voir les créneaux</BladeButton>}
         </div>
         <p className="blade-note">Choisis ensuite la date et l’heure.</p>
@@ -232,7 +230,8 @@ function VitrineLayout(c: LayoutCtx) {
   const { data, page, urls } = c;
   const showGallery = has(c, 'gallery') && c.gallery.length > 0;
   const rest = others(c, ['services', 'booking', 'gallery']);
-  const from = data.services.length ? Math.min(...data.services.map(s => Number(s.price))) : null;
+  const prices = rangePrices(data.services);
+  const from = prices.length ? Math.min(...prices) : null;
   return <div className="blade-lv">
     <header className="blade-lv-hero">
       <div className="blade-lv-cover">{page.cover_path && urls[page.cover_path] && <img src={urls[page.cover_path]} alt="" />}</div>
@@ -250,7 +249,7 @@ function VitrineLayout(c: LayoutCtx) {
       {list.map(s => { const i = data.services.indexOf(s); return <article key={s.id} className="blade-lv-card">
         {c.gallery[i] && !isVideoPath(c.gallery[i]) && <img src={urls[c.gallery[i]]} alt="" loading="lazy" />}
         <div><h3>{s.name}</h3>{s.description && <p>{s.description}</p>}
-          <div className="blade-lv-card-row"><span><strong>{fmtPrice(s.price)}</strong> · {durationLabel(s, c.modes.length === 1 ? c.modes[0] : null)}</span><BookLink c={c} to={`${c.book}&prestation=${s.id}`}>Réserver</BookLink></div></div>
+          <div className="blade-lv-card-row"><span><strong>{priceText(s)}</strong> · {durationLabel(s, c.modes.length === 1 ? c.modes[0] : null)}</span><BookLink c={c} to={`${c.book}&prestation=${s.id}`}>Réserver</BookLink></div></div>
       </article>; })}
     </div>}</ServiceGroups> : <EmptyState icon="scissors" title="Aucune prestation en ligne" compact />}</Section>
     <div className="blade-lv-rest">{rest.map(w => { const node = c.render(w); return node ? <div key={w.id}>{node}</div> : null; })}</div>
@@ -278,7 +277,7 @@ function SalonLayout(c: LayoutCtx) {
         <section id="prestations"><h2>Prestations</h2>{data.services.length ? <ServiceGroups data={data}>{list => <div className="blade-ls-services">
           {list.map(s => <div key={s.id} className="blade-ls-service">
             <span><strong>{s.name}</strong>{s.description && <small>{s.description}</small>}</span>
-            <span className="blade-la-dur">{durationLabel(s, c.modes.length === 1 ? c.modes[0] : null)}</span><strong className="blade-la-price">{fmtPrice(s.price)}</strong>
+            <span className="blade-la-dur">{durationLabel(s, c.modes.length === 1 ? c.modes[0] : null)}</span><strong className="blade-la-price">{priceText(s)}</strong>
             {!canBook(data) ? null : c.preview ? <BladeButton>Choisir</BladeButton> : <BladeButton asChild><Link to={`${c.book}&prestation=${s.id}`}>Choisir</Link></BladeButton>}
           </div>)}
         </div>}</ServiceGroups> : <EmptyState icon="scissors" title="Aucune prestation en ligne" compact />}</section>

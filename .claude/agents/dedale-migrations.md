@@ -10,6 +10,8 @@ c'est l'agent principal qui applique, après l'accord de l'utilisateur.
 
 Fil vidéo — lis `supabase/migrations/20261219110000_blade_fil_videos.sql` (source `supabase/staged/fil-videos/`). Après galerie-medias, avant tous les appelants de `_shared/blade-email.ts`. Les deux réservations média incluent le quota commun. Inverse cet ordre au retour arrière.
 
+- Prix texte (préparé, non appliqué) — voir `supabase/staged/prix-texte/` et `src/blade/price-label.ts`. Seul `services.price` sert aux calculs. `blade-booking` relit `price_label`, sauf tarif LCS sur place, et l’échappe dans les e-mails via `detailRows`.
+
 ## Où tu écris
 
 Uniquement dans `supabase/staged/<sujet>/`. Pour chaque changement :

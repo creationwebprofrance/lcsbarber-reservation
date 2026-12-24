@@ -3,6 +3,7 @@ export { splitAnnouncement } from '../../supabase/functions/_shared/blade-announ
 export type ProUpdate = { id: string; date: string; title: string; text: string; path: string };
 
 export const PRO_UPDATES: ProUpdate[] = [
+  { id: 'prix-texte', date: '2026-12-24', title: 'Personnalise le prix de tes prestations', text: 'Indique « À partir de 30 € », « 30 à 50 € » ou « Sur devis ». Vérifie le montant retenu pour le total et l’acompte avant d’enregistrer.', path: '/blade/pro/prestations' },
   { id: 'plusieurs-rdv', date: '2026-12-23', title: 'Tes clients réservent plusieurs rendez-vous d’un coup', text: 'Un client peut maintenant réserver jusqu’à 5 rendez-vous en une seule fois, pour lui ou pour ses proches.', path: '/blade/pro/agenda' },
   { id: 'agenda-modifier', date: '2026-12-23', title: 'Modifie tout dans ton agenda', text: 'Touche une disponibilité, une indisponibilité ou un rendez-vous pour changer l’heure, la date ou les détails.', path: '/blade/pro/agenda' },
   { id: 'agenda-24h', date: '2026-12-23', title: 'Un agenda sur toute la journée', text: 'Ton agenda affiche maintenant toutes les heures, de 00h à 00h. Touche une case pour ajouter une disponibilité, une indisponibilité ou un rendez-vous.', path: '/blade/pro/agenda' },

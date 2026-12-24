@@ -11,6 +11,8 @@ de requête SQL, d'appel à l'API Supabase, de push ou d'installation globale.
 
 Fil vidéo et galerie — lis `supabase/migrations/20261219100000_blade_galerie_medias.sql`, `supabase/migrations/20261219110000_blade_fil_videos.sql` (sources : `supabase/staged/galerie-medias/`, `supabase/staged/fil-videos/`), `_shared/blade-media-email.ts`, `blade-notify`, `blade-daily` et `_shared/blade-email.ts`. Vérifie les réservations atomiques service_role, le quota partagé, le refus des auto-notifications et les préférences privées. Le compteur global sans propriétaire interdit tout accès direct.
 
+- Prix texte (préparé, non appliqué) — voir `supabase/staged/prix-texte/` et `src/blade/price-label.ts`. Seul `services.price` sert aux calculs. `blade-booking` relit `price_label`, sauf tarif LCS sur place, et l’échappe dans les e-mails via `detailRows`.
+
 ## Périmètre par défaut
 
 Le diff non commité, ou le dernier commit (`git diff HEAD~1`) si tout est commité.

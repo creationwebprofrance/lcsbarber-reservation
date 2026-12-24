@@ -1,3 +1,4 @@
+import { priceText } from './price-label';
 import { useEffect, useRef, useState } from 'react';
 import { ProfessionalRequests } from './requests';
 import { LiveServices, LiveReviews, LiveAvailability, LiveProCard, LiveMyBookings, LiveAdminBookings, LiveClients, RatingSummary } from './live';
@@ -196,7 +197,7 @@ function SimulationBody({ services, rules, providerId, fixed, withHeading = true
     <div className="blade-two-columns">
       <Section title="Le rendez-vous">
         <div className="blade-fields">
-          <div className="blade-field blade-field-full"><label htmlFor="blade-sim-service">Prestation</label><select id="blade-sim-service" value={serviceId} onChange={e => setServiceId(e.target.value)}><option value="">Sélectionner une prestation</option>{(services ?? []).map(s => <option key={s.id} value={s.id}>{s.name} — {fmtPrice(s.price)}</option>)}</select></div>
+          <div className="blade-field blade-field-full"><label htmlFor="blade-sim-service">Prestation</label><select id="blade-sim-service" value={serviceId} onChange={e => setServiceId(e.target.value)}><option value="">Sélectionner une prestation</option>{(services ?? []).map(s => <option key={s.id} value={s.id}>{s.name} — {priceText(s)}</option>)}</select></div>
           {!fixed && <div className="blade-field blade-field-full"><label htmlFor="blade-sim-mode">Mode</label><select id="blade-sim-mode" value={mode} onChange={e => setMode(e.target.value)}><option>Chez le professionnel</option><option>Chez le client</option></select></div>}
           <div className="blade-field"><label htmlFor="blade-sim-date">Date du rendez-vous</label><input id="blade-sim-date" type="date" value={date} onChange={e => setDate(e.target.value)} /></div>
           <div className="blade-field"><label htmlFor="blade-sim-time">Heure du rendez-vous</label><input id="blade-sim-time" type="time" value={time} onChange={e => setTime(e.target.value)} /></div>
@@ -211,7 +212,7 @@ function SimulationBody({ services, rules, providerId, fixed, withHeading = true
       <Section title="Estimation">
         {!result ? <EmptyState icon="calculator" title="Estimation incomplète" description={missing.length ? `Renseignez ${missing.join(', ')}.` : 'Renseignez les champs du rendez-vous.'} compact /> : <>
           <div className="blade-price-breakdown">
-            <div className="blade-price-row"><div>Prix de base<small>{service!.name}</small></div><strong>{fmtPrice(result.basePrice)}</strong></div>
+            <div className="blade-price-row"><div>Prix de base<small>{service!.name}</small></div><strong>{priceText(service!)}</strong></div>
             {result.hasTimeSupplement && <div className="blade-price-row"><div>Supplément horaire<small>{timeMotif ?? 'Horaire décalé'}</small></div><strong>+{fmtPrice(result.supplement)}</strong></div>}
             {result.hasSameDayFee && <div className="blade-price-row"><div>Supplément jour même<small>Réservation le jour même</small></div><strong>+{fmtPrice(result.sameDayFee)}</strong></div>}
             {result.hasSundayFee && <div className="blade-price-row"><div>Supplément dimanche<small>Prestation un dimanche</small></div><strong>+{fmtPrice(result.sundayFee)}</strong></div>}

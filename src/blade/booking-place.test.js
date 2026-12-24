@@ -1,8 +1,8 @@
 import { expect, test } from 'bun:test';
-import { bookingPlace, bookingRequest, servicePrice } from './booking-place';
+import { bookingPlace, bookingRequest, servicePrice, servicePriceText } from './booking-place';
 
 test('le panier envoie seulement les choix et conserve la personne après retrait', () => {
-  const first = { service: { id: 'a', price: 99 }, mode: 'domicile', date: '2027-01-02', time: '10:00',
+  const first = { service: { id: 'a', price: 99, price_label: 'Dès 99 €' }, mode: 'domicile', date: '2027-01-02', time: '10:00',
     person: ' ', address: 'Adresse précédente', duration: 45, estimate: { deposit: 5 } };
   const second = { ...first, mode: 'deplacement', time: '12:00', address: ' 1 rue Exemple ', person: ' Zoé ' };
   const a = { service_id: 'a', mode: 'domicile', date: first.date, time: '10:00' };
@@ -29,4 +29,8 @@ test('la grille sur place est propre à LCS Barber', () => {
   expect(servicePrice(service, false, 'domicile')).toBe(42);
   expect(servicePrice(service, true, 'deplacement')).toBe(42);
   expect(servicePrice({ ...service, name: 'Contours' }, true, 'domicile')).toBe(10);
+  const contours = { name: 'Contours', price: 10, price_label: 'Dès 10 €' };
+  expect(servicePriceText(contours, true, 'domicile')).toBe('10 €');
+  expect(servicePriceText(contours, true, 'deplacement')).toBe('Dès 10 €');
+  expect(servicePriceText(contours, false, 'domicile')).toBe('Dès 10 €');
 });

@@ -57,19 +57,19 @@ async function decorate(db: SupabaseClient, rows: Row[], actor: string | null) {
   const ids = rows.map(r => r.id);
   const [{ data: profiles }, { data: svc }, { data: likes }, urls] = await Promise.all([
     db.from('blade_public_profiles').select('provider_id,name,city,zone,home,near,booking_path').in('provider_id', providers),
-    db.from('services').select('id,name,price,duration_minutes').in('id', services),
+    db.from('services').select('id,provider_id,name,price,price_label,duration_minutes').in('id', services),
     db.from('blade_work_likes').select('publication_id,actor_hash').in('publication_id', ids),
     signed(db, rows.flatMap(r => [r.media_path, r.thumbnail_path ?? ''])),
   ]);
   const pMap = new Map((profiles ?? []).map(p => [p.provider_id, p]));
-  const sMap = new Map((svc ?? []).map(s => [s.id, s]));
+  const sMap = new Map((svc ?? []).map(s => [`${s.provider_id}:${s.id}`, s]));
   return rows.map(r => {
-    const p = pMap.get(r.provider_id); const s = sMap.get(r.service_id);
+    const p = pMap.get(r.provider_id); const s = sMap.get(`${r.provider_id}:${r.service_id}`);
     const l = (likes ?? []).filter(x => x.publication_id === r.id);
     return {
       id: r.id, provider_id: r.provider_id, service_id: r.service_id, title: r.title, description: r.description, category: r.category, kind: r.kind,
       name: p?.name ?? '', city: p?.city ?? '', zone: p?.zone ?? '', home: p?.home ?? false, near: p?.near ?? false, photo_url: null,
-      price: Number(s?.price ?? 0), service_name: s?.name ?? '', duration_minutes: s?.duration_minutes ?? 0,
+      price: Number(s?.price ?? 0), price_label: s?.price_label ?? null, service_name: s?.name ?? '', duration_minutes: s?.duration_minutes ?? 0,
       booking_path: p ? `/blade/profil/${r.provider_id}` : null,
       likes: l.length, liked: actor ? l.some(x => x.actor_hash === actor) : false,
       media_url: urls.get(r.media_path) ?? '', thumbnail_url: r.thumbnail_path ? urls.get(r.thumbnail_path) ?? null : null,
@@ -162,7 +162,7 @@ Deno.serve(async req => {
         if (!uuid.safeParse(body.id).success) return res(null);
         const { data: p } = await db.from('blade_public_profiles').select('*').eq('provider_id', body.id as string).eq('active', true).maybeSingle();
         if (!p) return res(null);
-        const { data: s } = await db.from('services').select('id,name,price,duration_minutes').eq('provider_id', p.provider_id).eq('is_active', true).order('price');
+        const { data: s } = await db.from('services').select('id,name,price,price_label,duration_minutes').eq('provider_id', p.provider_id).eq('is_active', true).order('price');
         const prof = p as Profile;
         return res({ provider_id: prof.provider_id, name: prof.name, city: prof.city, zone: prof.zone, home: prof.home, near: prof.near, photo_url: null, booking_path: prof.booking_path, services: s ?? [] });
       }

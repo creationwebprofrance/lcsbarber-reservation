@@ -1,3 +1,4 @@
+import { priceText } from './price-label';
 // Read-only views of the shared LCSBARBER data. No action here writes anything.
 import { useEffect, useMemo, useState } from 'react';
 import { supabase } from '@/integrations/supabase/client';
@@ -24,7 +25,7 @@ export function LiveServices() {
   const { data, loading, error } = useServices();
   if (loading) return <Loading />; if (error) return <Failed error={error} />;
   if (!data?.length) return <EmptyState icon="scissors" title="Aucune prestation disponible" compact />;
-  return <Table columns={['Prestation', 'Durée', 'Tarif']} rows={data.map(s => [s.name, durationLabel(s, null), fmtPrice(s.price)])} />;
+  return <Table columns={['Prestation', 'Durée', 'Tarif']} rows={data.map(s => [s.name, durationLabel(s, null), priceText(s)])} />;
 }
 
 export function LiveReviews() {

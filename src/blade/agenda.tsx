@@ -1,3 +1,4 @@
+import { priceText } from './price-label';
 // Agenda pro : le prestataire gère tout en cliquant sur la grille (disponibilités, indisponibilités, rendez-vous, fermetures).
 // Lectures : blade_agenda_hours (ses horaires, ou ceux de LCS Barber pour le superadmin) et ses rendez-vous (RLS).
 // Les RPC contrôlent les écritures. blade-booking recalcule les créneaux côté serveur.
@@ -404,7 +405,7 @@ function BookingForm({ date: initialDate, time, bundle, initial, edit, onClose, 
     } catch (e) { setError((e as Error).message); setBusy(false); }
   };
   return <div className="blade-local-form">
-    <label className="blade-field"><span>Prestation</span><select value={serviceId} onChange={e => selectService(e.target.value)}>{services.map(s => <option key={s.id} value={s.id}>{s.name} · {serviceDuration(s, home ? 'deplacement' : 'domicile')} min · {fmtPrice(s.price)}</option>)}</select></label>
+    <label className="blade-field"><span>Prestation</span><select value={serviceId} onChange={e => selectService(e.target.value)}>{services.map(s => <option key={s.id} value={s.id}>{s.name} · {serviceDuration(s, home ? 'deplacement' : 'domicile')} min · {priceText(s)}</option>)}</select></label>
     {edit && <>
       <div className="blade-pa-pair">
         <label className="blade-field"><span>Durée (min)</span><input type="number" min={5} max={600} value={duration} onChange={e => setDuration(e.target.value)}/></label>
