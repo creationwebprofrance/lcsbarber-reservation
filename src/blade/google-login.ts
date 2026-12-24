@@ -6,6 +6,8 @@ export const GOOGLE_CLIENT_ID = '643875544885-7usesq7ss5hacngmj0r0vvfnckd5g7pm.a
 export const GOOGLE_RETURN_PATH = '/connexion-google';
 /** Seule adresse déclarée chez Google ; ailleurs (localhost, aperçus), la connexion passe encore par Supabase. */
 export const GOOGLE_ORIGIN = 'https://blade-hairstyle.com';
+/** Désactivée tant que Google n'a pas appliqué partout la nouvelle adresse de retour (erreur redirect_uri_mismatch). */
+const DIRECT_LOGIN: boolean = false;
 const PENDING_KEY = 'blade-google-login:';
 const MAX_AGE = 15 * 60_000;
 
@@ -60,7 +62,7 @@ export const sha256 = async (text: string) => hex(new Uint8Array(await crypto.su
 
 /** Lance la connexion Google puis revient sur `next`. */
 export async function startGoogleLogin(next: string): Promise<{ error: { message: string } | null }> {
-  if (window.location.origin === GOOGLE_ORIGIN) {
+  if (DIRECT_LOGIN && window.location.origin === GOOGLE_ORIGIN) {
     try {
       const pending: GooglePending = { state: random(), nonce: random(), next: internalPath(next), at: Date.now() };
       const url = googleAuthUrl(pending.state, await sha256(pending.nonce));
