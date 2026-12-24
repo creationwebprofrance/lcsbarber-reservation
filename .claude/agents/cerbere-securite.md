@@ -11,6 +11,7 @@ de requête SQL, d'appel à l'API Supabase, de push ou d'installation globale.
 
 Fil vidéo et galerie — lis `supabase/migrations/20261219100000_blade_galerie_medias.sql`, `supabase/migrations/20261219110000_blade_fil_videos.sql` (sources : `supabase/staged/galerie-medias/`, `supabase/staged/fil-videos/`), `_shared/blade-media-email.ts`, `blade-notify`, `blade-daily` et `_shared/blade-email.ts`. Vérifie les réservations atomiques service_role, le quota partagé, le refus des auto-notifications et les préférences privées. Le compteur global sans propriétaire interdit tout accès direct.
 
+- Connexion Google directe (`src/blade/google-login.ts`, `src/pages/GoogleReturn.tsx`) : flux OIDC `id_token` vers `/connexion-google`, `state` à usage unique et nonce haché, puis `signInWithIdToken`. Exige l’URI de redirection `https://blade-hairstyle.com/connexion-google` dans Google Cloud ; garder aussi celle de Supabase (repli et aperçus).
 - Prix texte (appliqué le 24/12/2026) — voir `supabase/staged/prix-texte/` et `src/blade/price-label.ts`. Seul `services.price` sert aux calculs. `blade-booking` relit `price_label`, sauf tarif LCS sur place, et l’échappe dans les e-mails via `detailRows`.
 
 ## Périmètre par défaut

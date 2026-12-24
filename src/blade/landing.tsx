@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { supabase } from '@/integrations/supabase/client';
+import { startGoogleLogin } from './google-login';
 import { clearProIntent, markProIntent, useReviews, useSession } from './data';
 import { ArrowRight, Pause, Play, MapPin, Star, BadgeCheck, Car, CalendarCheck } from 'lucide-react';
 import { HowItWorks, WhyBlade, TripShowcase, IdfBand, ProBand, Faq, useScrollReveal } from './landing-sections';
@@ -145,7 +146,7 @@ export function DemoLogin() {
     navigate(next?.startsWith('/blade/videos') || (isPro && next === '/blade/pro/emails') ? next : isPro ? '/blade/pro' : becomePro ? '/blade/devenir-pro' : target, { replace: true });
   }, [ready, session, isPro, wantsPro, pro, signup, next, target, navigate]);
   const title = signup ? (pro ? 'Créer un compte professionnel' : 'Créer un compte') : (pro ? 'Connexion professionnelle' : 'Connexion client');
-  const google = async () => { setBusy(true); setMsg(''); if (pro && signup) markProIntent(); const { error } = await supabase.auth.signInWithOAuth({ provider: 'google', options: { redirectTo: `${window.location.origin}/blade/connexion?espace=${pro ? 'pro' : 'client'}${signup ? '&mode=inscription' : ''}${nextQs}` } }); if (error) { clearProIntent(); setMsg(error.message); setBusy(false); } };
+  const google = async () => { setBusy(true); setMsg(''); if (pro && signup) markProIntent(); const { error } = await startGoogleLogin(`/blade/connexion?espace=${pro ? 'pro' : 'client'}${signup ? '&mode=inscription' : ''}${nextQs}`); if (error) { clearProIntent(); setMsg(error.message); setBusy(false); } };
   const submit = async (e: React.FormEvent) => { e.preventDefault(); setBusy(true); setMsg('');
     // Inscription par e-mail : l'intention pro voyage dans les métadonnées du compte (aucun drapeau sur l'appareil).
     const { data, error } = signup ? await supabase.auth.signUp({ email, password, options: { ...(pro ? { data: { blade_space: 'pro' } } : {}), emailRedirectTo: pro ? `${window.location.origin}/blade/connexion?espace=pro&mode=inscription` : `${window.location.origin}${target}` } }) : await supabase.auth.signInWithPassword({ email, password });

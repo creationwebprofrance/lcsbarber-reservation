@@ -14,6 +14,7 @@ const CGVAbonnement = lazy(() => retryImport(() => import("./pages/legal/CGVAbon
 const Confidentialite = lazy(() => retryImport(() => import("./pages/legal/Confidentialite")));
 const Retractation = lazy(() => retryImport(() => import("./pages/legal/Retractation")));
 const Auth = lazy(() => retryImport(() => import("./pages/Auth").then(m => ({ default: m.Auth }))));
+const GoogleReturn = lazy(() => retryImport(() => import("./pages/GoogleReturn")));
 const ResetPassword = lazy(() => retryImport(() => import("./pages/ResetPassword")));
 const ForgotPassword = lazy(() => retryImport(() => import("./pages/ForgotPassword")));
 
@@ -62,6 +63,7 @@ const App = () => (
             <Route key={from} path={from} element={<LegacyRedirect to={to} />} />
           ))}
           <Route path="/auth" element={<Auth />} />
+          <Route path="/connexion-google" element={<GoogleReturn />} />
           <Route path="/reset-password" element={<ResetPassword />} />
           <Route path="/mot-de-passe-oublie" element={<ForgotPassword />} />
           <Route path="/forgot-password" element={<ForgotPassword />} />
